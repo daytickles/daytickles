@@ -37,6 +37,7 @@ import { homeCardsFor, homeCardsValue, HOME_CARD_ROWS } from '../../lib/homeCard
 import {
   QUEST_KINDS, QUEST_TIME_ANY, minutesLabel, loadEveryTime, clearQuickQuestLocal,
 } from '../../lib/quickQuests';
+import { isTester, clearModeChoice } from '../../lib/modeChoice';
 
 // The Delete Account text link (about 26dp tall): 7 above (it sits 14dp
 // under Sign Out, whose own slop is 7) and 11 below makes it 44dp to tap.
@@ -196,6 +197,26 @@ export default function Settings() {
   // lib/quickQuests.js), so it's re-read each time Settings gains focus --
   // right after coming back from the Quick Quest pick screen.
   const [questChoice, setQuestChoice] = useState(null);
+  // TEMP mode choice (mockup M1) - remove before production.
+  // true only for a tester (lib/modeChoice.js), re-checked each time
+  // Settings gains focus; shows the "Show the mode choice again" card.
+  const [showModeChoiceLine, setShowModeChoiceLine] = useState(false);
+
+  useFocusEffect(
+    useCallback(() => {
+      if (!profile?.id) {
+        setShowModeChoiceLine(false);
+        return undefined;
+      }
+      let cancelled = false;
+      isTester(profile.id).then((tester) => {
+        if (!cancelled) setShowModeChoiceLine(tester);
+      });
+      return () => {
+        cancelled = true;
+      };
+    }, [profile?.id])
+  );
 
   useFocusEffect(
     useCallback(() => {
@@ -768,6 +789,15 @@ export default function Settings() {
     }
   }
 
+  // TEMP mode choice (mockup M1) - remove before production.
+  // Clears this account's stored choice on this phone, then opens the
+  // screen; Continue there saves a new choice and goes to Home.
+  async function handleShowModeChoiceAgain() {
+    if (!profile?.id) return;
+    await clearModeChoice(profile.id);
+    router.push('/mode-choice');
+  }
+
   // TEMP previewer yes/no - remove before production.
   // Writes only previewer_interest on the signed-in user's own row. Any
   // error (including the column not existing yet) keeps the previous
@@ -923,6 +953,21 @@ export default function Settings() {
           </View>
         )}
       </View>
+
+      {/* TEMP mode choice (mockup M1), testers only - remove before production. */}
+      {showModeChoiceLine ? (
+        <View style={styles.card}>
+          <TouchableOpacity
+            onPress={handleShowModeChoiceAgain}
+            accessibilityRole="button"
+            accessibilityLabel="Show the mode choice again"
+            style={styles.modeChoiceRow}
+          >
+            <Text style={styles.toggleLabel}>Show the mode choice again</Text>
+            <Ionicons name="chevron-forward" size={20} color={C.subtext} />
+          </TouchableOpacity>
+        </View>
+      ) : null}
 
       <SettingsSection title="Goals and Rewards" open={!!openSections.goals} onToggle={() => toggleSection('goals')}>
         <View style={[styles.card, styles.cardInSection]}>
@@ -1471,6 +1516,8 @@ const styles = StyleSheet.create({
     flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
   },
   toggleLabel: { flex: 1, fontSize: 15, color: C.text, marginRight: 12 },
+  // TEMP mode choice line: at least 48dp to tap.
+  modeChoiceRow: { flexDirection: 'row', alignItems: 'center', minHeight: 48 },
   vibeGoalRow: {
     flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
     paddingVertical: 6,

@@ -32,6 +32,8 @@ import QuickStartCard from '../../components/QuickStartCard';
 import CornerNav from '../../components/CornerNav';
 import WallpaperBackground from '../../components/WallpaperBackground';
 import TesterFeedbackPill from '../../components/TesterFeedbackPill';
+// TEMP mode choice (mockup M1) - remove before production.
+import { needsModeChoice } from '../../lib/modeChoice';
 import GoalTargetCircle from '../../components/GoalTargetCircle';
 import QuickTickleToast from '../../components/QuickTickleToast';
 import QuickTicklePopover from '../../components/QuickTicklePopover';
@@ -409,6 +411,34 @@ export default function Home() {
   // Popover placement: the dot's measureInWindow box (see
   // components/QuickTicklePopover.js).
   const [quickAnchor, setQuickAnchor] = useState(null);
+  // TEMP mode choice (mockup M1) - remove before production.
+  // 'checking' until lib/modeChoice.js answers; 'redirecting' while a
+  // tester with no choice is sent to /mode-choice; 'clear' otherwise. The
+  // ref stops a second redirect if the effect re-runs meanwhile.
+  const [modeGate, setModeGate] = useState('checking');
+  const modeRedirectingRef = useRef(false);
+
+  // TEMP mode choice (mockup M1) - remove before production.
+  // Every route to Home (cold start, fresh sign-in, onboarding) passes
+  // here, so a tester with no stored choice is always sent to the mode
+  // choice first. Fails closed: any error means 'clear', no redirect.
+  useEffect(() => {
+    if (!profile?.id || modeRedirectingRef.current) return undefined;
+    let cancelled = false;
+    needsModeChoice(profile.id).then((needed) => {
+      if (cancelled || modeRedirectingRef.current) return;
+      if (needed) {
+        modeRedirectingRef.current = true;
+        setModeGate('redirecting');
+        router.replace('/mode-choice');
+      } else {
+        setModeGate('clear');
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [profile?.id, profile?.onboarded]);
 
   // Auto-show the first-time intro exactly once, gated on the DB flag —
   // not local/session state, so it stays correctly "seen" across
@@ -419,9 +449,11 @@ export default function Home() {
   // RN/Android overlapping-Modal-transition bug and was simplified away
   // rather than chased further). HomeGuide is separately reachable
   // anytime, ungated, from Settings ("How DayTickles works"), unchanged.
+  // TEMP mode choice (mockup M1) - remove before production: the
+  // modeGate === 'clear' check and modeGate in the deps (was: [profile]).
   useEffect(() => {
-    if (profile && !profile.home_guide_seen) setShowGuide(true);
-  }, [profile]);
+    if (modeGate === 'clear' && profile && !profile.home_guide_seen) setShowGuide(true);
+  }, [profile, modeGate]);
 
   // Deliberately NOT DB-backed, unlike the guide above — plain
   // component state, reset every time Home mounts fresh. Simplest
