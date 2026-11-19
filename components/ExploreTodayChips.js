@@ -1,0 +1,100 @@
+// components/ExploreTodayChips.js
+//
+// TEMPORARY (closed testing) -- Explore Home, Today's second row of tabs
+// (board G4d / G4e): All | Nudges | Goals | Trackers | Ideas. Plain text
+// chips on a hairline, the selected one bold with an underline. Shown by
+// components/ExploreHome.js only while the main tab is Today's.
+//
+//   selected -- the selected chip key ('all' | 'nudges' | 'goals' |
+//               'trackers' | 'ideas')
+//   onSelect -- called with a chip key
+//   counts   -- { nudges, goals, trackers }: shown after those names
+//
+// Scrolls sideways when the five chips don't fit (narrow phone or large
+// text) instead of cutting any off.
+
+import { View, Text, StyleSheet, ScrollView, TouchableOpacity } from 'react-native';
+
+const SELECTED_TEXT = '#685F58';
+const UNSELECTED_TEXT = '#5F5B52';
+const UNDERLINE = '#756B63';
+const HAIRLINE = '#EADFCB';
+
+// Same as the page's side padding (ExploreHome SIDE_PADDING).
+const SIDE_PADDING = 20;
+const CHIP_HEIGHT = 36;
+// 36 + 4 above + 4 below = a 44dp touch target.
+const HIT_SLOP = { top: 4, bottom: 4, left: 2, right: 2 };
+
+export const TODAY_CHIPS = [
+  { key: 'all', label: 'All', counted: false },
+  { key: 'nudges', label: 'Nudges', counted: true },
+  { key: 'goals', label: 'Goals', counted: true },
+  { key: 'trackers', label: 'Trackers', counted: true },
+  { key: 'ideas', label: 'Ideas', counted: false },
+];
+
+export default function ExploreTodayChips({ selected, onSelect, counts }) {
+  return (
+    <View style={styles.row}>
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        contentContainerStyle={styles.scrollContent}
+        accessibilityRole="tablist"
+      >
+        {TODAY_CHIPS.map((chip) => {
+          const isSelected = chip.key === selected;
+          const count = chip.counted ? (counts?.[chip.key] ?? 0) : null;
+          const text = count == null ? chip.label : `${chip.label} ${count}`;
+          // The "tab" role adds ", tab" when read out.
+          const a11yLabel = count == null
+            ? chip.label
+            : `${chip.label}, ${count} ${count === 1 ? 'item' : 'items'}`;
+          return (
+            <TouchableOpacity
+              key={chip.key}
+              style={[styles.chip, isSelected && styles.chipSelected]}
+              hitSlop={HIT_SLOP}
+              onPress={() => onSelect(chip.key)}
+              activeOpacity={0.7}
+              accessibilityRole="tab"
+              accessibilityState={{ selected: isSelected }}
+              accessibilityLabel={a11yLabel}
+            >
+              <Text
+                style={[styles.chipText, isSelected && styles.chipTextSelected]}
+                maxFontSizeMultiplier={1.3}
+                numberOfLines={1}
+              >
+                {text}
+              </Text>
+            </TouchableOpacity>
+          );
+        })}
+      </ScrollView>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  // Runs edge to edge of the page; the chips start at the page's padding.
+  row: {
+    marginTop: 8,
+    marginHorizontal: -SIDE_PADDING,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: HAIRLINE,
+  },
+  scrollContent: { paddingHorizontal: SIDE_PADDING, gap: 4 },
+  chip: {
+    height: CHIP_HEIGHT,
+    paddingHorizontal: 10,
+    justifyContent: 'center',
+    // The underline sits on the row's hairline.
+    borderBottomWidth: 2,
+    borderBottomColor: 'transparent',
+  },
+  chipSelected: { borderBottomColor: UNDERLINE },
+  chipText: { fontSize: 13.5, fontWeight: '600', color: UNSELECTED_TEXT },
+  chipTextSelected: { fontWeight: '700', color: SELECTED_TEXT },
+});

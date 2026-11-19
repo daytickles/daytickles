@@ -17,6 +17,10 @@
 // text-less Tickle tagged to the Goal (no token). Only one toast shows
 // at a time here.
 //
+// Today's second row of tabs (components/ExploreTodayChips.js): All is the
+// list above; Nudges / Goals / Trackers show every item of that type
+// (buildTodayGroups, uncapped); Ideas is a placeholder for now.
+//
 // From Home it gets:
 //   renderNewTickleRow -- Home's own New Tickle + Quick Tickle + Quick
 //                         Quest row, drawn through TesterFeedbackPill as on
@@ -46,7 +50,7 @@ import { showSaveFailed } from '../lib/themedAlert';
 import { localDateString, currentWeekStartISO, DEFAULT_WEEK_START_DAY } from '../lib/week';
 import { listRecentGoalLogs } from '../lib/goalLogs';
 import {
-  loadPicks, savePicks, insertGoalStep, deleteGoalStep, buildTodayList, goalActivity,
+  loadPicks, savePicks, insertGoalStep, deleteGoalStep, buildTodayList, buildTodayGroups, goalActivity,
 } from '../lib/exploreHome';
 import { useRnrDay } from '../lib/useRnrDay';
 import { RNR_SLOT_LABELS } from '../lib/rnrs';
@@ -63,6 +67,7 @@ import QuickTickleToast from './QuickTickleToast';
 import ExploreRing from './ExploreRing';
 import VibeProgressCircles from './VibeProgressCircles';
 import ExploreMyQuests from './ExploreMyQuests';
+import ExploreTodayChips from './ExploreTodayChips';
 
 const VIBE_COLOURS = { received: '#4B5A40', given: '#425762', self: '#6B5420' };
 const VIBE_ICONS = { received: 'grin', given: 'give', self: 'glow' };
@@ -168,6 +173,8 @@ export default function ExploreHome({ renderNewTickleRow, homeEntriesKey, overla
   const insets = useSafeAreaInsets();
   const scrollRef = useRef(null);
   const [tab, setTab] = useState('today');
+  // Today's second row of tabs; back to All each time Home mounts.
+  const [todayChip, setTodayChip] = useState('all');
   const [refreshing, setRefreshing] = useState(false);
   const tokensOn = profile?.tokens_enabled !== false;
 
@@ -441,6 +448,16 @@ export default function ExploreHome({ renderNewTickleRow, homeEntriesKey, overla
   const { items: todayItems, emptyByChoice } = buildTodayList({
     placements: day.placements, trackers: loadedTrackers, goals: loadedGoals, picks: picks || null,
   });
+  // The same items by type, uncapped, for the Nudges / Goals / Trackers
+  // chips (lib/exploreHome.js buildTodayGroups, same rules as above).
+  const todayGroups = buildTodayGroups({
+    placements: day.placements, trackers: loadedTrackers, goals: loadedGoals, picks: picks || null,
+  });
+  const chipCounts = {
+    nudges: todayGroups.nudges.length,
+    goals: todayGroups.goals.length,
+    trackers: todayGroups.trackers.length,
+  };
   const todayLoading = picks === undefined
     || (day.loading && day.placements.length === 0) || trackersState === 'loading' || goalsState === 'loading';
   const todayError = day.loadError || trackersState === 'error' || goalsState === 'error';
@@ -525,6 +542,46 @@ export default function ExploreHome({ renderNewTickleRow, homeEntriesKey, overla
     return renderTracker(item);
   }
 
+  // One type chip (Nudges / Goals / Trackers): all of that type, same cards.
+  function renderTodayGroup(items) {
+    if (items.length === 0) {
+      if (todayLoading) return <ActivityIndicator color={C.rust} style={styles.loader} />;
+      if (todayError) {
+        return <Text style={styles.quiet}>Couldn't load today's things right now. Pull down to try again.</Text>;
+      }
+      return (
+        <View style={styles.chipEmpty}>
+          <Text style={styles.quiet}>Nothing here for today. Choose what shows in My quests.</Text>
+          <TouchableOpacity
+            style={styles.chipEmptyLink}
+            onPress={() => setTab('quests')}
+            activeOpacity={0.7}
+            accessibilityRole="link"
+            accessibilityLabel="Open My quests"
+          >
+            <Text style={styles.targetLinkText} maxFontSizeMultiplier={1.3}>Open My quests</Text>
+          </TouchableOpacity>
+        </View>
+      );
+    }
+    return (
+      <View style={styles.list}>
+        {items.map(renderItem)}
+        {todayError && (
+          <Text style={styles.quiet}>Some of today's things couldn't load. Pull down to try again.</Text>
+        )}
+      </View>
+    );
+  }
+
+  function renderTodayTab() {
+    if (todayChip === 'ideas') return <Text style={styles.quiet}>Ideas are coming soon.</Text>;
+    if (todayChip === 'nudges' || todayChip === 'goals' || todayChip === 'trackers') {
+      return renderTodayGroup(todayGroups[todayChip]);
+    }
+    return renderToday();
+  }
+
   function renderToday() {
     if (todayItems.length === 0) {
       if (todayLoading) return <ActivityIndicator color={C.rust} style={styles.loader} />;
@@ -571,7 +628,7 @@ export default function ExploreHome({ renderNewTickleRow, homeEntriesKey, overla
       >
         <View style={styles.contentInner}>
           <View style={styles.titleRow}>
-            <Text style={styles.title} numberOfLines={1}>DayTickles</Text>
+            <Text style={styles.title} numberOfLines={1}>3GQ</Text>
             <CornerNav style={styles.cornerNavInline} />
           </View>
 
@@ -600,9 +657,13 @@ export default function ExploreHome({ renderNewTickleRow, homeEntriesKey, overla
 
           <TabBar tab={tab} onChange={setTab} />
 
+          {tab === 'today' && (
+            <ExploreTodayChips selected={todayChip} onSelect={setTodayChip} counts={chipCounts} />
+          )}
+
           <TesterFeedbackPill scrollRef={scrollRef} renderRow={renderNewTickleRow} />
 
-          {tab === 'today' && renderToday()}
+          {tab === 'today' && renderTodayTab()}
           {tab === 'quests' && (
             <ExploreMyQuests
               placements={day.placements}
@@ -725,5 +786,7 @@ const styles = StyleSheet.create({
 
   quiet: { fontSize: 14, color: TEXT, textAlign: 'center', marginTop: 16 },
   loader: { marginTop: 16 },
+  chipEmpty: { alignItems: 'center' },
+  chipEmptyLink: { minHeight: TAP, minWidth: TAP, justifyContent: 'center', paddingHorizontal: 8 },
   noteToast: { position: 'absolute', left: SIDE_PADDING, right: SIDE_PADDING },
 });
