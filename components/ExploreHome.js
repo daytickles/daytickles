@@ -10,6 +10,13 @@
 // Notes (lib/useRnrDay.js) and the user's trackers with today's rating
 // (lib/trackers.js). Reloads on every focus and on pull-down refresh.
 //
+// Slice 2: the "My quests" tab (components/ExploreMyQuests.js) and the
+// picks it stores on this phone (lib/exploreHome.js). Today's list comes
+// from buildTodayList. Goals with a weekly target can show as "Your goal
+// step" cards: the tick opens the Vibe pop-up, and a pick logs a private,
+// text-less Tickle tagged to the Goal (no token). Only one toast shows
+// at a time here.
+//
 // From Home it gets:
 //   renderNewTickleRow -- Home's own New Tickle + Quick Tickle + Quick
 //                         Quest row, drawn through TesterFeedbackPill as on
@@ -26,7 +33,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
-  View, Text, StyleSheet, ScrollView, TouchableOpacity, RefreshControl, ActivityIndicator,
+  View, Text, StyleSheet, ScrollView, TouchableOpacity, RefreshControl, ActivityIndicator, AccessibilityInfo,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { router, useFocusEffect } from 'expo-router';
@@ -36,7 +43,11 @@ import { useAuth } from '../contexts/AuthContext';
 import { supabase } from '../lib/supabase';
 import { C, withAlpha } from '../lib/theme';
 import { showSaveFailed } from '../lib/themedAlert';
-import { localDateString, DEFAULT_WEEK_START_DAY } from '../lib/week';
+import { localDateString, currentWeekStartISO, DEFAULT_WEEK_START_DAY } from '../lib/week';
+import { listRecentGoalLogs } from '../lib/goalLogs';
+import {
+  loadPicks, savePicks, insertGoalStep, deleteGoalStep, buildTodayList, goalActivity,
+} from '../lib/exploreHome';
 import { useRnrDay } from '../lib/useRnrDay';
 import { RNR_SLOT_LABELS } from '../lib/rnrs';
 import { listTrackers, listRatings, setRating, clearRating, ratingLabel } from '../lib/trackers';
@@ -51,6 +62,7 @@ import QuickTicklePopover from './QuickTicklePopover';
 import QuickTickleToast from './QuickTickleToast';
 import ExploreRing from './ExploreRing';
 import VibeProgressCircles from './VibeProgressCircles';
+import ExploreMyQuests from './ExploreMyQuests';
 
 const VIBE_COLOURS = { received: '#4B5A40', given: '#425762', self: '#6B5420' };
 const VIBE_ICONS = { received: 'grin', given: 'give', self: 'glow' };
@@ -64,7 +76,6 @@ const CONTROL = '#756B63';
 const TICK_HINT = '#91877D';
 const LIGHTER = '#A69A8D';
 
-const TODAY_MAX = 5;
 const TAP = 44;
 
 // Same page frame as Home (app/(tabs)/home.js).
@@ -167,7 +178,7 @@ export default function ExploreHome({ renderNewTickleRow, homeEntriesKey, overla
     if (!userId) return;
     const { data, error } = await supabase
       .from('tickle_entries')
-      .select('id, tickle_nature, entry_date')
+      .select('id, tickle_nature, entry_date, goal_id')
       .eq('user_id', userId)
       .order('entry_date', { ascending: false })
       .order('created_at', { ascending: false });
@@ -249,34 +260,143 @@ export default function ExploreHome({ renderNewTickleRow, homeEntriesKey, overla
     if (!w.busy) drain(tracker.id, dayString, w);
   }
 
+  // --- Picks (My quests), on this phone ---------------------------------
+  // undefined until read; then null (never chosen) or the picks object.
+  const [picks, setPicks] = useState(undefined);
+  const loadPicksNow = useCallback(async () => {
+    if (!userId) return;
+    setPicks(await loadPicks(userId));
+  }, [userId]);
+
+  function changePicks(next) {
+    setPicks(next);
+    savePicks(userId, next);
+  }
+
+  // --- Goals and this week's Nailed it! taps ----------------------------
+  // Active Goals only (achieved ones never show), newest first.
+  const [goals, setGoals] = useState([]);
+  const [goalsState, setGoalsState] = useState('loading');
+  const loadGoals = useCallback(async () => {
+    if (!userId) return;
+    const { data, error } = await supabase
+      .from('goals')
+      .select('id, label, weekly_target, achieved_at, created_at')
+      .eq('user_id', userId)
+      .is('achieved_at', null)
+      .order('created_at', { ascending: false });
+    if (error) {
+      setGoalsState('error');
+      return;
+    }
+    setGoals(data || []);
+    setGoalsState('loaded');
+  }, [userId]);
+
+  // From a day before the week starts, as Home's loadGoalWeekLogs;
+  // goalActivity decides by each tap's local date.
+  const weekStartDay = profile?.week_start_day ?? DEFAULT_WEEK_START_DAY;
+  const [goalLogs, setGoalLogs] = useState([]);
+  const loadGoalLogs = useCallback(async () => {
+    if (!userId) return;
+    const weekStart = Date.parse(currentWeekStartISO(weekStartDay));
+    const since = new Date(weekStart - 24 * 60 * 60 * 1000).toISOString();
+    const { data, error } = await listRecentGoalLogs(since);
+    if (!error) setGoalLogs(data || []);
+  }, [userId, weekStartDay]);
+
+  // --- Goal steps: the Vibe pop-up and its toast ------------------------
+  const [goalVibeFor, setGoalVibeFor] = useState(null);
+  const [goalSaving, setGoalSaving] = useState(false);
+  // { id, label } of the step just logged, or null.
+  const [goalToast, setGoalToast] = useState(null);
+  const clearNoteToast = day.clearNoteToast;
+
   // --- Loading ----------------------------------------------------------
   useFocusEffect(
     useCallback(() => {
       loadEntries();
       reloadDay();
       loadTrackers();
-      // Leaving Home: no Quick Note pop-up or toast left open.
-      return () => dismissNote();
-    }, [loadEntries, reloadDay, loadTrackers, dismissNote])
+      loadPicksNow();
+      loadGoals();
+      loadGoalLogs();
+      // Leaving Home: no pop-up or toast left open.
+      return () => {
+        dismissNote();
+        setGoalVibeFor(null);
+        setGoalToast(null);
+      };
+    }, [loadEntries, reloadDay, loadTrackers, loadPicksNow, loadGoals, loadGoalLogs, dismissNote])
   );
 
-  // Home's Quick Tickle (or its Undo) changed Home's entries: recount.
+  // Home's Quick Tickle (or its Undo) changed Home's entries: recount, and
+  // close this screen's own toasts so two never show together.
   const firstKeyRef = useRef(true);
   useEffect(() => {
     if (firstKeyRef.current) {
       firstKeyRef.current = false;
       return;
     }
+    setGoalToast(null);
+    clearNoteToast();
     loadEntries();
-  }, [homeEntriesKey, loadEntries]);
+  }, [homeEntriesKey, loadEntries, clearNoteToast]);
+
+  // A Quick Note toast replaces a goal-step toast.
+  useEffect(() => {
+    if (day.noteToast) setGoalToast(null);
+  }, [day.noteToast]);
 
   async function handleRefresh() {
     setRefreshing(true);
     try {
-      await Promise.allSettled([refreshProfile(), loadEntries(), reloadDay(), loadTrackers()]);
+      await Promise.allSettled([
+        refreshProfile(), loadEntries(), reloadDay(), loadTrackers(), loadPicksNow(), loadGoals(), loadGoalLogs(),
+      ]);
     } finally {
       setRefreshing(false);
     }
+  }
+
+  // A Vibe picked for a goal step: log it, then the toast (Undo / Tickle
+  // it). Closing the pop-up logs nothing. No token.
+  async function handleGoalVibe(nature) {
+    const goal = goalVibeFor;
+    if (!goal || goalSaving || !userId) return;
+    setGoalSaving(true);
+    setGoalVibeFor(null);
+    const { data, error } = await insertGoalStep(userId, goal.id, nature);
+    setGoalSaving(false);
+    if (error || !data) {
+      console.warn('ExploreHome: goal step failed', error);
+      showSaveFailed();
+      return;
+    }
+    clearNoteToast();
+    setGoalToast({ id: data.id, label: EXPLORE_VIBE_LABELS[nature] });
+    loadEntries();
+  }
+
+  async function handleGoalUndo() {
+    const toast = goalToast;
+    if (!toast) return;
+    setGoalToast(null);
+    const { error } = await deleteGoalStep(toast.id);
+    if (error) {
+      showSaveFailed();
+    } else {
+      AccessibilityInfo.announceForAccessibility('Removed');
+    }
+    loadEntries();
+  }
+
+  // The existing Edit route, as Home's Quick Tickle toast does.
+  function handleGoalTickleIt() {
+    const toast = goalToast;
+    if (!toast) return;
+    setGoalToast(null);
+    router.push({ pathname: '/create', params: { entryId: toast.id } });
   }
 
   // --- Vibes ------------------------------------------------------------
@@ -311,17 +431,50 @@ export default function ExploreHome({ renderNewTickleRow, homeEntriesKey, overla
   }
 
   // --- Today's list -----------------------------------------------------
-  // Today's placed nudges (a skipped one is left out), then trackers; at
-  // most TODAY_MAX. Goals are not part of slice 1.
-  const nudgeItems = day.placements
-    .filter((p) => p.status !== 'skipped')
-    .map((p) => ({ type: 'nudge', id: `n-${p.id}`, placement: p }));
-  const trackerItems = trackersState === 'loaded'
-    ? trackers.map((t) => ({ type: 'tracker', id: `t-${t.id}`, tracker: t }))
-    : [];
-  const todayItems = [...nudgeItems, ...trackerItems].slice(0, TODAY_MAX);
-  const todayLoading = (day.loading && day.placements.length === 0) || trackersState === 'loading';
-  const todayError = day.loadError || trackersState === 'error';
+  // lib/exploreHome.js buildTodayList: with no picks stored, slice 1's
+  // default (placed nudges, then trackers); with picks, the picked nudges,
+  // goal steps and trackers. At most TODAY_MAX.
+  const loadedTrackers = trackersState === 'loaded' ? trackers : [];
+  const loadedGoals = goalsState === 'loaded' ? goals : [];
+  const { weekCounts: goalWeekCounts, doneToday: goalsDoneToday } = goalActivity(entries, goalLogs, weekStartDay, today);
+  const defaultToday = buildTodayList({ placements: day.placements, trackers: loadedTrackers, goals: loadedGoals, picks: null });
+  const { items: todayItems, emptyByChoice } = buildTodayList({
+    placements: day.placements, trackers: loadedTrackers, goals: loadedGoals, picks: picks || null,
+  });
+  const todayLoading = picks === undefined
+    || (day.loading && day.placements.length === 0) || trackersState === 'loading' || goalsState === 'loading';
+  const todayError = day.loadError || trackersState === 'error' || goalsState === 'error';
+
+  function renderGoal(item) {
+    const g = item.goal;
+    const done = goalsDoneToday.has(g.id);
+    const detail = `Weekly target ${g.weekly_target} · ${goalWeekCounts.get(g.id) || 0} so far`;
+    return (
+      <View
+        key={item.id}
+        style={styles.card}
+        accessible={done}
+        accessibilityLabel={done ? `${g.label}, done today` : undefined}
+      >
+        <CardTop
+          icon="flag-outline"
+          kind="Your goal step"
+          title={g.label}
+          detail={detail}
+          tick={(
+            <Tick
+              done={done}
+              onPress={done ? undefined : () => {
+                setGoalToast(null);
+                setGoalVibeFor(g);
+              }}
+              a11yLabel={`Log a step for ${g.label}`}
+            />
+          )}
+        />
+      </View>
+    );
+  }
 
   function renderNudge(item) {
     const p = item.placement;
@@ -366,11 +519,24 @@ export default function ExploreHome({ renderNewTickleRow, homeEntriesKey, overla
     );
   }
 
+  function renderItem(item) {
+    if (item.type === 'nudge') return renderNudge(item);
+    if (item.type === 'goal') return renderGoal(item);
+    return renderTracker(item);
+  }
+
   function renderToday() {
     if (todayItems.length === 0) {
       if (todayLoading) return <ActivityIndicator color={C.rust} style={styles.loader} />;
       if (todayError) {
         return <Text style={styles.quiet}>Couldn't load today's things right now. Pull down to try again.</Text>;
+      }
+      if (emptyByChoice) {
+        return (
+          <Text style={styles.quiet}>
+            Nothing picked for Today. Choose what shows in My quests.
+          </Text>
+        );
       }
       return (
         <Text style={styles.quiet}>
@@ -380,7 +546,7 @@ export default function ExploreHome({ renderNewTickleRow, homeEntriesKey, overla
     }
     return (
       <View style={styles.list}>
-        {todayItems.map((item) => (item.type === 'nudge' ? renderNudge(item) : renderTracker(item)))}
+        {todayItems.map(renderItem)}
         {todayError && (
           <Text style={styles.quiet}>Some of today's things couldn't load. Pull down to try again.</Text>
         )}
@@ -437,7 +603,21 @@ export default function ExploreHome({ renderNewTickleRow, homeEntriesKey, overla
           <TesterFeedbackPill scrollRef={scrollRef} renderRow={renderNewTickleRow} />
 
           {tab === 'today' && renderToday()}
-          {tab !== 'today' && <Text style={styles.quiet}>Coming soon</Text>}
+          {tab === 'quests' && (
+            <ExploreMyQuests
+              placements={day.placements}
+              trackers={trackers}
+              trackersState={trackersState}
+              goals={loadedGoals}
+              goalsState={goalsState}
+              weekCounts={goalWeekCounts}
+              picks={picks || null}
+              defaultItems={defaultToday.items}
+              todayCount={todayItems.length}
+              onChangePicks={changePicks}
+            />
+          )}
+          {tab === 'explore' && <Text style={styles.quiet}>Coming soon</Text>}
         </View>
       </ScrollView>
 
@@ -463,6 +643,27 @@ export default function ExploreHome({ renderNewTickleRow, homeEntriesKey, overla
         closeLabel="Close"
         tokenPill={noteTokenPill}
         extraRow={{ label: 'Just mark done', onPress: day.justMarkDone }}
+        vibeLabels={EXPLORE_VIBE_LABELS}
+      />
+
+      {/* Goal step: pick a Vibe to log it. No token pill, no extra row. */}
+      <QuickTickleToast
+        toast={goalToast}
+        onUndo={handleGoalUndo}
+        onTickleIt={handleGoalTickleIt}
+        onTimeout={() => setGoalToast(null)}
+        style={[styles.noteToast, { bottom: tabBarHeight + 12 }]}
+      />
+
+      <QuickTicklePopover
+        visible={!!goalVibeFor}
+        anchor={null}
+        onPick={handleGoalVibe}
+        onClose={() => setGoalVibeFor(null)}
+        saving={goalSaving}
+        title={goalVibeFor?.label || ''}
+        helper="Pick a Vibe to log this step. No writing needed."
+        closeLabel="Close"
         vibeLabels={EXPLORE_VIBE_LABELS}
       />
     </WallpaperBackground>

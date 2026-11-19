@@ -40,6 +40,8 @@ import {
 import { isTester, clearModeChoice, useExploreMode } from '../../lib/modeChoice';
 // TEMP Explore wording - remove before production.
 import { EXPLORE_VIBE_LABELS } from '../../lib/vibeProgress';
+// TEMP Explore picks - remove before production.
+import { clearExploreLocal } from '../../lib/exploreHome';
 
 // The Delete Account text link (about 26dp tall): 7 above (it sits 14dp
 // under Sign Out, whose own slop is 7) and 11 below makes it 44dp to tap.
@@ -317,6 +319,7 @@ export default function Settings() {
   async function clearLocalDeviceState() {
     // clearQuickQuestLocal never throws (lib/quickQuests.js).
     if (profile?.id) await clearQuickQuestLocal(profile.id);
+    if (profile?.id) await clearExploreLocal(profile.id);
     try {
       await cancelDailyReminder();
     } catch (err) {
