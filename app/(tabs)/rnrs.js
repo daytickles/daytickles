@@ -5,7 +5,10 @@ import { router, useFocusEffect } from 'expo-router';
 import { useBottomTabBarHeight } from '@react-navigation/bottom-tabs';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAuth } from '../../contexts/AuthContext';
-import { C, accentFor, darken, withAlpha } from '../../lib/theme';
+import { C, accentFor, darken, withAlpha, NATURE_LABELS } from '../../lib/theme';
+// TEMP Explore wording - remove before production.
+import { useExploreMode } from '../../lib/modeChoice';
+import { EXPLORE_VIBE_LABELS } from '../../lib/vibeProgress';
 import { localDateString, parseLocalDateString, toLocalDateString } from '../../lib/week';
 import { RNR_SLOTS, RNR_SLOT_LABELS } from '../../lib/rnrs';
 import { useRnrDay } from '../../lib/useRnrDay';
@@ -31,7 +34,11 @@ export default function RnrsPage() {
   const tabBarHeight = useBottomTabBarHeight();
   const accentDark = darken(accentFor(profile?.accent_theme).card, 0.35);
   const [planDate, setPlanDate] = useState(() => localDateString());
-  const day = useRnrDay(userId, planDate);
+  // TEMP Explore wording: Grin / Give / Glow for testers in Explore only;
+  // NATURE_LABELS otherwise, including while the mode is 'unknown'.
+  const exploreMode = useExploreMode(userId);
+  const vibeLabels = exploreMode === 'explore' ? EXPLORE_VIBE_LABELS : NATURE_LABELS;
+  const day = useRnrDay(userId, planDate, true, vibeLabels);
   const [moving, setMoving] = useState(null);
   const [dayPickerFor, setDayPickerFor] = useState(null);
   // The calendar button's own grid, apart from Move to's (dayPickerFor),
@@ -219,6 +226,7 @@ export default function RnrsPage() {
         closeLabel="Close"
         tokenPill={noteTokenPill}
         extraRow={{ label: 'Just mark done', onPress: day.justMarkDone }}
+        vibeLabels={vibeLabels}
       />
 
       <RnrMoveChooser

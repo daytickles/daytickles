@@ -38,7 +38,9 @@ const SHEET_EDGE = 8;
 // Optional, for other callers (Nudges & Notes' Done): title, helper and
 // closeLabel replace the Quick Tickle wording; tokenPill shows a "+1
 // token" pill at the right of the title; extraRow ({ label, onPress })
-// adds a flat text button under the Vibe rows (e.g. "Just mark done").
+// adds a flat text button under the Vibe rows (e.g. "Just mark done");
+// vibeLabels (TEMP, Explore Home) replaces the Vibe names shown and
+// spoken (default NATURE_LABELS).
 // With none of them passed, Home's Quick Tickle looks exactly as before.
 export default function QuickTicklePopover({
   visible, anchor, onPick, onClose, saving,
@@ -47,6 +49,7 @@ export default function QuickTicklePopover({
   closeLabel = 'Close Quick Tickle',
   tokenPill = false,
   extraRow = null,
+  vibeLabels = NATURE_LABELS,
 }) {
   const insets = useSafeAreaInsets();
   const { vibe } = useHomePalette();
@@ -145,7 +148,7 @@ export default function QuickTicklePopover({
                   disabled={saving}
                   activeOpacity={0.8}
                   accessibilityRole="button"
-                  accessibilityLabel={NATURE_LABELS[key]}
+                  accessibilityLabel={vibeLabels[key]}
                   accessibilityState={{ disabled: saving }}
                 >
                   <View
@@ -155,7 +158,7 @@ export default function QuickTicklePopover({
                   >
                     <NatureIcon nature={key} size={20} color={MUTED.text} />
                   </View>
-                  <Text style={styles.rowLabel}>{NATURE_LABELS[key]}</Text>
+                  <Text style={styles.rowLabel}>{vibeLabels[key]}</Text>
                   <View
                     style={[styles.dot, { backgroundColor: color }]}
                     accessible={false}

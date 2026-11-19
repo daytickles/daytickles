@@ -37,7 +37,9 @@ import { homeCardsFor, homeCardsValue, HOME_CARD_ROWS } from '../../lib/homeCard
 import {
   QUEST_KINDS, QUEST_TIME_ANY, minutesLabel, loadEveryTime, clearQuickQuestLocal,
 } from '../../lib/quickQuests';
-import { isTester, clearModeChoice } from '../../lib/modeChoice';
+import { isTester, clearModeChoice, useExploreMode } from '../../lib/modeChoice';
+// TEMP Explore wording - remove before production.
+import { EXPLORE_VIBE_LABELS } from '../../lib/vibeProgress';
 
 // The Delete Account text link (about 26dp tall): 7 above (it sits 14dp
 // under Sign Out, whose own slop is 7) and 11 below makes it 44dp to tap.
@@ -128,6 +130,11 @@ function questDiceLine(choice) {
 
 export default function Settings() {
   const { profile, setProfile, refreshProfile } = useAuth();
+  // TEMP Explore wording: the Vibe Targets rows say Grin / Give / Glow for
+  // testers in Explore only; this file's NATURE_LABELS otherwise,
+  // including while the mode is 'unknown'.
+  const exploreMode = useExploreMode(profile?.id);
+  const vibeTargetLabels = exploreMode === 'explore' ? EXPLORE_VIBE_LABELS : NATURE_LABELS;
   const insets = useSafeAreaInsets();
   const tabBarHeight = useBottomTabBarHeight();
   const accentDark = darken(accentFor(profile?.accent_theme).card, 0.35);
@@ -1188,7 +1195,7 @@ export default function Settings() {
             return (
               <View key={key} style={styles.vibeGoalRow}>
                 <NatureIcon nature={key} size={18} color={C.subtext} style={styles.vibeGoalIcon} />
-                <Text style={styles.vibeGoalLabel}>{NATURE_LABELS[key]}</Text>
+                <Text style={styles.vibeGoalLabel}>{vibeTargetLabels[key]}</Text>
                 <View style={styles.stepper}>
                   <TouchableOpacity
                     onPress={() => handleAdjustGoal(column, -1)}

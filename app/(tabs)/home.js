@@ -33,7 +33,9 @@ import CornerNav from '../../components/CornerNav';
 import WallpaperBackground from '../../components/WallpaperBackground';
 import TesterFeedbackPill from '../../components/TesterFeedbackPill';
 // TEMP mode choice (mockup M1) - remove before production.
-import { needsModeChoice } from '../../lib/modeChoice';
+import { needsModeChoice, useExploreMode } from '../../lib/modeChoice';
+import ExploreHome from '../../components/ExploreHome';
+import { EXPLORE_VIBE_LABELS } from '../../lib/vibeProgress';
 import GoalTargetCircle from '../../components/GoalTargetCircle';
 import QuickTickleToast from '../../components/QuickTickleToast';
 import QuickTicklePopover from '../../components/QuickTicklePopover';
@@ -417,6 +419,9 @@ export default function Home() {
   // ref stops a second redirect if the effect re-runs meanwhile.
   const [modeGate, setModeGate] = useState('checking');
   const modeRedirectingRef = useRef(false);
+  // TEMP Explore Home (slice 1) - remove before production.
+  // 'unknown' | 'reflect' | 'explore' (testers who chose Explore only).
+  const exploreMode = useExploreMode(profile?.id);
 
   // TEMP mode choice (mockup M1) - remove before production.
   // Every route to Home (cold start, fresh sign-in, onboarding) passes
@@ -1021,7 +1026,9 @@ export default function Home() {
     }
     // Newest first, the order loadEntries uses.
     setEntries((prev) => [data, ...prev]);
-    setQuickToast({ id: data.id, label: NATURE_LABELS[nature] });
+    // TEMP Explore Home: Grin / Give / Glow in Explore, else as before.
+    const vibeLabels = exploreMode === 'explore' ? EXPLORE_VIBE_LABELS : NATURE_LABELS;
+    setQuickToast({ id: data.id, label: vibeLabels[nature] });
   }
 
   // Measures the dot first, so the sheet opens already anchored to it.
@@ -2023,6 +2030,45 @@ export default function Home() {
           {buttons}
         </View>
       </View>
+    );
+  }
+
+  // TEMP Explore Home (slice 1) - remove before production. After every
+  // hook above, so the hook order never changes. 'unknown': the same
+  // neutral loader as the start screen (app/index.js) while the choice is
+  // read; 'reflect' carries on to the page below, unchanged.
+  if (exploreMode === 'unknown') {
+    return (
+      <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center' }}>
+        <ActivityIndicator size="large" />
+      </View>
+    );
+  }
+  if (exploreMode === 'explore') {
+    return (
+      <ExploreHome
+        renderNewTickleRow={renderNewTickleRow}
+        homeEntriesKey={`${entries.length}:${entries[0]?.id ?? ''}`}
+        overlays={(
+          <>
+            <QuickTickleToast
+              toast={quickToast}
+              onUndo={handleQuickUndo}
+              onTickleIt={handleQuickTickleIt}
+              onTimeout={handleQuickToastTimeout}
+              style={[styles.quickToast, { bottom: tabBarHeight + 12 }]}
+            />
+            <QuickTicklePopover
+              visible={quickPopoverOpen}
+              anchor={quickAnchor}
+              onPick={handleQuickTickle}
+              onClose={() => setQuickPopoverOpen(false)}
+              saving={quickSaving}
+              vibeLabels={EXPLORE_VIBE_LABELS}
+            />
+          </>
+        )}
+      />
     );
   }
 

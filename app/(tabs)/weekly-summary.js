@@ -10,6 +10,9 @@ import { C, accentFor, SAVED_ENTRY_DOT_SIZE, textOn, withAlpha, darken, lighten,
 import { currentWeekStartDate, currentWeekStartISO, currentWeekDates, localDateString, toLocalDateString, DEFAULT_WEEK_START_DAY } from '../../lib/week';
 import { listGoalLogsBetween } from '../../lib/goalLogs';
 import { initPinBoardDb, getPinnedPhotoCountSince, getPhotoShareCountSince, getPhotosForEntries } from '../../lib/pinBoardDb';
+// TEMP Explore wording - remove before production.
+import { useExploreMode } from '../../lib/modeChoice';
+import { EXPLORE_VIBE_LABELS } from '../../lib/vibeProgress';
 import { flagEmoji } from '../../lib/country';
 import WallpaperBackground from '../../components/WallpaperBackground';
 import CornerNav from '../../components/CornerNav';
@@ -72,6 +75,10 @@ export default function WeeklySummary() {
   const { session, profile } = useAuth();
   const insets = useSafeAreaInsets();
   const tabBarHeight = useBottomTabBarHeight();
+  // TEMP Explore wording: Grin / Give / Glow for testers in Explore only;
+  // NATURE_LABELS otherwise, including while the mode is 'unknown'.
+  const exploreMode = useExploreMode(session?.user?.id);
+  const vibeLabels = exploreMode === 'explore' ? EXPLORE_VIBE_LABELS : NATURE_LABELS;
   const accent = accentFor(profile?.accent_theme);
   const weekStartDay = profile?.week_start_day ?? DEFAULT_WEEK_START_DAY;
 
@@ -400,7 +407,7 @@ export default function WeeklySummary() {
   // of an empty line (no thumbnail here, same as Home's text fallback).
   const mostLikedText =
     mostLiked?.entry_kind === 'photo_only'
-      ? NATURE_LABELS[mostLiked.tickle_nature] || 'Photo Tickle'
+      ? vibeLabels[mostLiked.tickle_nature] || 'Photo Tickle'
       : mostLiked?.text_content;
 
   const hasConnection = likesGiven > 0 || newFollowers > 0 || thoughtOfYouSends > 0 || madeMeSmileSends > 0;
@@ -574,7 +581,7 @@ export default function WeeklySummary() {
                   {NATURE_ORDER.map((key) => (
                     <View key={key} style={styles.rhythmLegendItem}>
                       <View style={[styles.rhythmLegendDot, { backgroundColor: VIBE_COLORS[key] }]} />
-                      <Text style={styles.rhythmLegendText}>{NATURE_LABELS[key]}</Text>
+                      <Text style={styles.rhythmLegendText}>{vibeLabels[key]}</Text>
                     </View>
                   ))}
                 </View>

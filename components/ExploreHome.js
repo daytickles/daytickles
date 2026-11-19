@@ -1,0 +1,528 @@
+// components/ExploreHome.js
+//
+// TEMPORARY (closed testing) -- Explore Home, slice 1 (board G4, Today's
+// tab). Home (app/(tabs)/home.js) renders this instead of its own page
+// only for a tester whose stored choice is Explore (lib/modeChoice.js
+// useExploreMode). Everyone else never mounts it.
+//
+// Loads its own data (Home's loaders are gated by the Home cards
+// switches): the user's own entries for the Vibe counts, today's Nudges &
+// Notes (lib/useRnrDay.js) and the user's trackers with today's rating
+// (lib/trackers.js). Reloads on every focus and on pull-down refresh.
+//
+// From Home it gets:
+//   renderNewTickleRow -- Home's own New Tickle + Quick Tickle + Quick
+//                         Quest row, drawn through TesterFeedbackPill as on
+//                         Home, so it works exactly as it does there.
+//   homeEntriesKey     -- changes when Home's own entries list gains or
+//                         loses a row (a Quick Tickle or its Undo), so the
+//                         Vibe counts here reload.
+//   overlays           -- Home's Quick Tickle popover and toast.
+//
+// Grin / Give / Glow are display names in this mode only; the stored
+// values stay received / given / self (NATURE_LABELS is unchanged).
+// Nothing here is ever shown as missed or overdue: unfinished items simply
+// aren't on tomorrow's list.
+
+import { useCallback, useEffect, useRef, useState } from 'react';
+import {
+  View, Text, StyleSheet, ScrollView, TouchableOpacity, RefreshControl, ActivityIndicator,
+} from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
+import { router, useFocusEffect } from 'expo-router';
+import { useBottomTabBarHeight } from '@react-navigation/bottom-tabs';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useAuth } from '../contexts/AuthContext';
+import { supabase } from '../lib/supabase';
+import { C, withAlpha } from '../lib/theme';
+import { showSaveFailed } from '../lib/themedAlert';
+import { localDateString, DEFAULT_WEEK_START_DAY } from '../lib/week';
+import { useRnrDay } from '../lib/useRnrDay';
+import { RNR_SLOT_LABELS } from '../lib/rnrs';
+import { listTrackers, listRatings, setRating, clearRating, ratingLabel } from '../lib/trackers';
+import {
+  VIBE_KEYS, EXPLORE_VIBE_LABELS, vibeCounts, vibeState, vibeFraction, hasNoTarget,
+} from '../lib/vibeProgress';
+import CornerNav from './CornerNav';
+import WallpaperBackground from './WallpaperBackground';
+import TesterFeedbackPill from './TesterFeedbackPill';
+import TrackerControl from './TrackerControl';
+import QuickTicklePopover from './QuickTicklePopover';
+import QuickTickleToast from './QuickTickleToast';
+import ExploreRing from './ExploreRing';
+import VibeProgressCircles from './VibeProgressCircles';
+
+const VIBE_COLOURS = { received: '#4B5A40', given: '#425762', self: '#6B5420' };
+const VIBE_ICONS = { received: 'grin', given: 'give', self: 'glow' };
+const WILDCARD_COLOUR = '#7A4A5C';
+const TEXT = '#685F58';
+const TAB_TEXT = '#5F5B52';
+const TAB_SELECTED_TEXT = '#FFF8EC';
+const TAB_TRACK = '#F3E8D6';
+const CONTROL = '#756B63';
+// The not-done tick and its circle outline.
+const TICK_HINT = '#91877D';
+const LIGHTER = '#A69A8D';
+
+const TODAY_MAX = 5;
+const TAP = 44;
+
+// Same page frame as Home (app/(tabs)/home.js).
+const CONTENT_MAX_WIDTH = 600;
+const SIDE_PADDING = 20;
+const CONTENT_BOTTOM_EXTRA = 8;
+
+const TABS = [
+  { key: 'today', label: "Today's" },
+  { key: 'quests', label: 'My quests' },
+  { key: 'explore', label: 'Explore' },
+];
+
+function TabBar({ tab, onChange }) {
+  return (
+    <View style={styles.tabs} accessibilityRole="tablist">
+      {TABS.map((t) => {
+        const selected = t.key === tab;
+        return (
+          <TouchableOpacity
+            key={t.key}
+            style={[styles.tab, selected && styles.tabSelected]}
+            hitSlop={{ top: 3, bottom: 3 }}
+            onPress={() => onChange(t.key)}
+            activeOpacity={0.7}
+            accessibilityRole="tab"
+            accessibilityState={{ selected }}
+            accessibilityLabel={t.label}
+          >
+            <Text style={[styles.tabText, selected && styles.tabTextSelected]} maxFontSizeMultiplier={1.3}>
+              {t.label}
+            </Text>
+          </TouchableOpacity>
+        );
+      })}
+    </View>
+  );
+}
+
+// The round tick on the right of a card. A button for nudges; for
+// trackers only a mark (the rating controls below do the work).
+function Tick({ done, onPress, a11yLabel }) {
+  const mark = (
+    <View style={[styles.tickCircle, done ? styles.tickCircleDone : styles.tickCircleTodo]}>
+      {/* Not done yet: a grey tick, so it reads as something to tap. */}
+      <Ionicons name="checkmark" size={18} color={done ? C.card : TICK_HINT} />
+    </View>
+  );
+  if (!onPress) {
+    return (
+      <View style={styles.tickTarget} accessible={false} importantForAccessibility="no-hide-descendants">
+        {mark}
+      </View>
+    );
+  }
+  return (
+    <TouchableOpacity
+      style={styles.tickTarget}
+      onPress={onPress}
+      activeOpacity={0.7}
+      accessibilityRole="checkbox"
+      accessibilityState={{ checked: done }}
+      accessibilityLabel={a11yLabel}
+    >
+      {mark}
+    </TouchableOpacity>
+  );
+}
+
+function CardTop({ icon, kind, title, detail, tick }) {
+  return (
+    <View style={styles.cardTop}>
+      <View style={styles.vibeTile} accessible={false}>
+        <Ionicons name={icon} size={22} color={CONTROL} />
+      </View>
+      <View style={styles.cardText}>
+        <Text style={styles.cardKind} maxFontSizeMultiplier={1.3}>{kind}</Text>
+        <Text style={styles.cardTitle} maxFontSizeMultiplier={1.3}>{title}</Text>
+        {!!detail && <Text style={styles.cardDetail} maxFontSizeMultiplier={1.3}>{detail}</Text>}
+      </View>
+      {tick}
+    </View>
+  );
+}
+
+export default function ExploreHome({ renderNewTickleRow, homeEntriesKey, overlays }) {
+  const { session, profile, refreshProfile } = useAuth();
+  const userId = session?.user?.id;
+  const tabBarHeight = useBottomTabBarHeight();
+  const insets = useSafeAreaInsets();
+  const scrollRef = useRef(null);
+  const [tab, setTab] = useState('today');
+  const [refreshing, setRefreshing] = useState(false);
+  const tokensOn = profile?.tokens_enabled !== false;
+
+  // --- Own entries, for the Vibe counts ---------------------------------
+  const [entries, setEntries] = useState([]);
+  const [entriesError, setEntriesError] = useState(false);
+  const loadEntries = useCallback(async () => {
+    if (!userId) return;
+    const { data, error } = await supabase
+      .from('tickle_entries')
+      .select('id, tickle_nature, entry_date')
+      .eq('user_id', userId)
+      .order('entry_date', { ascending: false })
+      .order('created_at', { ascending: false });
+    setEntriesError(!!error);
+    if (!error) setEntries(data || []);
+  }, [userId]);
+
+  // --- Today's Nudges & Notes (same hook as the Nudges & Notes screens) --
+  const today = localDateString(0);
+  const day = useRnrDay(userId, today, !!userId, EXPLORE_VIBE_LABELS);
+  const reloadDay = day.reload;
+  const dismissNote = day.dismissNote;
+
+  // --- Trackers with today's rating -------------------------------------
+  const [trackers, setTrackers] = useState([]);
+  const [trackerValues, setTrackerValues] = useState(new Map());
+  const [trackersState, setTrackersState] = useState('loading');
+  const valuesRef = useRef(trackerValues);
+  valuesRef.current = trackerValues;
+  // Per tracker: { busy, pending: { value } | null, confirmed } -- the same
+  // one-write-at-a-time queue as app/trackers.js, for today only.
+  const writes = useRef(new Map());
+
+  const loadTrackers = useCallback(async () => {
+    if (!userId) return;
+    const day0 = localDateString(0);
+    const { trackers: list, error } = await listTrackers(userId);
+    if (error) {
+      setTrackersState('error');
+      return;
+    }
+    const { ratings, error: ratingsError } = await listRatings(userId, list.map((t) => t.id), day0);
+    if (ratingsError) {
+      setTrackersState('error');
+      return;
+    }
+    const next = new Map(list.map((t) => [t.id, ratings.get(t.id)?.get(day0) ?? null]));
+    // A tracker with a write still on its way keeps what's on screen.
+    for (const [id, w] of writes.current) {
+      if (w.busy || w.pending) next.set(id, valuesRef.current.get(id) ?? null);
+      else writes.current.delete(id);
+    }
+    setTrackers(list);
+    setTrackerValues(next);
+    setTrackersState('loaded');
+  }, [userId]);
+
+  async function drain(trackerId, dayString, w) {
+    w.busy = true;
+    while (w.pending) {
+      const { value } = w.pending;
+      w.pending = null;
+      const error = value == null
+        ? await clearRating(trackerId, dayString)
+        : await setRating(userId, trackerId, dayString, value);
+      if (error) {
+        w.pending = null;
+        setTrackerValues((prev) => new Map(prev).set(trackerId, w.confirmed));
+        // Same message the trackers page shows on a failed save.
+        showSaveFailed();
+        break;
+      }
+      w.confirmed = value;
+    }
+    w.busy = false;
+  }
+
+  function rate(tracker, value) {
+    if (!userId) return;
+    const dayString = localDateString(0);
+    let w = writes.current.get(tracker.id);
+    if (!w) {
+      const current = valuesRef.current.get(tracker.id);
+      w = { busy: false, pending: null, confirmed: current == null ? null : current };
+      writes.current.set(tracker.id, w);
+    }
+    setTrackerValues((prev) => new Map(prev).set(tracker.id, value));
+    w.pending = { value };
+    if (!w.busy) drain(tracker.id, dayString, w);
+  }
+
+  // --- Loading ----------------------------------------------------------
+  useFocusEffect(
+    useCallback(() => {
+      loadEntries();
+      reloadDay();
+      loadTrackers();
+      // Leaving Home: no Quick Note pop-up or toast left open.
+      return () => dismissNote();
+    }, [loadEntries, reloadDay, loadTrackers, dismissNote])
+  );
+
+  // Home's Quick Tickle (or its Undo) changed Home's entries: recount.
+  const firstKeyRef = useRef(true);
+  useEffect(() => {
+    if (firstKeyRef.current) {
+      firstKeyRef.current = false;
+      return;
+    }
+    loadEntries();
+  }, [homeEntriesKey, loadEntries]);
+
+  async function handleRefresh() {
+    setRefreshing(true);
+    try {
+      await Promise.allSettled([refreshProfile(), loadEntries(), reloadDay(), loadTrackers()]);
+    } finally {
+      setRefreshing(false);
+    }
+  }
+
+  // --- Vibes ------------------------------------------------------------
+  const counts = vibeCounts(entries, profile?.week_start_day ?? DEFAULT_WEEK_START_DAY, today);
+  const ringVibes = VIBE_KEYS.map((key) => ({
+    key, color: VIBE_COLOURS[key], fraction: vibeFraction(key, profile, entries, counts),
+  }));
+  const circleItems = [
+    ...VIBE_KEYS.map((key) => ({
+      key,
+      label: EXPLORE_VIBE_LABELS[key],
+      color: VIBE_COLOURS[key],
+      icon: VIBE_ICONS[key],
+      state: vibeState(key, profile, entries, counts),
+    })),
+    { key: 'wildcard', label: 'Wildcard', color: WILDCARD_COLOUR, icon: 'wildcard', state: 'empty' },
+  ];
+  const showTargetLink = !!profile && VIBE_KEYS.some((key) => hasNoTarget(key, profile));
+
+  // --- Quick Note (Done on a nudge), as in components/RnrsPopup.js -------
+  const notePlacement = day.vibeFor?.placement;
+  const noteTokenPill = tokensOn && !!notePlacement?.earns_tokens && !day.vibeFor?.alreadyEarned;
+  const noteToastMessage = day.noteToast && tokensOn && day.noteToast.earned
+    ? `Logged to ${day.noteToast.label}. +1 token`
+    : undefined;
+
+  function handleNoteTickleIt() {
+    const toast = day.noteToast;
+    if (!toast) return;
+    dismissNote();
+    router.push({ pathname: '/create', params: { entryId: toast.id } });
+  }
+
+  // --- Today's list -----------------------------------------------------
+  // Today's placed nudges (a skipped one is left out), then trackers; at
+  // most TODAY_MAX. Goals are not part of slice 1.
+  const nudgeItems = day.placements
+    .filter((p) => p.status !== 'skipped')
+    .map((p) => ({ type: 'nudge', id: `n-${p.id}`, placement: p }));
+  const trackerItems = trackersState === 'loaded'
+    ? trackers.map((t) => ({ type: 'tracker', id: `t-${t.id}`, tracker: t }))
+    : [];
+  const todayItems = [...nudgeItems, ...trackerItems].slice(0, TODAY_MAX);
+  const todayLoading = (day.loading && day.placements.length === 0) || trackersState === 'loading';
+  const todayError = day.loadError || trackersState === 'error';
+
+  function renderNudge(item) {
+    const p = item.placement;
+    const done = p.status === 'done';
+    const label = p.label || '';
+    return (
+      <View key={item.id} style={styles.card}>
+        <CardTop
+          icon="checkmark-circle-outline"
+          kind="Your nudge"
+          title={label}
+          detail={RNR_SLOT_LABELS[p.slot]}
+          tick={(
+            <Tick
+              done={done}
+              onPress={() => (done ? day.setStatus(p, 'planned') : day.requestDone(p))}
+              a11yLabel={done ? `Done: ${label}. Tap to undo` : `Done: ${label}`}
+            />
+          )}
+        />
+      </View>
+    );
+  }
+
+  function renderTracker(item) {
+    const t = item.tracker;
+    const value = trackerValues.get(t.id) ?? null;
+    const rated = value != null;
+    return (
+      <View key={item.id} style={styles.card}>
+        <CardTop
+          icon="analytics-outline"
+          kind="Your tracker"
+          title={t.name}
+          detail={rated ? ratingLabel(t, value) : 'Not rated yet'}
+          tick={<Tick done={rated} />}
+        />
+        <View style={styles.trackerControl}>
+          <TrackerControl tracker={t} value={value} onChange={(v) => rate(t, v)} color={CONTROL} />
+        </View>
+      </View>
+    );
+  }
+
+  function renderToday() {
+    if (todayItems.length === 0) {
+      if (todayLoading) return <ActivityIndicator color={C.rust} style={styles.loader} />;
+      if (todayError) {
+        return <Text style={styles.quiet}>Couldn't load today's things right now. Pull down to try again.</Text>;
+      }
+      return (
+        <Text style={styles.quiet}>
+          Nothing on Today yet. Plan a nudge or add a tracker whenever you like.
+        </Text>
+      );
+    }
+    return (
+      <View style={styles.list}>
+        {todayItems.map((item) => (item.type === 'nudge' ? renderNudge(item) : renderTracker(item)))}
+        {todayError && (
+          <Text style={styles.quiet}>Some of today's things couldn't load. Pull down to try again.</Text>
+        )}
+      </View>
+    );
+  }
+
+  return (
+    <WallpaperBackground>
+      <ScrollView
+        style={styles.container}
+        ref={scrollRef}
+        nestedScrollEnabled
+        keyboardShouldPersistTaps="handled"
+        refreshControl={
+          <RefreshControl refreshing={refreshing} onRefresh={handleRefresh} colors={[C.rust]} tintColor={C.rust} />
+        }
+        contentContainerStyle={[
+          styles.content,
+          { paddingTop: insets.top + 12, paddingBottom: CONTENT_BOTTOM_EXTRA + tabBarHeight },
+        ]}
+      >
+        <View style={styles.contentInner}>
+          <View style={styles.titleRow}>
+            <Text style={styles.title} numberOfLines={1}>DayTickles</Text>
+            <CornerNav style={styles.cornerNavInline} />
+          </View>
+
+          <View style={styles.topArea}>
+            <ExploreRing vibes={ringVibes} />
+            <VibeProgressCircles items={circleItems} style={styles.circles} />
+          </View>
+
+          {showTargetLink && (
+            <TouchableOpacity
+              style={styles.targetLink}
+              onPress={() => router.navigate('/settings')}
+              activeOpacity={0.7}
+              accessibilityRole="link"
+              accessibilityLabel="Set a target in Settings to fill these. Opens Settings."
+            >
+              <Text style={styles.targetLinkText} maxFontSizeMultiplier={1.3}>
+                Set a target in Settings to fill these.
+              </Text>
+            </TouchableOpacity>
+          )}
+
+          {entriesError && (
+            <Text style={styles.quiet}>Couldn't load your Tickles — please try again later.</Text>
+          )}
+
+          <TabBar tab={tab} onChange={setTab} />
+
+          <TesterFeedbackPill scrollRef={scrollRef} renderRow={renderNewTickleRow} />
+
+          {tab === 'today' && renderToday()}
+          {tab !== 'today' && <Text style={styles.quiet}>Coming soon</Text>}
+        </View>
+      </ScrollView>
+
+      {overlays}
+
+      <QuickTickleToast
+        toast={day.noteToast}
+        message={noteToastMessage}
+        onUndo={day.undoNote}
+        onTickleIt={handleNoteTickleIt}
+        onTimeout={day.clearNoteToast}
+        style={[styles.noteToast, { bottom: tabBarHeight + 12 }]}
+      />
+
+      <QuickTicklePopover
+        visible={!!day.vibeFor}
+        anchor={day.vibeFor?.anchor || null}
+        onPick={day.pickVibe}
+        onClose={day.closeVibe}
+        saving={day.noteSaving}
+        title={notePlacement?.label || ''}
+        helper="Done. Pick a Vibe to keep it. No writing needed."
+        closeLabel="Close"
+        tokenPill={noteTokenPill}
+        extraRow={{ label: 'Just mark done', onPress: day.justMarkDone }}
+        vibeLabels={EXPLORE_VIBE_LABELS}
+      />
+    </WallpaperBackground>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: { flex: 1 },
+  content: { padding: SIDE_PADDING, paddingBottom: CONTENT_BOTTOM_EXTRA, alignItems: 'center' },
+  contentInner: { width: '100%', maxWidth: CONTENT_MAX_WIDTH },
+  // Same as Home's titleRow / title / cornerNavInline.
+  titleRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 },
+  cornerNavInline: { marginBottom: 0 },
+  // Home's title, in this mode's text colour.
+  title: { fontSize: 20, fontWeight: 'bold', color: TEXT, flexShrink: 1 },
+
+  // Room above and below for the ring's and circles' shadows.
+  topArea: { flexDirection: 'row', alignItems: 'center', marginTop: 12, paddingVertical: 4 },
+  circles: { flex: 1, marginLeft: 8 },
+  targetLink: { minHeight: TAP, justifyContent: 'center' },
+  targetLinkText: { fontSize: 13, color: CONTROL, textDecorationLine: 'underline' },
+
+  // Rounded segmented pill. Segments are 38dp tall; hitSlop (3 above and
+  // below) plus the 3dp padding keep each touch target at least 44dp.
+  tabs: {
+    flexDirection: 'row', marginTop: 12, marginBottom: 12,
+    padding: 3, borderRadius: 22, backgroundColor: TAB_TRACK, gap: 4,
+  },
+  tab: {
+    flex: 1, minHeight: 38, borderRadius: 19, paddingHorizontal: 4,
+    alignItems: 'center', justifyContent: 'center',
+  },
+  tabSelected: { backgroundColor: CONTROL },
+  tabText: { fontSize: 14, fontWeight: '700', color: TAB_TEXT, textAlign: 'center' },
+  tabTextSelected: { color: TAB_SELECTED_TEXT },
+
+  list: { gap: 10, marginTop: 12 },
+  card: {
+    backgroundColor: C.card, borderRadius: 16, borderWidth: 1, borderColor: C.border,
+    paddingVertical: 10, paddingLeft: 12, paddingRight: 4,
+  },
+  cardTop: { flexDirection: 'row', alignItems: 'center' },
+  vibeTile: {
+    width: 40, height: 40, borderRadius: 12, alignItems: 'center', justifyContent: 'center',
+    backgroundColor: withAlpha(LIGHTER, 0.22), marginRight: 10, flexShrink: 0,
+  },
+  cardText: { flex: 1 },
+  cardKind: { fontSize: 12, fontWeight: '600', color: CONTROL },
+  cardTitle: { fontSize: 15, fontWeight: '700', color: TEXT, marginTop: 1 },
+  cardDetail: { fontSize: 13, color: CONTROL, marginTop: 2 },
+  tickTarget: { width: TAP + 4, minHeight: TAP + 4, alignItems: 'center', justifyContent: 'center', flexShrink: 0 },
+  tickCircle: {
+    width: 30, height: 30, borderRadius: 15, borderWidth: 2, borderColor: CONTROL,
+    alignItems: 'center', justifyContent: 'center',
+  },
+  tickCircleDone: { backgroundColor: CONTROL },
+  tickCircleTodo: { borderColor: TICK_HINT },
+  trackerControl: { marginTop: 8, paddingRight: 8 },
+
+  quiet: { fontSize: 14, color: TEXT, textAlign: 'center', marginTop: 16 },
+  loader: { marginTop: 16 },
+  noteToast: { position: 'absolute', left: SIDE_PADDING, right: SIDE_PADDING },
+});

@@ -4,7 +4,10 @@ import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAuth } from '../contexts/AuthContext';
-import { C, accentFor, darken } from '../lib/theme';
+import { C, accentFor, darken, NATURE_LABELS } from '../lib/theme';
+// TEMP Explore wording - remove before production.
+import { useExploreMode } from '../lib/modeChoice';
+import { EXPLORE_VIBE_LABELS } from '../lib/vibeProgress';
 import { localDateString, parseLocalDateString } from '../lib/week';
 import { RNR_SLOTS, RNR_SLOT_LABELS } from '../lib/rnrs';
 import { useRnrDay } from '../lib/useRnrDay';
@@ -35,7 +38,11 @@ export default function RnrsPopup({ visible, onClose }) {
   const accentDark = darken(accentFor(profile?.accent_theme).card, 0.35);
   const tokensOn = profile?.tokens_enabled !== false;
   const today = localDateString();
-  const day = useRnrDay(userId, today, visible);
+  // TEMP Explore wording: Grin / Give / Glow for testers in Explore only;
+  // NATURE_LABELS otherwise, including while the mode is 'unknown'.
+  const exploreMode = useExploreMode(userId);
+  const vibeLabels = exploreMode === 'explore' ? EXPLORE_VIBE_LABELS : NATURE_LABELS;
+  const day = useRnrDay(userId, today, visible, vibeLabels);
   const [moving, setMoving] = useState(null);
   const [dayPickerFor, setDayPickerFor] = useState(null);
 
@@ -184,6 +191,7 @@ export default function RnrsPopup({ visible, onClose }) {
         closeLabel="Close"
         tokenPill={noteTokenPill}
         extraRow={{ label: 'Just mark done', onPress: day.justMarkDone }}
+        vibeLabels={vibeLabels}
       />
 
       <RnrMoveChooser
