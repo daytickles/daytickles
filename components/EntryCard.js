@@ -135,6 +135,10 @@ export default function EntryCard({
   // shows only when onTogglePin is passed.
   isPinned,
   onTogglePin,
+  // quickBorder: true draws the slim Quick Tickle row with a thin, light
+  // border in its Vibe colour and no fill. Only Tickle Stash's Mine list
+  // passes it. False (the default) leaves the row as it is everywhere else.
+  quickBorder = false,
 }) {
   // Distinct award types this entry has actually received, from any
   // giver -- see migration 0054's awarded_entries view (public, but
@@ -345,7 +349,12 @@ export default function EntryCard({
     const narrow = windowWidth < QUICK_NARROW_WIDTH;
     return (
       <View
-        style={[styles.quickRowCard, narrow && styles.quickRowCardNarrow, isHighlighted && styles.highlightedCard]}
+        style={[
+          styles.quickRowCard,
+          narrow && styles.quickRowCardNarrow,
+          quickBorder && [styles.quickRowBordered, { borderColor: withAlpha(badgeFill, 0.4) }],
+          isHighlighted && styles.highlightedCard,
+        ]}
         onLayout={onLayout}
       >
         <View style={styles.quickRowMain} accessible accessibilityLabel={spoken}>
@@ -995,6 +1004,15 @@ const styles = StyleSheet.create({
   // A narrow phone (under QUICK_NARROW_WIDTH): a smaller gap before
   // anything has to wrap.
   quickRowCardNarrow: { columnGap: 4, paddingHorizontal: 4 },
+  // quickBorder (Tickle Stash's Mine list): a 1dp border in the badge's
+  // Vibe colour at 40% (set inline), no fill, and room inside (6 vertical,
+  // 10 across), so the bordered row is a little taller and narrower inside
+  // than the plain one. After quickRowCardNarrow so its padding wins;
+  // highlightedCard still comes last and draws over it. No shadow or
+  // elevation.
+  quickRowBordered: {
+    borderWidth: 1, backgroundColor: 'transparent', paddingVertical: 6, paddingHorizontal: 10,
+  },
   // The badge and the date line. flexShrink 0, so the line-wrap decision
   // uses the badge's natural one-line width: when the badge and the
   // controls don't both fit, the controls wrap under it instead of the

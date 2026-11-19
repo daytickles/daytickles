@@ -1178,6 +1178,7 @@ export default function Feed() {
         {...(tab === 'rippled'
           ? { isPinned: pinnedIds.includes(item.id), onTogglePin: handleTogglePin }
           : {})}
+        quickBorder={tab === 'mine'}
       />
     );
   }
