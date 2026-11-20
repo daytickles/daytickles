@@ -31,6 +31,9 @@ import { DEFAULT_WEEK_START_DAY } from '../../lib/week';
 import { useShareCard } from '../../lib/useShareCard';
 import { forgetQuickTickle } from '../../lib/quickTickle';
 import { makePhotoTicklePublic, makePhotoTicklePrivate, deletePhotoTickleMedia } from '../../lib/photoTickleStorage';
+// TEMP Explore Calendar (closed testing) - remove before production.
+import { useExploreMode } from '../../lib/modeChoice';
+import ExploreCalendar from '../../components/ExploreCalendar';
 
 // Indexed like Date.getDay() (0 = Sunday). The header is rotated to the
 // person's "Week starts on" setting (profiles.week_start_day, same 0-6
@@ -90,6 +93,9 @@ function isoDate(year, month, day) {
 
 export default function Calendar() {
   const { session, profile } = useAuth();
+  // TEMP Explore Calendar - remove before production. 'explore' only for a
+  // tester whose stored choice on this phone is Explore.
+  const exploreMode = useExploreMode(profile?.id);
   const accentDark = darken(accentFor(profile?.accent_theme).card, 0.35);
   // Selected-day-cell background is the person's actual accent color,
   // not the darkened shade above (accentDark stays as-is for the
@@ -723,6 +729,21 @@ export default function Calendar() {
         onDelete={handleDeleteEntry}
       />
     );
+  }
+
+  // TEMP Explore Calendar - remove before production. After every hook
+  // above, so the hook order never changes. 'unknown': a spinner while the
+  // choice is read; 'explore': the Explore Month view; anything else
+  // carries on to the screen below, unchanged.
+  if (exploreMode === 'unknown') {
+    return (
+      <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center' }}>
+        <ActivityIndicator size="large" />
+      </View>
+    );
+  }
+  if (exploreMode === 'explore') {
+    return <ExploreCalendar userId={session?.user?.id} weekStartDay={weekStartDay} />;
   }
 
   return (
