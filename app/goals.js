@@ -9,7 +9,7 @@ import { router, useFocusEffect } from 'expo-router';
 import { supabase } from '../lib/supabase';
 import { useAuth } from '../contexts/AuthContext';
 import { C, GOAL_COLORS, accentFor, darken, lighten } from '../lib/theme';
-import { capFor } from '../lib/freemiumCaps';
+import { useGoalCap, goalFormState, goalLimitMessage } from '../lib/goalCap';
 import Button from '../components/Button';
 import WallpaperBackground from '../components/WallpaperBackground';
 
@@ -42,6 +42,10 @@ export default function Goals() {
   // misleadingly show "Adding..." (confirmed on-device: reusing
   // `saving` for this did exactly that).
   const [mutating, setMutating] = useState(false);
+  // True once the Goals list has loaded successfully at least once. The
+  // add form / limit line wait for it (not for every reload, so they
+  // don't blink after an Add or on returning to the screen).
+  const [loadedOnce, setLoadedOnce] = useState(false);
 
   const loadGoals = useCallback(async () => {
     setLoading(true);
@@ -55,6 +59,7 @@ export default function Goals() {
       setStatus("Couldn't load your Goals — please try again later.");
     } else {
       setGoals(data);
+      setLoadedOnce(true);
     }
     setLoading(false);
   }, []);
@@ -67,9 +72,16 @@ export default function Goals() {
 
   const activeGoals = useMemo(() => goals.filter((g) => !g.achieved_at), [goals]);
   // Age-tiered active-goal ceiling (lib/freemiumCaps.js) -- MAX_GOALS in
-  // month 1, then 4/2/1. Only active goals count; an account already
-  // over a lower tier keeps its goals, it just can't add more.
-  const goalCap = profile ? capFor(profile, 'activeGoals') : 0;
+  // month 1, then 4/2/1 -- via lib/goalCap.js, which also gives testers
+  // MAX_GOALS for now (TEMP tester goal cap - remove before production).
+  // Only active goals count; an account already over a lower tier keeps
+  // its goals, it just can't add more. goalCapReady is false until the
+  // cap is really known, so nothing below is drawn and then changed.
+  const { cap: goalCap, ready: goalCapReady } = useGoalCap(profile);
+  // 'wait' (draw neither) | 'form' | 'limit'.
+  const formState = goalFormState({
+    loading: !loadedOnce, ready: goalCapReady, activeCount: activeGoals.length, cap: goalCap,
+  });
   // Settings' Tokens & Rewards master switch hides tokens everywhere, so
   // the per-Goal "Earn tokens" switches go too (same "!== false" idiom
   // as CornerNav's showTokens). Each Goal keeps its stored setting.
@@ -291,7 +303,9 @@ export default function Goals() {
         Give a Goal a weekly target if you like. Its pill on Home then shows this week's count in a small circle,
         which fills with a tick once you get there. Without a target, the pill just shows your total.
       </Text>
-      <Text style={styles.subtitle}>{activeGoals.length}/{goalCap} used</Text>
+      {formState !== 'wait' && (
+        <Text style={styles.subtitle}>{activeGoals.length}/{goalCap} used</Text>
+      )}
 
       {activeGoals.map((item) => (
         <View key={item.id} style={styles.goalCard}>
@@ -334,16 +348,14 @@ export default function Goals() {
 
       {/* The form is hidden at the cap, so handleAdd's own "Limit
           reached" status could never actually show -- this says why the
-          form is gone instead, in the same inline status style. Gated on
-          !loading and profile so a not-yet-loaded goalCap of 0 never
-          flashes "(0 max)". */}
-      {!loading && !!profile && activeGoals.length >= goalCap && (
-        <Text style={styles.status}>
-          Limit reached ({goalCap} max). Achieve or delete a Goal to add a new one.
-        </Text>
+          form is gone instead, in the same inline status style. Neither
+          is drawn while formState is 'wait' (Goals not loaded yet, or the
+          cap not known yet), so the form never shows and then vanishes. */}
+      {formState === 'limit' && (
+        <Text style={styles.status}>{goalLimitMessage(goalCap)}</Text>
       )}
 
-      {activeGoals.length < goalCap && (
+      {formState === 'form' && (
         <View style={styles.form}>
           <TextInput
             style={styles.input}

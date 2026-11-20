@@ -19,6 +19,8 @@ import { useState } from 'react';
 import { View, Text, StyleSheet, TouchableOpacity, Switch, AccessibilityInfo } from 'react-native';
 import { router } from 'expo-router';
 import { C, withAlpha } from '../lib/theme';
+import { useAuth } from '../contexts/AuthContext';
+import { useGoalCap, goalLimitMessage } from '../lib/goalCap';
 import { RNR_SLOT_LABELS } from '../lib/rnrs';
 import {
   TODAY_MAX, emptyPicks, picksFromItems, uniqueNudgeRows, nudgeIdentity,
@@ -101,6 +103,10 @@ export default function ExploreMyQuests({
   picks, defaultItems, todayCount, onChangePicks,
 }) {
   const [limitShown, setLimitShown] = useState(false);
+  // The Goals screen's own cap (lib/goalCap.js), for the limit line under
+  // "+ Add a Goal". goals are the active Goals ExploreHome loaded.
+  const { profile } = useAuth();
+  const { cap: goalCap, ready: goalCapReady } = useGoalCap(profile);
   const effective = picks || picksFromItems(defaultItems);
 
   const nudgeRows = uniqueNudgeRows(placements);
@@ -178,6 +184,11 @@ export default function ExploreMyQuests({
         <Chip label="+ Add a Goal" onPress={() => router.push('/goals')} />
         <Chip label="Manage" a11yLabel="Manage Goals" onPress={() => router.push('/goals')} />
       </SectionHead>
+      {/* At the cap: the same line the Goals screen shows. Only once the
+          Goals have loaded and the cap is known. */}
+      {goalsState === 'loaded' && goalCapReady && goalRows.length >= goalCap && (
+        <Text style={styles.none} maxFontSizeMultiplier={1.3}>{goalLimitMessage(goalCap)}</Text>
+      )}
       {goalsState === 'loaded' && goalRows.length === 0 && (
         <Text style={styles.none} maxFontSizeMultiplier={1.3}>No Goals yet.</Text>
       )}
