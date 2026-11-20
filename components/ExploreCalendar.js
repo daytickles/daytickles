@@ -9,45 +9,40 @@
 // 1 light, all equal; lib/exploreMoments.js brightnessLevel), with three
 // small dots for the Vibes it touched (Grin, Give, Glow). Under the grid:
 // a legend and this month's bright days, days in a row and tokens earned.
-// Days can't be tapped yet (step 2 adds the Day view). Week and Results
-// say "Coming soon" for now. Read only: nothing here writes.
+// Step 2: tapping today or a past day opens its Day view
+// (components/ExploreCalendarDay.js); the Results segment shows the
+// month's Vibe split (components/ExploreCalendarResults.js). Week says
+// "Coming soon" for now. Read only: nothing here writes.
 
 import { useCallback, useRef, useState } from 'react';
 import {
-  View, Text, StyleSheet, ScrollView, TouchableOpacity, ActivityIndicator, useWindowDimensions,
+  View, Text, StyleSheet, ScrollView, TouchableOpacity, ActivityIndicator, useWindowDimensions, BackHandler,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useFocusEffect } from 'expo-router';
 import { useBottomTabBarHeight } from '@react-navigation/bottom-tabs';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAuth } from '../contexts/AuthContext';
-import { C, VIBE_CARD_PALETTES } from '../lib/theme';
+import { C } from '../lib/theme';
 import { localDateString, DEFAULT_WEEK_START_DAY } from '../lib/week';
 import { EXPLORE_VIBE_LABELS, VIBE_KEYS } from '../lib/vibeProgress';
 import {
   momentsByDate, brightnessLevel, monthStats, buildMonthWeeks, weekdayOrder,
 } from '../lib/exploreMoments';
-import { loadMonthMoments, loadMonthTokens } from '../lib/exploreCalendarData';
+import { loadMonthMoments, loadMonthTokens, loadNextReward } from '../lib/exploreCalendarData';
 import CornerNav from './CornerNav';
 import WallpaperBackground from './WallpaperBackground';
+import ExploreCalendarDay from './ExploreCalendarDay';
+import ExploreCalendarResults from './ExploreCalendarResults';
+import {
+  VIBE_COLOURS, LIGHT_RAMP, DAY_TEXT, EMPTY_OUTLINE, DOT_OFF, TEXT, CONTROL, TAP,
+} from './exploreCalendarStyle';
 
-// The same muted Vibe colours as Explore Home's ring and circles.
-const VIBE_COLOURS = VIBE_CARD_PALETTES.muted.colors;
-// Brightness levels 1-5, dim to bright.
-const LIGHT_RAMP = ['#F1E4C6', '#F0DC9E', '#EBC96A', '#E4B43C', '#D99A12'];
-// Day numbers and today's ring: the Calendar title's dark brown, which
-// keeps at least 5.9:1 on every level of the ramp.
-const DAY_TEXT = C.rustDark;
-const EMPTY_OUTLINE = '#B9AC99';
-const DOT_OFF = '#E3D8C6';
-// Explore Home's text and segmented pill colours.
-const TEXT = '#685F58';
-const CONTROL = '#756B63';
+// Explore Home's segmented pill colours.
 const TAB_TEXT = '#5F5B52';
 const TAB_SELECTED_TEXT = '#FFF8EC';
 const TAB_TRACK = '#F3E8D6';
 
-const TAP = 44;
 const CONTENT_MAX_WIDTH = 600;
 const SIDE_PADDING = 20;
 const CIRCLE_MAX = 38;
@@ -57,6 +52,8 @@ const VIBE_DOT_GAP = 3;
 
 // Indexed like Date.getDay() (0 = Sunday), rotated to the week start.
 const WEEKDAY_LABELS = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
+
+const EMPTY_DATA = { status: 'loading', byDate: {}, moments: [], tokens: null, tokensByDay: null };
 
 const TABS = [
   { key: 'month', label: 'Month' },
@@ -118,10 +115,16 @@ export default function ExploreCalendar({ userId, weekStartDay = DEFAULT_WEEK_ST
   const [viewYear, setViewYear] = useState(now.getFullYear());
   const [viewMonth, setViewMonth] = useState(now.getMonth());
   const [tab, setTab] = useState('month');
-  // { status: 'loading' | 'loaded' | 'error', byDate, tokens }
-  const [data, setData] = useState({ status: 'loading', byDate: {}, tokens: null });
+  // { status: 'loading' | 'loaded' | 'error', byDate, moments, tokens, tokensByDay }
+  // moments: every loaded moment (the month plus the lookback days).
+  const [data, setData] = useState(EMPTY_DATA);
+  // The next reward for the Results tile, or null (none / unreadable).
+  const [nextReward, setNextReward] = useState(null);
+  // The Day view's date ('YYYY-MM-DD'), or null for the month grid.
+  const [selectedDate, setSelectedDate] = useState(null);
   // Bumped per load; an answer from an older load is dropped.
   const requestRef = useRef(0);
+  const scrollRef = useRef(null);
 
   const monthStart = isoDate(viewYear, viewMonth, 1);
   const daysInMonth = new Date(viewYear, viewMonth + 1, 0).getDate();
@@ -130,6 +133,10 @@ export default function ExploreCalendar({ userId, weekStartDay = DEFAULT_WEEK_ST
   const load = useCallback(async () => {
     const request = ++requestRef.current;
     setData((prev) => ({ ...prev, status: prev.status === 'loaded' ? 'loaded' : 'loading' }));
+    // The reward read is separate: its failure only hides its tile.
+    loadNextReward().then((reward) => {
+      if (request === requestRef.current) setNextReward(reward);
+    });
     const [momentsResult, tokensResult] = await Promise.all([
       loadMonthMoments(userId, monthStart, monthEnd),
       loadMonthTokens(userId, monthStart, monthEnd),
@@ -137,14 +144,16 @@ export default function ExploreCalendar({ userId, weekStartDay = DEFAULT_WEEK_ST
     if (request !== requestRef.current) return;
     if (momentsResult.error) {
       console.warn('ExploreCalendar: load failed', momentsResult.error?.code || momentsResult.error?.message);
-      setData({ status: 'error', byDate: {}, tokens: null });
+      setData({ ...EMPTY_DATA, status: 'error' });
       return;
     }
     setData({
       status: 'loaded',
       byDate: momentsByDate(momentsResult.moments),
-      // No token stat when token_events can't be read.
+      moments: momentsResult.moments,
+      // No token stat / line when token_events can't be read.
       tokens: tokensResult.error ? null : tokensResult.tokens,
+      tokensByDay: tokensResult.error ? null : tokensResult.byDay,
     });
   }, [userId, monthStart, monthEnd]);
 
@@ -160,12 +169,41 @@ export default function ExploreCalendar({ userId, weekStartDay = DEFAULT_WEEK_ST
     }, [load])
   );
 
+  // Android back: while a Day view is open (and this screen is focused),
+  // back returns to the month. Otherwise back is not intercepted.
+  useFocusEffect(
+    useCallback(() => {
+      if (!selectedDate || tab !== 'month') return undefined;
+      const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+        setSelectedDate(null);
+        return true;
+      });
+      return () => sub.remove();
+    }, [selectedDate, tab])
+  );
+
   function goToMonth(delta) {
     const d = new Date(viewYear, viewMonth + delta, 1);
     requestRef.current += 1;
-    setData({ status: 'loading', byDate: {}, tokens: null });
+    setSelectedDate(null);
+    setData({ ...EMPTY_DATA });
     setViewYear(d.getFullYear());
     setViewMonth(d.getMonth());
+  }
+
+  function changeTab(next) {
+    setSelectedDate(null);
+    setTab(next);
+  }
+
+  function openDay(dateStr) {
+    setSelectedDate(dateStr);
+    scrollRef.current?.scrollTo({ y: 0, animated: false });
+  }
+
+  function retry() {
+    setData({ ...EMPTY_DATA });
+    load();
   }
 
   // --- Grid: explicit weeks of exactly 7 cells (lib/exploreMoments.js
@@ -211,12 +249,24 @@ export default function ExploreCalendar({ userId, weekStartDay = DEFAULT_WEEK_ST
       count === 0 ? 'no moments' : `${count} ${count === 1 ? 'moment' : 'moments'}`,
       vibeList(vibes) || null,
     ].filter(Boolean).join(', ');
+    // Today and past days open their Day view; future days don't.
+    const canOpen = dateStr <= todayStr;
+    const Cell = canOpen ? TouchableOpacity : View;
+    const cellProps = canOpen
+      ? {
+        onPress: () => openDay(dateStr),
+        activeOpacity: 0.7,
+        accessibilityRole: 'button',
+        accessibilityHint: 'Opens this day',
+      }
+      : {};
     return (
-      <View
+      <Cell
         key={dateStr}
         style={styles.dayCell}
         accessible
         accessibilityLabel={a11y}
+        {...cellProps}
       >
         <View
           style={[
@@ -235,11 +285,12 @@ export default function ExploreCalendar({ userId, weekStartDay = DEFAULT_WEEK_ST
             <View key={k} style={[styles.vibeDot, { backgroundColor: vibes[k] ? VIBE_COLOURS[k] : DOT_OFF }]} />
           ))}
         </View>
-      </View>
+      </Cell>
     );
   }
 
-  function renderMonth() {
+  // Loading / error, shared by Month, Day and Results. null when loaded.
+  function renderStatus() {
     if (data.status === 'loading') return <ActivityIndicator color={C.rust} style={styles.loader} />;
     if (data.status === 'error') {
       return (
@@ -247,10 +298,7 @@ export default function ExploreCalendar({ userId, weekStartDay = DEFAULT_WEEK_ST
           <Text style={styles.quiet} maxFontSizeMultiplier={1.3}>Couldn't load your calendar right now.</Text>
           <TouchableOpacity
             style={styles.retryButton}
-            onPress={() => {
-              setData({ status: 'loading', byDate: {}, tokens: null });
-              load();
-            }}
+            onPress={retry}
             activeOpacity={0.7}
             accessibilityRole="button"
             accessibilityLabel="Try again"
@@ -258,6 +306,23 @@ export default function ExploreCalendar({ userId, weekStartDay = DEFAULT_WEEK_ST
             <Text style={styles.retryText} maxFontSizeMultiplier={1.3}>Try again</Text>
           </TouchableOpacity>
         </View>
+      );
+    }
+    return null;
+  }
+
+  function renderMonth() {
+    const status = renderStatus();
+    if (status) return status;
+    if (selectedDate) {
+      return (
+        <ExploreCalendarDay
+          dateStr={selectedDate}
+          day={data.byDate[selectedDate]}
+          tokens={tokensOn && data.tokensByDay ? (data.tokensByDay[selectedDate] || 0) : null}
+          showYear={viewYear !== now.getFullYear()}
+          onBack={() => setSelectedDate(null)}
+        />
       );
     }
     return (
@@ -303,9 +368,26 @@ export default function ExploreCalendar({ userId, weekStartDay = DEFAULT_WEEK_ST
     );
   }
 
+  function renderResults() {
+    const status = renderStatus();
+    if (status) return status;
+    // Only this month's moments (the lookback days are for days in a row).
+    const monthMoments = data.moments.filter((m) => m.localDate >= monthStart && m.localDate <= monthEnd);
+    return (
+      <ExploreCalendarResults
+        title={isCurrentMonth ? `${monthName} so far` : monthName}
+        monthLabel={isCurrentMonth ? 'this month' : `in ${monthName}`}
+        moments={monthMoments}
+        tokens={showTokens ? data.tokens : null}
+        nextReward={tokensOn ? nextReward : null}
+      />
+    );
+  }
+
   return (
     <WallpaperBackground>
       <ScrollView
+        ref={scrollRef}
         style={styles.container}
         contentContainerStyle={[
           styles.content,
@@ -340,9 +422,11 @@ export default function ExploreCalendar({ userId, weekStartDay = DEFAULT_WEEK_ST
             </TouchableOpacity>
           </View>
 
-          <TabBar tab={tab} onChange={setTab} />
+          <TabBar tab={tab} onChange={changeTab} />
 
-          {tab === 'month' ? renderMonth() : <Text style={styles.quiet} maxFontSizeMultiplier={1.3}>Coming soon</Text>}
+          {tab === 'month' && renderMonth()}
+          {tab === 'results' && renderResults()}
+          {tab === 'week' && <Text style={styles.quiet} maxFontSizeMultiplier={1.3}>Coming soon</Text>}
         </View>
       </ScrollView>
     </WallpaperBackground>
