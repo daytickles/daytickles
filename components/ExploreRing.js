@@ -28,10 +28,13 @@
 // Without `joined` nothing of this is drawn.
 //
 // `pulse` = { id, remind: true } (no Quest lit today, Explore Home asks
-// now and then): one soft pulse on all five hollow dots (RemindPulse,
-// gold 20%, 1x -> 1.8x and fading, 900ms, native driver), then nothing.
-// Not with reduce motion; gone at once (stopped) as soon as any dot is
-// lit or another pulse arrives.
+// now and then): all five hollow dots pulse again and again for 30s
+// (RemindPulse: gold 65%, 3dp ring, 1x -> 2.2x and fading over 1100ms,
+// then 400ms rest; 20 cycles, a bounded Animated.loop, native driver),
+// then nothing. Not with reduce motion; gone at once (stopped) as soon
+// as any dot is lit or another pulse arrives. Explore Home ends it when
+// Home loses focus, the app leaves the foreground or the list opens (by
+// sending a pulse with no flags).
 //
 // Screen readers: the arcs are one element ("Vibes this week: 1 of 3
 // targets reached") on an arcs-only wrapper; the centre button is a
@@ -130,8 +133,26 @@ const PULSE_MS = 900;
 const JOIN_STROKE = 1.0;
 const JOIN_LENGTH = 2 * Math.PI * DOT_ORBIT;
 export const CELEBRATION = { pulses: 3, pulseMs: 700, drawMs: 700 };
-// The reminder pulse: softer gold, a little smaller, one shot.
-export const REMIND_PULSE = { colour: 'rgba(217,154,18,0.20)', scale: 1.8, ms: 900 };
+// The reminder pulse: 20 bounded cycles of a 1100ms pulse + 400ms rest
+// = 30s. Its ring is 3dp (the shared pulse style stays 2dp).
+export const REMIND_PULSE = {
+  colour: 'rgba(217,154,18,0.65)', scale: 2.2, border: 3, ms: 1100, restMs: 400, cycles: 20,
+};
+REMIND_PULSE.cycleMs = REMIND_PULSE.ms + REMIND_PULSE.restMs;
+REMIND_PULSE.totalMs = REMIND_PULSE.cycleMs * REMIND_PULSE.cycles;
+
+// One reminder cycle as 0 -> 1 over cycleMs: the pulse eases out over the
+// first ms (sampled ease-out quad), then rests invisible. Kept in one
+// native timing so the whole loop runs on the native driver.
+function remindCurve(to) {
+  const end = REMIND_PULSE.ms / REMIND_PULSE.cycleMs;
+  const steps = [0, 0.25, 0.5, 0.75, 1];
+  const inputRange = [...steps.map((t) => t * end), 1];
+  const ease = (t) => 1 - (1 - t) * (1 - t);
+  const value = (t) => (to === 'scale' ? 1 + (REMIND_PULSE.scale - 1) * ease(t) : 1 - ease(t));
+  const outputRange = [...steps.map(value), value(1)];
+  return { inputRange, outputRange };
+}
 const AnimatedCircle = Animated.createAnimatedComponent(Circle);
 
 // Dot i's centre relative to the ring's centre, 0 = top, clockwise.
@@ -268,16 +289,20 @@ function Celebration() {
   );
 }
 
-// One soft pulse on all five dots, then nothing. Unmounting it (a dot
-// lights, another pulse, leaving) stops it. Nothing loops.
+// The five dots pulse for 30s (REMIND_PULSE.cycles bounded cycles), then
+// nothing. Unmounting it (a dot lights, another pulse, Home ending it,
+// leaving) stops it at once.
 function RemindPulse() {
   const [done, setDone] = useState(false);
   const anim = useRef(new Animated.Value(0)).current;
   useEffect(() => {
     let alive = true;
-    const run = Animated.timing(anim, {
-      toValue: 1, duration: REMIND_PULSE.ms, easing: Easing.out(Easing.quad), useNativeDriver: true,
-    });
+    const run = Animated.loop(
+      Animated.timing(anim, {
+        toValue: 1, duration: REMIND_PULSE.cycleMs, easing: Easing.linear, useNativeDriver: true,
+      }),
+      { iterations: REMIND_PULSE.cycles, resetBeforeIteration: true },
+    );
     run.start(({ finished }) => { if (alive && finished) setDone(true); });
     return () => {
       alive = false;
@@ -285,8 +310,8 @@ function RemindPulse() {
     };
   }, [anim]);
   if (done) return null;
-  const opacity = anim.interpolate({ inputRange: [0, 1], outputRange: [1, 0] });
-  const scale = anim.interpolate({ inputRange: [0, 1], outputRange: [1, REMIND_PULSE.scale] });
+  const opacity = anim.interpolate(remindCurve('opacity'));
+  const scale = anim.interpolate(remindCurve('scale'));
   return (
     <View style={StyleSheet.absoluteFill} {...DECOR_PROPS}>
       {Array.from({ length: DOT_COUNT }, (_, i) => {
@@ -300,6 +325,7 @@ function RemindPulse() {
                 left: CX + dx - PULSE_SIZE / 2,
                 top: CY + dy - PULSE_SIZE / 2,
                 borderColor: REMIND_PULSE.colour,
+                borderWidth: REMIND_PULSE.border,
                 opacity,
                 transform: [{ scale }],
               },

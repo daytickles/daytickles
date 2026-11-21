@@ -252,14 +252,17 @@ const REMINDER_ANSWER_MS = 15 * 1000;
 // counted at that moment with the current local date (lib/week.js
 // localDateString), so just after midnight it sees the new, empty day.
 // At most one per REMINDER_GAP_MS (lib/exploreMoments.js reminderNow);
-// the last time is kept in memory only. onRemind sets the ring's pulse.
-export function useReminderPulse({ loaded, moments, popupOpen, onRemind }) {
+// the last time is kept in memory only (counted from when one starts).
+// onRemind sets the ring's pulse; onStop ends a reminder still playing:
+// when Home loses focus, when the app leaves the foreground and when the
+// list pop-up opens.
+export function useReminderPulse({ loaded, moments, popupOpen, onRemind, onStop }) {
   const lastShownRef = useRef(null);
   // Date.now() of the focus waiting for its moments answer, or null.
   const askedAtRef = useRef(null);
   const focusedRef = useRef(false);
   const latestRef = useRef(null);
-  latestRef.current = { loaded, moments, popupOpen, onRemind };
+  latestRef.current = { loaded, moments, popupOpen, onRemind, onStop };
 
   const tryRemind = useCallback(() => {
     const s = latestRef.current;
@@ -278,6 +281,7 @@ export function useReminderPulse({ loaded, moments, popupOpen, onRemind }) {
       askedAtRef.current = Date.now();
       return () => {
         focusedRef.current = false;
+        latestRef.current.onStop?.();
         askedAtRef.current = null;
       };
     }, [])
@@ -293,10 +297,19 @@ export function useReminderPulse({ loaded, moments, popupOpen, onRemind }) {
 
   useEffect(() => {
     const sub = AppState.addEventListener('change', (state) => {
-      if (state === 'active' && focusedRef.current) tryRemind();
+      if (state === 'active') {
+        if (focusedRef.current) tryRemind();
+      } else {
+        latestRef.current.onStop?.();
+      }
     });
     return () => sub?.remove?.();
   }, [tryRemind]);
+
+  // The list pop-up opening ends a reminder still playing.
+  useEffect(() => {
+    if (popupOpen) latestRef.current.onStop?.();
+  }, [popupOpen]);
 }
 
 export default function ExploreHome() {
@@ -543,13 +556,16 @@ export default function ExploreHome() {
   // `today`, the dots, the joining ring and the today numbers move on.
   useLocalDateRefresh();
 
-  // No Quest lit today: now and then one soft pulse on the hollow dots
+  // No Quest lit today: now and then the hollow dots pulse for 30s
   // ({ id, remind: true }). A lit Quest's single pulse replaces it.
   useReminderPulse({
     loaded: momentsState === 'loaded',
     moments: weekMoments,
     popupOpen: varietyOpen,
     onRemind: () => setVarietyPulse((p) => ({ id: (p?.id || 0) + 1, remind: true })),
+    // A pulse with no flags: the ring drops the reminder (nothing else
+    // plays). Only a reminder is ever replaced; any other pulse is kept.
+    onStop: () => setVarietyPulse((p) => (p?.remind ? { id: p.id + 1 } : p)),
   });
 
   async function handleRefresh() {
