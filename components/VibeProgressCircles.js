@@ -11,6 +11,13 @@
 // Not tappable. Each circle is one element for screen readers, e.g.
 // "Grin: today's target reached".
 //
+// Counts (Explore Home): an item with countToday and countWeek shows one
+// small line under its label, "<today> · <week>", and its spoken label
+// becomes "Grin: 2 today, 5 this week, today's target reached". An
+// optional caption (e.g. "today · week") sits once under the whole row
+// and is hidden from screen readers. Items without counts, and a row
+// without a caption, look and read exactly as before.
+//
 // Columns are 52dp wide with 6dp between them, but may shrink when the
 // row doesn't fit (a 360dp phone leaves ~200dp beside the ring); the
 // labels then shrink to fit on one line instead of being cut off.
@@ -30,6 +37,26 @@ const STATE_WORDS = {
   half: "today's target reached",
   full: "this week's target reached",
 };
+
+// True when the item carries both counts (numbers, 0 included).
+function hasCounts(item) {
+  return Number.isFinite(item?.countToday) && Number.isFinite(item?.countWeek);
+}
+
+// The small line under a circle: "2 · 5".
+export function countLine(today, week) {
+  return `${today} · ${week}`;
+}
+
+// What a screen reader says for one circle.
+export function spokenLabel(item) {
+  if (item.a11yLabel) return item.a11yLabel;
+  const words = STATE_WORDS[item.state] || STATE_WORDS.empty;
+  if (hasCounts(item)) {
+    return `${item.label}: ${item.countToday} today, ${item.countWeek} this week, ${words}`;
+  }
+  return `${item.label}: ${words}`;
+}
 
 const stroke = { fill: 'none', strokeWidth: 2, strokeLinecap: 'round', strokeLinejoin: 'round' };
 
@@ -73,7 +100,7 @@ function ProgressCircle({ item }) {
     <View
       style={styles.column}
       accessible
-      accessibilityLabel={`${label}: ${STATE_WORDS[state] || STATE_WORDS.empty}`}
+      accessibilityLabel={spokenLabel(item)}
     >
       <View style={styles.shadow}>
         <View style={[styles.circle, { borderColor: color, backgroundColor: filled ? color : EMPTY_FILL }]}>
@@ -89,16 +116,45 @@ function ProgressCircle({ item }) {
       >
         {label}
       </Text>
+      {hasCounts(item) && (
+        <Text
+          style={styles.small}
+          numberOfLines={1}
+          adjustsFontSizeToFit
+          minimumFontScale={0.8}
+          maxFontSizeMultiplier={1.3}
+        >
+          {countLine(item.countToday, item.countWeek)}
+        </Text>
+      )}
     </View>
   );
 }
 
 // items: [{ key, label, color, icon: 'grin'|'give'|'glow'|'wildcard',
-// state: 'empty' | 'half' | 'full' }]
-export default function VibeProgressCircles({ items, style }) {
+// state: 'empty' | 'half' | 'full', a11yLabel? (replaces the spoken
+// "<label>: <state words>", e.g. for Wildcard, which has no target),
+// countToday? + countWeek? (numbers: the "<today> · <week>" line) }]
+// caption?: one small line under the whole row, hidden from screen
+// readers.
+export default function VibeProgressCircles({ items, style, caption }) {
+  const circles = items.map((item) => <ProgressCircle key={item.key} item={item} />);
+  if (!caption) {
+    return <View style={[styles.row, style]}>{circles}</View>;
+  }
   return (
-    <View style={[styles.row, style]}>
-      {items.map((item) => <ProgressCircle key={item.key} item={item} />)}
+    <View style={style}>
+      <View style={styles.row}>{circles}</View>
+      <Text
+        style={[styles.small, styles.caption]}
+        numberOfLines={1}
+        maxFontSizeMultiplier={1.3}
+        accessible={false}
+        importantForAccessibility="no"
+        accessibilityElementsHidden
+      >
+        {caption}
+      </Text>
     </View>
   );
 }
@@ -128,4 +184,7 @@ const styles = StyleSheet.create({
   },
   half: { position: 'absolute', left: 0, right: 0, bottom: 0, height: (CIRCLE - BORDER * 2) / 2 },
   label: { marginTop: 6, fontSize: 11.5, fontWeight: '700', color: LABEL, textAlign: 'center', alignSelf: 'stretch' },
+  // The count line and the caption: 11sp, 14dp lines, label colour.
+  small: { marginTop: 2, fontSize: 11, lineHeight: 14, color: LABEL, textAlign: 'center', alignSelf: 'stretch' },
+  caption: { marginTop: 4 },
 });

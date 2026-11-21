@@ -21,13 +21,29 @@
 // list above; Nudges / Goals / Trackers show every item of that type
 // (buildTodayGroups, uncapped); Ideas is a placeholder for now.
 //
+// Step 3: the ring and the four circles count this week's MOMENTS
+// (lib/exploreCalendarData.js loadMomentsRange, the same moments as the
+// Explore Calendar), not Tickles. Only moments with a Vibe fill a Vibe
+// (lib/exploreMoments.js momentsToVibeEntries); the Wildcard circle is
+// full once a Quick Quest is saved today (wildcardState). The goal cards
+// still use the user's entries + Nailed it! taps (loadEntries).
+// The ring's centre is empty; instead Grin / Give / Glow each show
+// "<today> · <week>" from the same vibeCounts, with one "today · week"
+// caption under the row.
+// The ring's centre shows five variety dots (lib/exploreMoments.js
+// VARIETY_KINDS: which kinds of moment happened this week), with one
+// pulse when a kind lights for the first time this week, and opens
+// components/ExploreVarietySheet.js when tapped. "variety this week"
+// sits under the ring.
+//
 // From Home it gets:
 //   renderNewTickleRow -- Home's own New Tickle + Quick Tickle + Quick
 //                         Quest row, drawn through TesterFeedbackPill as on
 //                         Home, so it works exactly as it does there.
 //   homeEntriesKey     -- changes when Home's own entries list gains or
 //                         loses a row (a Quick Tickle or its Undo), so the
-//                         Vibe counts here reload.
+//                         entries here reload. A Quick Tickle is not a
+//                         moment, so it no longer moves the ring.
 //   overlays           -- Home's Quick Tickle popover and toast.
 //
 // Grin / Give / Glow are display names in this mode only; the stored
@@ -47,7 +63,11 @@ import { useAuth } from '../contexts/AuthContext';
 import { supabase } from '../lib/supabase';
 import { C, withAlpha } from '../lib/theme';
 import { showSaveFailed } from '../lib/themedAlert';
-import { localDateString, currentWeekStartISO, DEFAULT_WEEK_START_DAY } from '../lib/week';
+import { localDateString, currentWeekStartISO, currentWeekStartDate, DEFAULT_WEEK_START_DAY } from '../lib/week';
+import { loadMomentsRange } from '../lib/exploreCalendarData';
+import {
+  momentsToVibeEntries, wildcardState, VARIETY_KINDS, varietyLit, newlyLit, varietyCentreLabel,
+} from '../lib/exploreMoments';
 import { listRecentGoalLogs } from '../lib/goalLogs';
 import {
   loadPicks, savePicks, insertGoalStep, deleteGoalStep, buildTodayList, buildTodayGroups, goalActivity,
@@ -65,6 +85,7 @@ import TrackerControl from './TrackerControl';
 import QuickTicklePopover from './QuickTicklePopover';
 import QuickTickleToast from './QuickTickleToast';
 import ExploreRing from './ExploreRing';
+import ExploreVarietySheet from './ExploreVarietySheet';
 import VibeProgressCircles from './VibeProgressCircles';
 import ExploreMyQuests from './ExploreMyQuests';
 import ExploreTodayChips from './ExploreTodayChips';
@@ -178,7 +199,7 @@ export default function ExploreHome({ renderNewTickleRow, homeEntriesKey, overla
   const [refreshing, setRefreshing] = useState(false);
   const tokensOn = profile?.tokens_enabled !== false;
 
-  // --- Own entries, for the Vibe counts ---------------------------------
+  // --- Own entries, for the goal cards (done today, week counts) --------
   const [entries, setEntries] = useState([]);
   const [entriesError, setEntriesError] = useState(false);
   const loadEntries = useCallback(async () => {
@@ -312,6 +333,46 @@ export default function ExploreHome({ renderNewTickleRow, homeEntriesKey, overla
     if (!error) setGoalLogs(data || []);
   }, [userId, weekStartDay]);
 
+  // --- This week's moments, for the ring and the circles ---------------
+  // From the start of this week (the user's week start) through today.
+  // 'loading' until the first answer; a failed reload keeps the last good
+  // moments ('error' only when there never was one). An older answer
+  // than the latest request is dropped.
+  const [weekMoments, setWeekMoments] = useState([]);
+  const [momentsState, setMomentsState] = useState('loading');
+  const momentsRequestRef = useRef(0);
+  const loadWeekMoments = useCallback(async () => {
+    if (!userId) return;
+    const request = ++momentsRequestRef.current;
+    const { moments, error } = await loadMomentsRange(userId, currentWeekStartDate(weekStartDay), localDateString(0));
+    if (request !== momentsRequestRef.current) return;
+    if (error) {
+      console.warn('ExploreHome: moments load failed', error?.code || error?.message);
+      setMomentsState((prev) => (prev === 'loaded' ? 'loaded' : 'error'));
+      return;
+    }
+    setWeekMoments(moments);
+    setMomentsState('loaded');
+  }, [userId, weekStartDay]);
+
+  // --- Variety dots: which of the five kinds happened this week ---------
+  // All hollow until this week's moments have loaded. A kind lighting up
+  // after the first good load (not on it) gets one pulse; a reload with
+  // no change, or a kind going dark (Undo), gets none.
+  const varietyNow = momentsState === 'loaded' ? varietyLit(weekMoments) : VARIETY_KINDS.map(() => false);
+  const prevLitRef = useRef(null);
+  const varietyInitRef = useRef(false);
+  const [varietyPulse, setVarietyPulse] = useState(null);
+  const [varietyOpen, setVarietyOpen] = useState(false);
+  useEffect(() => {
+    if (momentsState !== 'loaded') return;
+    const next = varietyLit(weekMoments);
+    const indices = newlyLit(prevLitRef.current, next, varietyInitRef.current);
+    prevLitRef.current = next;
+    varietyInitRef.current = true;
+    if (indices.length) setVarietyPulse((p) => ({ id: (p?.id || 0) + 1, indices }));
+  }, [momentsState, weekMoments]);
+
   // --- Goal steps: the Vibe pop-up and its toast ------------------------
   const [goalVibeFor, setGoalVibeFor] = useState(null);
   const [goalSaving, setGoalSaving] = useState(false);
@@ -328,17 +389,20 @@ export default function ExploreHome({ renderNewTickleRow, homeEntriesKey, overla
       loadPicksNow();
       loadGoals();
       loadGoalLogs();
+      loadWeekMoments();
       // Leaving Home: no pop-up or toast left open.
       return () => {
         dismissNote();
         setGoalVibeFor(null);
         setGoalToast(null);
       };
-    }, [loadEntries, reloadDay, loadTrackers, loadPicksNow, loadGoals, loadGoalLogs, dismissNote])
+    }, [loadEntries, reloadDay, loadTrackers, loadPicksNow, loadGoals, loadGoalLogs, loadWeekMoments, dismissNote])
   );
 
-  // Home's Quick Tickle (or its Undo) changed Home's entries: recount, and
-  // close this screen's own toasts so two never show together.
+  // Home's Quick Tickle (or its Undo) changed Home's entries: reload the
+  // entries (goal cards), and close this screen's own toasts so two never
+  // show together. A Quick Tickle is not a moment, so the ring and the
+  // circles don't move (no moments reload here).
   const firstKeyRef = useRef(true);
   useEffect(() => {
     if (firstKeyRef.current) {
@@ -360,6 +424,7 @@ export default function ExploreHome({ renderNewTickleRow, homeEntriesKey, overla
     try {
       await Promise.allSettled([
         refreshProfile(), loadEntries(), reloadDay(), loadTrackers(), loadPicksNow(), loadGoals(), loadGoalLogs(),
+        loadWeekMoments(),
       ]);
     } finally {
       setRefreshing(false);
@@ -383,6 +448,7 @@ export default function ExploreHome({ renderNewTickleRow, homeEntriesKey, overla
     clearNoteToast();
     setGoalToast({ id: data.id, label: EXPLORE_VIBE_LABELS[nature] });
     loadEntries();
+    loadWeekMoments();
   }
 
   async function handleGoalUndo() {
@@ -396,6 +462,27 @@ export default function ExploreHome({ renderNewTickleRow, homeEntriesKey, overla
       AccessibilityInfo.announceForAccessibility('Removed');
     }
     loadEntries();
+    loadWeekMoments();
+  }
+
+  // The nudge actions (lib/useRnrDay.js), each followed by a moments
+  // reload once its writes are done, so the ring moves with them.
+  async function nudgeTick(p, done) {
+    if (done) await day.setStatus(p, 'planned');
+    else await day.requestDone(p);
+    loadWeekMoments();
+  }
+  async function nudgePickVibe(nature) {
+    await day.pickVibe(nature);
+    loadWeekMoments();
+  }
+  async function nudgeJustMarkDone() {
+    await day.justMarkDone();
+    loadWeekMoments();
+  }
+  async function nudgeUndo() {
+    await day.undoNote();
+    loadWeekMoments();
   }
 
   // The existing Edit route, as Home's Quick Tickle toast does.
@@ -407,19 +494,34 @@ export default function ExploreHome({ renderNewTickleRow, homeEntriesKey, overla
   }
 
   // --- Vibes ------------------------------------------------------------
-  const counts = vibeCounts(entries, profile?.week_start_day ?? DEFAULT_WEEK_START_DAY, today);
+  // From this week's moments that have a Vibe (not Tickles), through the
+  // unchanged lib/vibeProgress.js counting.
+  const vibeEntries = momentsToVibeEntries(weekMoments);
+  const counts = vibeCounts(vibeEntries, profile?.week_start_day ?? DEFAULT_WEEK_START_DAY, today);
   const ringVibes = VIBE_KEYS.map((key) => ({
-    key, color: VIBE_COLOURS[key], fraction: vibeFraction(key, profile, entries, counts),
+    key, color: VIBE_COLOURS[key], fraction: vibeFraction(key, profile, vibeEntries, counts),
   }));
+  const wildcard = wildcardState(weekMoments, today);
+  // "<today> · <week>" under Grin / Give / Glow, from the same counts.
+  // Left out when the moments never loaded (the error line says so).
+  const showCounts = momentsState !== 'error';
   const circleItems = [
     ...VIBE_KEYS.map((key) => ({
       key,
       label: EXPLORE_VIBE_LABELS[key],
       color: VIBE_COLOURS[key],
       icon: VIBE_ICONS[key],
-      state: vibeState(key, profile, entries, counts),
+      state: vibeState(key, profile, vibeEntries, counts),
+      ...(showCounts ? { countToday: counts.today[key], countWeek: counts.week[key] } : null),
     })),
-    { key: 'wildcard', label: 'Wildcard', color: WILDCARD_COLOUR, icon: 'wildcard', state: 'empty' },
+    {
+      key: 'wildcard',
+      label: 'Wildcard',
+      color: WILDCARD_COLOUR,
+      icon: 'wildcard',
+      state: wildcard,
+      a11yLabel: wildcard === 'full' ? 'Wildcard: a Quick Quest today' : 'Wildcard: no Quick Quest yet today',
+    },
   ];
   const showTargetLink = !!profile && VIBE_KEYS.some((key) => hasNoTarget(key, profile));
 
@@ -507,7 +609,7 @@ export default function ExploreHome({ renderNewTickleRow, homeEntriesKey, overla
           tick={(
             <Tick
               done={done}
-              onPress={() => (done ? day.setStatus(p, 'planned') : day.requestDone(p))}
+              onPress={() => nudgeTick(p, done)}
               a11yLabel={done ? `Done: ${label}. Tap to undo` : `Done: ${label}`}
             />
           )}
@@ -633,8 +735,30 @@ export default function ExploreHome({ renderNewTickleRow, homeEntriesKey, overla
           </View>
 
           <View style={styles.topArea}>
-            <ExploreRing vibes={ringVibes} />
-            <VibeProgressCircles items={circleItems} style={styles.circles} />
+            <View style={styles.ringColumn}>
+              <ExploreRing
+                vibes={ringVibes}
+                variety={varietyNow}
+                pulse={varietyPulse}
+                onCentrePress={() => setVarietyOpen(true)}
+                centreLabel={varietyCentreLabel(varietyNow)}
+              />
+              <Text
+                style={styles.ringCaption}
+                numberOfLines={1}
+                maxFontSizeMultiplier={1.3}
+                accessible={false}
+                importantForAccessibility="no"
+                accessibilityElementsHidden
+              >
+                variety this week
+              </Text>
+            </View>
+            <VibeProgressCircles
+              items={circleItems}
+              style={styles.circles}
+              caption={showCounts ? 'today · week' : undefined}
+            />
           </View>
 
           {showTargetLink && (
@@ -653,6 +777,11 @@ export default function ExploreHome({ renderNewTickleRow, homeEntriesKey, overla
 
           {entriesError && (
             <Text style={styles.quiet}>Couldn't load your Tickles — please try again later.</Text>
+          )}
+          {/* The ring and circles' moments never loaded (a later failure
+              keeps the last good ones, with no line). */}
+          {momentsState === 'error' && (
+            <Text style={styles.quiet}>Couldn't load your moments — please try again later.</Text>
           )}
 
           <TabBar tab={tab} onChange={setTab} />
@@ -687,7 +816,7 @@ export default function ExploreHome({ renderNewTickleRow, homeEntriesKey, overla
       <QuickTickleToast
         toast={day.noteToast}
         message={noteToastMessage}
-        onUndo={day.undoNote}
+        onUndo={nudgeUndo}
         onTickleIt={handleNoteTickleIt}
         onTimeout={day.clearNoteToast}
         style={[styles.noteToast, { bottom: tabBarHeight + 12 }]}
@@ -696,14 +825,14 @@ export default function ExploreHome({ renderNewTickleRow, homeEntriesKey, overla
       <QuickTicklePopover
         visible={!!day.vibeFor}
         anchor={day.vibeFor?.anchor || null}
-        onPick={day.pickVibe}
+        onPick={nudgePickVibe}
         onClose={day.closeVibe}
         saving={day.noteSaving}
         title={notePlacement?.label || ''}
         helper="Done. Pick a Vibe to keep it. No writing needed."
         closeLabel="Close"
         tokenPill={noteTokenPill}
-        extraRow={{ label: 'Just mark done', onPress: day.justMarkDone }}
+        extraRow={{ label: 'Just mark done', onPress: nudgeJustMarkDone }}
         vibeLabels={EXPLORE_VIBE_LABELS}
       />
 
@@ -727,6 +856,8 @@ export default function ExploreHome({ renderNewTickleRow, homeEntriesKey, overla
         closeLabel="Close"
         vibeLabels={EXPLORE_VIBE_LABELS}
       />
+
+      <ExploreVarietySheet visible={varietyOpen} lit={varietyNow} onClose={() => setVarietyOpen(false)} />
     </WallpaperBackground>
   );
 }
@@ -743,6 +874,9 @@ const styles = StyleSheet.create({
 
   // Room above and below for the ring's and circles' shadows.
   topArea: { flexDirection: 'row', alignItems: 'center', marginTop: 12, paddingVertical: 4 },
+  // The ring and its "variety this week" caption (11sp, 14dp line).
+  ringColumn: { alignItems: 'center', flexShrink: 0 },
+  ringCaption: { marginTop: 4, fontSize: 11, lineHeight: 14, color: TEXT, textAlign: 'center' },
   circles: { flex: 1, marginLeft: 8 },
   targetLink: { minHeight: TAP, justifyContent: 'center' },
   targetLinkText: { fontSize: 13, color: CONTROL, textDecorationLine: 'underline' },
