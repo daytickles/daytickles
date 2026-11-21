@@ -21,9 +21,14 @@ const HAIRLINE = '#EADFCB';
 
 // Same as the page's side padding (ExploreHome SIDE_PADDING).
 const SIDE_PADDING = 20;
-const CHIP_HEIGHT = 36;
-// 36 + 4 above + 4 below = a 44dp touch target.
-const HIT_SLOP = { top: 4, bottom: 4, left: 2, right: 2 };
+// R&R's pill height (lib/buttonSize.js BUTTON_HEIGHT), copied so the
+// shared file isn't touched.
+const CHIP_HEIGHT = 30;
+// 30 + 14 above = a 44dp touch target. All of the slop is above the chip,
+// inside the row's 14dp top padding (Android ignores hitSlop beyond the
+// parent view, and below the chip is the hairline and the next row).
+const SLOP_ABOVE = 14;
+const HIT_SLOP = { top: SLOP_ABOVE, bottom: 0, left: 2, right: 2 };
 
 export const TODAY_CHIPS = [
   { key: 'nudges', label: 'Nudges & Notes', counted: true },
@@ -84,13 +89,15 @@ export default function ExploreTodayChips({ selected, onSelect, counts }) {
 
 const styles = StyleSheet.create({
   // Runs edge to edge of the page; the chips start at the page's padding.
+  // 14dp of room above the chips for their touch area (it was an 8dp
+  // margin above 36dp chips: the row takes the same 44dp in all).
   row: {
-    marginTop: 8,
+    marginTop: 0,
     marginHorizontal: -SIDE_PADDING,
     borderBottomWidth: StyleSheet.hairlineWidth,
     borderBottomColor: HAIRLINE,
   },
-  scrollContent: { paddingHorizontal: SIDE_PADDING, gap: 4 },
+  scrollContent: { paddingHorizontal: SIDE_PADDING, paddingTop: SLOP_ABOVE, gap: 4 },
   chip: {
     height: CHIP_HEIGHT,
     paddingHorizontal: 10,

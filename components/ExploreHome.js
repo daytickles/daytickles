@@ -93,6 +93,7 @@ import ExploreVarietySheet from './ExploreVarietySheet';
 import VibeProgressCircles from './VibeProgressCircles';
 import ExploreMyQuests from './ExploreMyQuests';
 import ExploreTodayChips, { DEFAULT_TODAY_CHIP, todayChipOrDefault } from './ExploreTodayChips';
+import ExploreSenses from './ExploreSenses';
 
 const VIBE_COLOURS = { received: '#4B5A40', given: '#425762', self: '#6B5420' };
 const VIBE_ICONS = { received: 'grin', given: 'give', self: 'glow' };
@@ -119,16 +120,26 @@ const TABS = [
   { key: 'explore', label: 'Explore' },
 ];
 
+// R&R's pill height (lib/buttonSize.js BUTTON_HEIGHT, copied so the
+// shared file isn't touched): 30dp, and 7dp of hitSlop above and below
+// for a 44dp tap.
+const PILL_HEIGHT = 30;
+const PILL_HIT_SLOP = { top: 7, bottom: 7 };
+
 function TabBar({ tab, onChange }) {
   return (
     <View style={styles.tabs} accessibilityRole="tablist">
+      {/* The visible track, drawn behind the segments: the row itself is
+          44dp tall so the segments' hitSlop stays inside it (Android
+          ignores hitSlop beyond the parent view). */}
+      <View style={styles.tabsTrack} pointerEvents="none" importantForAccessibility="no" />
       {TABS.map((t) => {
         const selected = t.key === tab;
         return (
           <TouchableOpacity
             key={t.key}
             style={[styles.tab, selected && styles.tabSelected]}
-            hitSlop={{ top: 3, bottom: 3 }}
+            hitSlop={PILL_HIT_SLOP}
             onPress={() => onChange(t.key)}
             activeOpacity={0.7}
             accessibilityRole="tab"
@@ -926,7 +937,11 @@ export default function ExploreHome() {
               accessibilityRole="button"
               accessibilityLabel="Wildcard: roll a Quick Quest"
             >
-              <Ionicons name="dice-outline" size={22} color={CONTROL} />
+              {/* R&R's 30dp round dice as a flat outline circle, in a
+                  44 x 44 touch area. */}
+              <View style={styles.diceCircle}>
+                <Ionicons name="dice-outline" size={16} color={CONTROL} />
+              </View>
             </TouchableOpacity>
           </View>
 
@@ -951,7 +966,7 @@ export default function ExploreHome() {
               onChangePicks={changePicks}
             />
           )}
-          {tab === 'explore' && <Text style={styles.quiet}>Coming soon</Text>}
+          {tab === 'explore' && <ExploreSenses userId={userId} />}
         </View>
       </ScrollView>
 
@@ -1029,20 +1044,30 @@ const styles = StyleSheet.create({
   targetLink: { minHeight: TAP, justifyContent: 'center' },
   targetLinkText: { fontSize: 13, color: CONTROL, textDecorationLine: 'underline' },
 
-  // The tabs' pill fills the row; the dice (44 x 44) sits at its right end.
+  // The tabs' pill fills the row; the dice (44 x 44 touch, 30dp circle)
+  // sits at its right end.
   tabRow: { flexDirection: 'row', alignItems: 'center', marginTop: 12, marginBottom: 12, gap: 4 },
   dice: { width: TAP, height: TAP, alignItems: 'center', justifyContent: 'center', flexShrink: 0 },
-  // Rounded segmented pill. Segments are 38dp tall; hitSlop (3 above and
-  // below) plus the 3dp padding keep each touch target at least 44dp.
-  // Each segment is as wide as its label plus the same padding, and the
-  // room left over is shared out evenly (flexGrow, not equal widths), so
-  // "My quests" stays on one line beside the dice at 360dp / font 1.3.
+  diceCircle: {
+    width: PILL_HEIGHT, height: PILL_HEIGHT, borderRadius: PILL_HEIGHT / 2,
+    borderWidth: 1, borderColor: CONTROL, alignItems: 'center', justifyContent: 'center',
+  },
+  // Segmented pill at R&R's pill height: segments 30dp, the visible track
+  // 36dp (3dp round them, tabsTrack), the row 44dp so each segment's 7dp
+  // hitSlop gives a 44dp tap. Each segment is as wide as its label plus
+  // the same padding, and the room left over is shared out evenly
+  // (flexGrow, not equal widths), so "My quests" stays on one line beside
+  // the dice at 360dp / font 1.3.
   tabs: {
     flex: 1, flexDirection: 'row',
-    padding: 3, borderRadius: 22, backgroundColor: TAB_TRACK, gap: 4,
+    paddingHorizontal: 3, paddingVertical: 7, gap: 4,
+  },
+  tabsTrack: {
+    position: 'absolute', left: 0, right: 0, top: 4, bottom: 4,
+    borderRadius: 18, backgroundColor: TAB_TRACK,
   },
   tab: {
-    flexGrow: 1, minHeight: 38, borderRadius: 19, paddingHorizontal: 4,
+    flexGrow: 1, minHeight: PILL_HEIGHT, borderRadius: PILL_HEIGHT / 2, paddingHorizontal: 4,
     alignItems: 'center', justifyContent: 'center',
   },
   tabSelected: { backgroundColor: CONTROL },
