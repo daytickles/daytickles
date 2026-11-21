@@ -69,6 +69,7 @@ import {
   momentsToVibeEntries, wildcardState, VARIETY_KINDS, varietyLit, newlyLit, varietyCentreLabel,
 } from '../lib/exploreMoments';
 import { listRecentGoalLogs } from '../lib/goalLogs';
+import { removeUntouchedQuickNote, exploreUndoNote } from '../lib/exploreNudgeUntick';
 import {
   loadPicks, savePicks, insertGoalStep, deleteGoalStep, buildTodayList, buildTodayGroups, goalActivity,
 } from '../lib/exploreHome';
@@ -414,9 +415,14 @@ export default function ExploreHome({ renderNewTickleRow, homeEntriesKey, overla
     loadEntries();
   }, [homeEntriesKey, loadEntries, clearNoteToast]);
 
-  // A Quick Note toast replaces a goal-step toast.
+  // A Quick Note toast replaces a goal-step toast. The last one seen is
+  // kept for its Undo (nudgeUndo), in case the hook's own copy is gone.
+  const lastNoteRef = useRef(null);
   useEffect(() => {
-    if (day.noteToast) setGoalToast(null);
+    if (day.noteToast) {
+      setGoalToast(null);
+      lastNoteRef.current = { id: day.noteToast.id, placementId: day.noteToast.placementId };
+    }
   }, [day.noteToast]);
 
   async function handleRefresh() {
@@ -467,9 +473,19 @@ export default function ExploreHome({ renderNewTickleRow, homeEntriesKey, overla
 
   // The nudge actions (lib/useRnrDay.js), each followed by a moments
   // reload once its writes are done, so the ring moves with them.
+  // Un-ticking a done nudge also removes its Quick Note while that is
+  // still the untouched one the tick made (lib/exploreNudgeUntick.js; the
+  // same delete as the toast's Undo). A changed note is kept; a failure
+  // keeps it too, quietly (the un-tick still stands).
   async function nudgeTick(p, done) {
-    if (done) await day.setStatus(p, 'planned');
-    else await day.requestDone(p);
+    if (done) {
+      await day.setStatus(p, 'planned');
+      const { deleted, error } = await removeUntouchedQuickNote(userId, p.id);
+      if (error) console.warn('ExploreHome: Quick Note removal failed', error?.code || error?.message);
+      if (deleted.length && day.noteToast?.placementId === p.id) day.clearNoteToast();
+    } else {
+      await day.requestDone(p);
+    }
     loadWeekMoments();
   }
   async function nudgePickVibe(nature) {
@@ -480,8 +496,16 @@ export default function ExploreHome({ renderNewTickleRow, homeEntriesKey, overla
     await day.justMarkDone();
     loadWeekMoments();
   }
+  // The Quick Note toast's Undo: the existing undoNote, then the same
+  // guarded removal by placement id as the card's tick, so the note is
+  // gone however the delete went (lib/exploreNudgeUntick.js
+  // exploreUndoNote).
   async function nudgeUndo() {
-    await day.undoNote();
+    const shown = day.noteToast;
+    const lastNote = lastNoteRef.current;
+    lastNoteRef.current = null;
+    const { error } = await exploreUndoNote(day, userId, shown, lastNote);
+    if (error) console.warn('ExploreHome: Quick Note undo clean-up failed', error?.code || error?.message);
     loadWeekMoments();
   }
 
