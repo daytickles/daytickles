@@ -11,6 +11,13 @@
 // Nothing is saved until Save it or Keep as a Tickle. A quest is saved at
 // most once (questId), so a retried Keep never makes a second quest.
 //
+// TEMP Explore (testers in Explore mode only): "I've done it" / "I'm done"
+// saves the quest at once (no Keep as a Tickle, no keep step), so the done
+// screen just shows "Saved. +1 token." and closes. Time up still shows the
+// done screen with Save it / Not now (time up doesn't mean it was done).
+// The quest gets its kind's default Vibe (lib/exploreMoments.js). Every
+// other mode, including 'unknown', is the code as before.
+//
 // The countdown works from an end timestamp, re-read every 250 ms and
 // when the app comes back to the foreground, so it stays right after the
 // phone sleeps. The clock's spoken label changes about every 10 seconds;
@@ -207,6 +214,9 @@ export default function QuickQuest() {
   const seenRef = useRef([]);
   const confirmTimer = useRef(null);
   const started = useRef(false);
+  // TEMP Explore: set by the first one-tap Done, so a fast double tap
+  // can't start a second save before the busy state lands.
+  const exploreDoneRef = useRef(false);
 
   function rememberSeen(next) {
     seenRef.current = next;
@@ -348,10 +358,17 @@ export default function QuickQuest() {
   }
 
   function handleDone() {
+    if (exploreMode === 'explore') {
+      if (exploreDoneRef.current) return;
+      exploreDoneRef.current = true;
+    }
     stopCountdown();
     setTimeUp(false);
     setMessage('');
     setStep('done');
+    // TEMP Explore: save in the same tap. On failure the done screen shows
+    // the error with Save it (retry) and Not now.
+    if (exploreMode === 'explore') handleSave();
   }
 
   function handleChange() {
@@ -639,15 +656,22 @@ export default function QuickQuest() {
           <Text style={styles.cardKind}>{questKindLabel(questKind).toUpperCase()}</Text>
           <Text style={styles.cardText}>{prompt?.text}</Text>
         </View>
-        <Text style={styles.lead}>Nicely done. Save it, or write a line and keep it as a Tickle.</Text>
+        {exploreMode !== 'explore' && (
+          <Text style={styles.lead}>Nicely done. Save it, or write a line and keep it as a Tickle.</Text>
+        )}
+        {exploreMode === 'explore' && timeUp && (
+          <Text style={styles.lead}>Save it if you did it, or leave it for now.</Text>
+        )}
         {renderMessage()}
         {renderConfirm()}
         <View style={styles.buttons}>
           <PrimaryButton title="Save it" onPress={handleSave} disabled={busy} tokenPill={tokensOn} />
-          <OutlineButton title="Keep as a Tickle" onPress={() => { setMessage(''); setStep('keep'); }} disabled={busy} />
+          {exploreMode !== 'explore' && (
+            <OutlineButton title="Keep as a Tickle" onPress={() => { setMessage(''); setStep('keep'); }} disabled={busy} />
+          )}
           <QuietButton title="Not now" onPress={leave} disabled={busy} />
         </View>
-        {tokensOn && <Text style={styles.smallNote}>Saving takes one tap. You get the token either way.</Text>}
+        {tokensOn && exploreMode !== 'explore' && <Text style={styles.smallNote}>Saving takes one tap. You get the token either way.</Text>}
         {busy && !confirmText && <ActivityIndicator color={DUSK} style={styles.spinner} />}
       </>
     );
