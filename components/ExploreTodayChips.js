@@ -1,17 +1,16 @@
 // components/ExploreTodayChips.js
 //
 // TEMPORARY (closed testing) -- Explore Home, Today's second row of tabs
-// (board G4d / G4e): All | Nudges | Goals | Trackers | Ideas. Plain text
-// chips on a hairline, the selected one bold with an underline. Shown by
+// (board G4d / G4e): Nudges & Notes | Goals | Trackers. Plain text chips on a
+// hairline, the selected one bold with an underline. Shown by
 // components/ExploreHome.js only while the main tab is Today's.
 //
-//   selected -- the selected chip key ('all' | 'nudges' | 'goals' |
-//               'trackers' | 'ideas')
+//   selected -- the selected chip key ('nudges' | 'goals' | 'trackers')
 //   onSelect -- called with a chip key
 //   counts   -- { nudges, goals, trackers }: shown after those names
 //
-// Scrolls sideways when the five chips don't fit (narrow phone or large
-// text) instead of cutting any off.
+// Scrolls sideways when the chips don't fit (narrow phone or large text)
+// instead of cutting any off.
 
 import { View, Text, StyleSheet, ScrollView, TouchableOpacity } from 'react-native';
 
@@ -27,12 +26,18 @@ const CHIP_HEIGHT = 36;
 const HIT_SLOP = { top: 4, bottom: 4, left: 2, right: 2 };
 
 export const TODAY_CHIPS = [
-  { key: 'all', label: 'All', counted: false },
-  { key: 'nudges', label: 'Nudges', counted: true },
+  { key: 'nudges', label: 'Nudges & Notes', counted: true },
   { key: 'goals', label: 'Goals', counted: true },
   { key: 'trackers', label: 'Trackers', counted: true },
-  { key: 'ideas', label: 'Ideas', counted: false },
 ];
+
+export const DEFAULT_TODAY_CHIP = 'nudges';
+
+// A chip key that isn't one of the chips above (for example the old 'all'
+// or 'ideas') shows as Nudges.
+export function todayChipOrDefault(key) {
+  return TODAY_CHIPS.some((chip) => chip.key === key) ? key : DEFAULT_TODAY_CHIP;
+}
 
 export default function ExploreTodayChips({ selected, onSelect, counts }) {
   return (

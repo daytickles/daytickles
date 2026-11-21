@@ -18,10 +18,25 @@
 // when its id changes: native-driver Animated on plain Views, ~900ms,
 // one shot, skipped while reduce motion is on, stopped on unmount.
 //
+// `joined` (all five Quests lit today): a thin flat gold ring (r 15, the
+// dots' circle, stroke 1.0) joins the dots, drawn behind them. With
+// `pulse` = { id, celebrate: true } and motion allowed, the ring comes in
+// as a celebration instead (Celebration): all five dots pulse three times
+// (700ms each), then the ring draws on round them (700ms), then it stays.
+// Unmounting the celebration (the five drop to fewer, a new celebration,
+// leaving) stops its animations. With reduce motion the ring just shows.
+// Without `joined` nothing of this is drawn.
+//
+// `pulse` = { id, remind: true } (no Quest lit today, Explore Home asks
+// now and then): one soft pulse on all five hollow dots (RemindPulse,
+// gold 20%, 1x -> 1.8x and fading, 900ms, native driver), then nothing.
+// Not with reduce motion; gone at once (stopped) as soon as any dot is
+// lit or another pulse arrives.
+//
 // Screen readers: the arcs are one element ("Vibes this week: 1 of 3
 // targets reached") on an arcs-only wrapper; the centre button is a
-// sibling above it with its own label, so both can be reached. Dots and
-// pulses are hidden.
+// sibling above it with its own label, so both can be reached. Dots,
+// pulses, the joining ring and its draw-on are hidden.
 //
 // No shadow and no background anywhere: the ring sits straight on the
 // wallpaper, which shows through its hole. All arcs come from one shared
@@ -111,6 +126,13 @@ const PULSE_SIZE = DOT_LIT_R * 2;
 const PULSE_BORDER = 2;
 const PULSE_COLOUR = 'rgba(217,154,18,0.35)';
 const PULSE_MS = 900;
+// The joining ring and the "all five" celebration.
+const JOIN_STROKE = 1.0;
+const JOIN_LENGTH = 2 * Math.PI * DOT_ORBIT;
+export const CELEBRATION = { pulses: 3, pulseMs: 700, drawMs: 700 };
+// The reminder pulse: softer gold, a little smaller, one shot.
+export const REMIND_PULSE = { colour: 'rgba(217,154,18,0.20)', scale: 1.8, ms: 900 };
+const AnimatedCircle = Animated.createAnimatedComponent(Circle);
 
 // Dot i's centre relative to the ring's centre, 0 = top, clockwise.
 function dotOffset(i) {
@@ -142,6 +164,153 @@ function Dots({ variety }) {
   );
 }
 
+// Everything here is decoration: no touches, hidden from screen readers.
+const DECOR_PROPS = {
+  pointerEvents: 'none',
+  accessible: false,
+  importantForAccessibility: 'no-hide-descendants',
+  accessibilityElementsHidden: true,
+};
+
+// The steady joining ring, behind the dots.
+function JoinRing() {
+  return (
+    <View style={StyleSheet.absoluteFill} {...DECOR_PROPS}>
+      <Svg width={SIZE} height={SIZE}>
+        <Circle cx={CX} cy={CY} r={DOT_ORBIT} fill="none" stroke={DOT_GOLD} strokeWidth={JOIN_STROKE} />
+      </Svg>
+    </View>
+  );
+}
+
+// Pulse opacity / scale for a value running 0 -> pulses: each whole step
+// is one pulse (full -> gone, 1x -> 2x).
+function sawtooth(from, to) {
+  const input = [0];
+  const output = [from];
+  for (let i = 1; i <= CELEBRATION.pulses; i++) {
+    input.push(i);
+    output.push(to);
+    if (i < CELEBRATION.pulses) {
+      input.push(i + 0.0001);
+      output.push(from);
+    }
+  }
+  return { inputRange: input, outputRange: output };
+}
+
+// One shot: three pulses on all five dots (native driver), then the ring
+// draws on from the top, clockwise (strokeDashoffset, JS-driven), then the
+// steady ring. Nothing loops; the cleanup stops whatever is running.
+function Celebration() {
+  const [phase, setPhase] = useState('pulse');
+  const pulseAnim = useRef(new Animated.Value(0)).current;
+  const drawAnim = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    let alive = true;
+    let draw = null;
+    const pulses = Animated.sequence(Array.from({ length: CELEBRATION.pulses }, (_, i) => Animated.timing(pulseAnim, {
+      toValue: i + 1, duration: CELEBRATION.pulseMs, easing: Easing.out(Easing.quad), useNativeDriver: true,
+    })));
+    pulses.start(({ finished }) => {
+      if (!alive || !finished) return;
+      setPhase('draw');
+      draw = Animated.timing(drawAnim, {
+        toValue: 1, duration: CELEBRATION.drawMs, easing: Easing.inOut(Easing.quad), useNativeDriver: false,
+      });
+      draw.start(({ finished: drawn }) => { if (alive && drawn) setPhase('done'); });
+    });
+    return () => {
+      alive = false;
+      pulses.stop();
+      if (draw) draw.stop();
+    };
+  }, [pulseAnim, drawAnim]);
+
+  if (phase === 'done') return <JoinRing />;
+  if (phase === 'draw') {
+    return (
+      <View style={StyleSheet.absoluteFill} {...DECOR_PROPS}>
+        <Svg width={SIZE} height={SIZE}>
+          <AnimatedCircle
+            cx={CX}
+            cy={CY}
+            r={DOT_ORBIT}
+            fill="none"
+            stroke={DOT_GOLD}
+            strokeWidth={JOIN_STROKE}
+            strokeDasharray={[JOIN_LENGTH, JOIN_LENGTH]}
+            strokeDashoffset={drawAnim.interpolate({ inputRange: [0, 1], outputRange: [JOIN_LENGTH, 0] })}
+            rotation={-90}
+            origin={`${CX}, ${CY}`}
+          />
+        </Svg>
+      </View>
+    );
+  }
+  const opacity = pulseAnim.interpolate(sawtooth(1, 0));
+  const scale = pulseAnim.interpolate(sawtooth(1, 2));
+  return (
+    <View style={StyleSheet.absoluteFill} {...DECOR_PROPS}>
+      {Array.from({ length: DOT_COUNT }, (_, i) => {
+        const [dx, dy] = dotOffset(i);
+        return (
+          <Animated.View
+            key={i}
+            style={[
+              styles.pulse,
+              { left: CX + dx - PULSE_SIZE / 2, top: CY + dy - PULSE_SIZE / 2, opacity, transform: [{ scale }] },
+            ]}
+          />
+        );
+      })}
+    </View>
+  );
+}
+
+// One soft pulse on all five dots, then nothing. Unmounting it (a dot
+// lights, another pulse, leaving) stops it. Nothing loops.
+function RemindPulse() {
+  const [done, setDone] = useState(false);
+  const anim = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    let alive = true;
+    const run = Animated.timing(anim, {
+      toValue: 1, duration: REMIND_PULSE.ms, easing: Easing.out(Easing.quad), useNativeDriver: true,
+    });
+    run.start(({ finished }) => { if (alive && finished) setDone(true); });
+    return () => {
+      alive = false;
+      run.stop();
+    };
+  }, [anim]);
+  if (done) return null;
+  const opacity = anim.interpolate({ inputRange: [0, 1], outputRange: [1, 0] });
+  const scale = anim.interpolate({ inputRange: [0, 1], outputRange: [1, REMIND_PULSE.scale] });
+  return (
+    <View style={StyleSheet.absoluteFill} {...DECOR_PROPS}>
+      {Array.from({ length: DOT_COUNT }, (_, i) => {
+        const [dx, dy] = dotOffset(i);
+        return (
+          <Animated.View
+            key={i}
+            style={[
+              styles.pulse,
+              {
+                left: CX + dx - PULSE_SIZE / 2,
+                top: CY + dy - PULSE_SIZE / 2,
+                borderColor: REMIND_PULSE.colour,
+                opacity,
+                transform: [{ scale }],
+              },
+            ]}
+          />
+        );
+      })}
+    </View>
+  );
+}
+
 // True until the setting is known, so nothing pulses before then.
 function useReduceMotion() {
   const ref = useRef(true);
@@ -161,9 +330,11 @@ function useReduceMotion() {
 
 // vibes: [{ key, color, fraction (0..1) }] in Grin, Give, Glow order.
 // senses: { see: bool, ... } -- all false for now.
-// variety: 5 booleans or absent; pulse: { id, indices } or null;
-// onCentrePress + centreLabel: the centre button.
-export default function ExploreRing({ vibes, senses = {}, variety, pulse, onCentrePress, centreLabel }) {
+// variety: 5 booleans or absent; pulse: { id, indices } (single pulses)
+// or { id, celebrate: true } or { id, remind: true } or null; joined:
+// the joining ring (default false); onCentrePress + centreLabel: the
+// centre button.
+export default function ExploreRing({ vibes, senses = {}, variety, pulse, joined = false, onCentrePress, centreLabel }) {
   const reached = vibes.filter((v) => v.fraction >= 1).length;
   const reduceMotionRef = useReduceMotion();
   // [{ key, index, anim }] of the pulses now playing.
@@ -172,7 +343,11 @@ export default function ExploreRing({ vibes, senses = {}, variety, pulse, onCent
 
   useEffect(() => {
     const indices = pulse?.indices || [];
-    if (pulseId == null || !indices.length || reduceMotionRef.current) return undefined;
+    if (pulseId == null || !indices.length || reduceMotionRef.current) {
+      // A celebration (or nothing) instead: no single pulse left showing.
+      setPulsing((p) => (p.length ? [] : p));
+      return undefined;
+    }
     const items = indices.map((index) => ({ key: `${pulseId}-${index}`, index, anim: new Animated.Value(0) }));
     setPulsing(items);
     const run = Animated.parallel(items.map((p) => Animated.timing(p.anim, {
@@ -185,6 +360,9 @@ export default function ExploreRing({ vibes, senses = {}, variety, pulse, onCent
   }, [pulseId]);
 
   const hasDots = Array.isArray(variety);
+  const celebrating = !!pulse?.celebrate && !reduceMotionRef.current;
+  // The reminder only while every dot is still hollow.
+  const reminding = hasDots && !!pulse?.remind && !variety.some(Boolean) && !reduceMotionRef.current;
 
   return (
     <View style={styles.box}>
@@ -226,6 +404,7 @@ export default function ExploreRing({ vibes, senses = {}, variety, pulse, onCent
           })}
         </Svg>
       </View>
+      {hasDots && joined && (celebrating ? <Celebration key={`celebrate-${pulse.id}`} /> : <JoinRing />)}
       {hasDots && (onCentrePress ? (
         <TouchableOpacity
           style={styles.centre}
@@ -262,6 +441,7 @@ export default function ExploreRing({ vibes, senses = {}, variety, pulse, onCent
           })}
         </View>
       )}
+      {reminding && <RemindPulse key={`remind-${pulse.id}`} />}
     </View>
   );
 }

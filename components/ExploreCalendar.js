@@ -13,12 +13,22 @@
 // (components/ExploreCalendarDay.js); the Results segment shows the
 // month's Vibe split (components/ExploreCalendarResults.js). Week says
 // "Coming soon" for now. Read only: nothing here writes.
+// Quest rim dots: a day with at least one of the five Quests
+// (lib/exploreMoments.js questKindsByDate, from the same moments) gets
+// five small dots on its circle's rim, top first then clockwise: filled
+// gold = done that day, hollow = not. A day with all five also gets a
+// thin gold ring through the dots and a flat 3dp gold band (30%) under
+// them. The rim sits at the circle's radius + 3.5dp, or closer when the
+// column is too narrow for that (questRim), so nothing reaches the next
+// day. Days without a Quest look as before. Hidden from screen readers;
+// the day's label says "3 of 5 Quests" / "all 5 Quests" instead.
 
 import { useCallback, useRef, useState } from 'react';
 import {
   View, Text, StyleSheet, ScrollView, TouchableOpacity, ActivityIndicator, useWindowDimensions, BackHandler,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import Svg, { Circle } from 'react-native-svg';
 import { useFocusEffect } from 'expo-router';
 import { useBottomTabBarHeight } from '@react-navigation/bottom-tabs';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -27,7 +37,7 @@ import { C } from '../lib/theme';
 import { localDateString, DEFAULT_WEEK_START_DAY } from '../lib/week';
 import { EXPLORE_VIBE_LABELS, VIBE_KEYS } from '../lib/vibeProgress';
 import {
-  momentsByDate, brightnessLevel, monthStats, buildMonthWeeks, weekdayOrder,
+  momentsByDate, brightnessLevel, monthStats, buildMonthWeeks, weekdayOrder, questKindsByDate, questDayLabel,
 } from '../lib/exploreMoments';
 import { loadMonthMoments, loadMonthTokens, loadNextReward } from '../lib/exploreCalendarData';
 import CornerNav from './CornerNav';
@@ -49,6 +59,66 @@ const CIRCLE_MAX = 38;
 // The three Vibe dots under a day with moments (and in the legend).
 const VIBE_DOT = 8;
 const VIBE_DOT_GAP = 3;
+
+// Quest rim dots (the same gold and hollow grey as Explore Home's dots).
+const QUEST_GOLD = '#D99A12';
+const QUEST_HOLLOW = '#B9AC99';
+const RIM_LIT_R = 2.6;
+const RIM_HOLLOW_R = 2.1;
+const RIM_HOLLOW_STROKE = 1;
+const RIM_GAP = 3.5;
+const RIM_RING_STROKE = 0.8;
+const HALO_WIDTH = 3;
+const HALO_COLOUR = 'rgba(217,154,18,0.30)';
+const RIM_DOTS = 5;
+// Room kept between a side dot and the column edge (1dp between neighbours).
+const RIM_SIDE_MARGIN = 0.5;
+
+// The rim's geometry for one day circle: rim radius = circle radius +
+// RIM_GAP, but never so far out that a side dot (72 degrees from the top)
+// leaves its column (cellWidth wide), so neighbouring days' dots can't
+// meet. box: the square drawing canvas, centred on the circle (offset is
+// its left/top relative to the circle); dots: [x, y] centres in the box,
+// top first then clockwise.
+export function questRim(circleSize, cellWidth) {
+  const circleR = circleSize / 2;
+  const sideSin = Math.sin((360 / RIM_DOTS) * (Math.PI / 180));
+  const fitR = (cellWidth / 2 - RIM_LIT_R - RIM_SIDE_MARGIN) / sideSin;
+  const rimR = Math.min(circleR + RIM_GAP, fitR);
+  const box = Math.ceil(2 * (rimR + Math.max(RIM_LIT_R, HALO_WIDTH / 2)) + 2);
+  const c = box / 2;
+  const dots = Array.from({ length: RIM_DOTS }, (_, i) => {
+    const a = ((i * 360) / RIM_DOTS) * (Math.PI / 180);
+    return [c + rimR * Math.sin(a), c - rimR * Math.cos(a)];
+  });
+  return { circleR, rimR, box, offset: (circleSize - box) / 2, dots };
+}
+
+// The rim drawing behind a day's circle: dots, plus ring + band when all
+// five are lit. Decoration only: no touches, hidden from screen readers.
+function QuestRim({ lit, rim }) {
+  const all = lit.every(Boolean);
+  const c = rim.box / 2;
+  return (
+    <View
+      style={[styles.rim, { left: rim.offset, top: rim.offset, width: rim.box, height: rim.box }]}
+      pointerEvents="none"
+      accessible={false}
+      importantForAccessibility="no-hide-descendants"
+      accessibilityElementsHidden
+    >
+      <Svg width={rim.box} height={rim.box}>
+        {all && <Circle cx={c} cy={c} r={rim.rimR} fill="none" stroke={HALO_COLOUR} strokeWidth={HALO_WIDTH} />}
+        {all && <Circle cx={c} cy={c} r={rim.rimR} fill="none" stroke={QUEST_GOLD} strokeWidth={RIM_RING_STROKE} />}
+        {rim.dots.map(([x, y], i) => (lit[i] ? (
+          <Circle key={i} cx={x} cy={y} r={RIM_LIT_R} fill={QUEST_GOLD} />
+        ) : (
+          <Circle key={i} cx={x} cy={y} r={RIM_HOLLOW_R} fill="none" stroke={QUEST_HOLLOW} strokeWidth={RIM_HOLLOW_STROKE} />
+        )))}
+      </Svg>
+    </View>
+  );
+}
 
 // Indexed like Date.getDay() (0 = Sunday), rotated to the week start.
 const WEEKDAY_LABELS = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
@@ -216,6 +286,9 @@ export default function ExploreCalendar({ userId, weekStartDay = DEFAULT_WEEK_ST
   const contentWidth = Math.min(windowWidth, CONTENT_MAX_WIDTH + SIDE_PADDING * 2) - SIDE_PADDING * 2;
   const columnWidth = Math.floor(contentWidth / 7);
   const circleSize = Math.max(24, Math.min(CIRCLE_MAX, columnWidth - 6));
+  // Quest rim dots: the real column is contentWidth / 7 wide (flex: 1).
+  const rim = questRim(circleSize, contentWidth / 7);
+  const questsByDate = questKindsByDate(data.byDate);
 
   const todayStr = localDateString(0);
   const isCurrentMonth = viewYear === now.getFullYear() && viewMonth === now.getMonth();
@@ -241,6 +314,7 @@ export default function ExploreCalendar({ userId, weekStartDay = DEFAULT_WEEK_ST
     const level = brightnessLevel(count);
     const isToday = dateStr === todayStr;
     const vibes = info?.vibes || {};
+    const quests = questsByDate[dateStr] || null;
     const dayName = new Date(viewYear, viewMonth, day).toLocaleDateString('en-GB', {
       weekday: 'long', day: 'numeric', month: 'long',
     });
@@ -248,7 +322,20 @@ export default function ExploreCalendar({ userId, weekStartDay = DEFAULT_WEEK_ST
       isToday ? `Today, ${dayName}` : dayName,
       count === 0 ? 'no moments' : `${count} ${count === 1 ? 'moment' : 'moments'}`,
       vibeList(vibes) || null,
+      quests ? questDayLabel(quests) : null,
     ].filter(Boolean).join(', ');
+    const circle = (
+      <View
+        style={[
+          styles.circle,
+          { width: circleSize, height: circleSize, borderRadius: circleSize / 2 },
+          level === 0 ? styles.circleEmpty : { backgroundColor: LIGHT_RAMP[level - 1] },
+          isToday && styles.circleToday,
+        ]}
+      >
+        <Text style={styles.dayNumber} maxFontSizeMultiplier={1.3} numberOfLines={1}>{day}</Text>
+      </View>
+    );
     // Today and past days open their Day view; future days don't.
     const canOpen = dateStr <= todayStr;
     const Cell = canOpen ? TouchableOpacity : View;
@@ -268,16 +355,12 @@ export default function ExploreCalendar({ userId, weekStartDay = DEFAULT_WEEK_ST
         accessibilityLabel={a11y}
         {...cellProps}
       >
-        <View
-          style={[
-            styles.circle,
-            { width: circleSize, height: circleSize, borderRadius: circleSize / 2 },
-            level === 0 ? styles.circleEmpty : { backgroundColor: LIGHT_RAMP[level - 1] },
-            isToday && styles.circleToday,
-          ]}
-        >
-          <Text style={styles.dayNumber} maxFontSizeMultiplier={1.3} numberOfLines={1}>{day}</Text>
-        </View>
+        {quests ? (
+          <View style={{ width: circleSize, height: circleSize }}>
+            <QuestRim lit={quests} rim={rim} />
+            {circle}
+          </View>
+        ) : circle}
         {/* Grin, Give, Glow, only on a day with moments; a day without
             keeps the same height so the rows stay even. */}
         <View style={styles.vibeDots}>
@@ -474,6 +557,8 @@ const styles = StyleSheet.create({
   weekdayLabel: { fontSize: 12, fontWeight: '600', color: CONTROL, textAlign: 'center' },
   dayCell: { flex: 1, alignItems: 'center', paddingVertical: 4 },
   circle: { alignItems: 'center', justifyContent: 'center' },
+  // The Quest rim canvas, behind the circle and a little larger than it.
+  rim: { position: 'absolute' },
   circleEmpty: { borderWidth: 1.5, borderStyle: 'dashed', borderColor: EMPTY_OUTLINE },
   circleToday: { borderWidth: 2, borderStyle: 'solid', borderColor: DAY_TEXT },
   dayNumber: { fontSize: 13, fontWeight: '700', color: DAY_TEXT },

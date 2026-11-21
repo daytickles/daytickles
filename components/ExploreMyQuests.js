@@ -8,29 +8,26 @@
 //
 // Before the first change (picks null), the switches show what Today's
 // shows by default; the first change stores that as picks, then applies
-// the change. At most TODAY_MAX switched on: a 6th is refused, with a
-// line under the pill that is also announced.
+// the change. No limit: the tester switches on as many as they like.
 //
 // Add / Manage chips open the existing screens: Nudges & Notes (tab),
 // New tracker, Your trackers, My Goals. Nothing here writes to the
 // database.
 
-import { useState } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, Switch, AccessibilityInfo } from 'react-native';
+import { View, Text, StyleSheet, TouchableOpacity, Switch } from 'react-native';
 import { router } from 'expo-router';
 import { C, withAlpha } from '../lib/theme';
 import { useAuth } from '../contexts/AuthContext';
 import { useGoalCap, goalLimitMessage } from '../lib/goalCap';
 import { RNR_SLOT_LABELS } from '../lib/rnrs';
 import {
-  TODAY_MAX, emptyPicks, picksFromItems, uniqueNudgeRows, nudgeIdentity,
+  emptyPicks, picksFromItems, uniqueNudgeRows, nudgeIdentity,
 } from '../lib/exploreHome';
 
 const TEXT = '#685F58';
 const CONTROL = '#756B63';
 const LIGHTER = '#A69A8D';
 const PILL_BG = '#F3E8D6';
-const LIMIT_LINE = 'Up to 5 on Today. Switch one off first.';
 
 function trackerSubtitle(t) {
   if (t.method === 'words') return 'Words';
@@ -102,7 +99,6 @@ export default function ExploreMyQuests({
   placements, trackers, trackersState, goals, goalsState, weekCounts,
   picks, defaultItems, todayCount, onChangePicks,
 }) {
-  const [limitShown, setLimitShown] = useState(false);
   // The Goals screen's own cap (lib/goalCap.js), for the limit line under
   // "+ Add a Goal". goals are the active Goals ExploreHome loaded.
   const { profile } = useAuth();
@@ -113,23 +109,10 @@ export default function ExploreMyQuests({
   const trackerRows = trackersState === 'loaded' ? trackers : [];
   const goalRows = goals || [];
 
-  // Switched on among the rows on screen (a pick for something not here
-  // today doesn't count against the limit).
-  const onCount =
-    nudgeRows.filter((r) => effective.nudges.includes(r.key)).length +
-    trackerRows.filter((t) => effective.trackers.includes(t.id)).length +
-    goalRows.filter((g) => g.weekly_target && effective.goals.includes(g.id)).length;
-
   function toggle(kind, id) {
     const base = picks ? picks : effective;
     const list = base[kind] || [];
     const isOn = list.includes(id);
-    if (!isOn && onCount >= TODAY_MAX) {
-      setLimitShown(true);
-      AccessibilityInfo.announceForAccessibility(LIMIT_LINE);
-      return;
-    }
-    setLimitShown(false);
     const next = { ...emptyPicks(), ...base, [kind]: isOn ? list.filter((v) => v !== id) : [...list, id] };
     onChangePicks(next);
   }
@@ -139,11 +122,10 @@ export default function ExploreMyQuests({
       <Text style={styles.heading} accessibilityRole="header" maxFontSizeMultiplier={1.3}>Tickle your Zest</Text>
       <View style={styles.introRow}>
         <Text style={styles.intro} maxFontSizeMultiplier={1.3}>Pick what shows on Today</Text>
-        <View style={styles.pill} accessible accessibilityLabel={`${todayCount} on today, up to ${TODAY_MAX}`}>
-          <Text style={styles.pillText} maxFontSizeMultiplier={1.3}>{`${todayCount} on today · up to ${TODAY_MAX}`}</Text>
+        <View style={styles.pill} accessible accessibilityLabel={`${todayCount} on today`}>
+          <Text style={styles.pillText} maxFontSizeMultiplier={1.3}>{`${todayCount} on today`}</Text>
         </View>
       </View>
-      {limitShown && <Text style={styles.limit} maxFontSizeMultiplier={1.3}>{LIMIT_LINE}</Text>}
 
       <SectionHead title="Nudges">
         <Chip label="Plan nudges ›" a11yLabel="Plan nudges. Opens Nudges & Notes." onPress={() => router.navigate('/rnrs')} />
@@ -227,7 +209,6 @@ const styles = StyleSheet.create({
   intro: { flex: 1, minWidth: 140, fontSize: 15, fontWeight: '700', color: TEXT },
   pill: { backgroundColor: PILL_BG, borderRadius: 14, paddingHorizontal: 10, paddingVertical: 4, marginLeft: 'auto' },
   pillText: { fontSize: 12, fontWeight: '700', color: CONTROL },
-  limit: { fontSize: 13, color: TEXT, marginTop: 6 },
 
   sectionHead: {
     flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 8,

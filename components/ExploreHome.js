@@ -17,9 +17,14 @@
 // text-less Tickle tagged to the Goal (no token). Only one toast shows
 // at a time here.
 //
-// Today's second row of tabs (components/ExploreTodayChips.js): All is the
-// list above; Nudges / Goals / Trackers show every item of that type
-// (buildTodayGroups, uncapped); Ideas is a placeholder for now.
+// Today's second row of tabs (components/ExploreTodayChips.js): Nudges /
+// Goals / Trackers, each showing every item of that type
+// (buildTodayGroups). No limit on how many show. In every group, items
+// done today sit below the ones not done yet, each half in its old order
+// (orderTodayGroups).
+//
+// The dice at the right end of the Today's / My quests / Explore row
+// rolls the Wildcard: it opens a Quick Quest (app/quick-quest.js).
 //
 // Step 3: the ring and the four circles count this week's MOMENTS
 // (lib/exploreCalendarData.js loadMomentsRange, the same moments as the
@@ -27,24 +32,20 @@
 // (lib/exploreMoments.js momentsToVibeEntries); the Wildcard circle is
 // full once a Quick Quest is saved today (wildcardState). The goal cards
 // still use the user's entries + Nailed it! taps (loadEntries).
-// The ring's centre is empty; instead Grin / Give / Glow each show
-// "<today> · <week>" from the same vibeCounts, with one "today · week"
-// caption under the row.
+// No numbers or captions under the ring or the circles: the Vibe counts
+// (today and this week, from the same vibeCounts) and the week's variety
+// are in the list behind the ring's centre.
 // The ring's centre shows five variety dots (lib/exploreMoments.js
-// VARIETY_KINDS: which kinds of moment happened this week), with one
-// pulse when a kind lights for the first time this week, and opens
-// components/ExploreVarietySheet.js when tapped. "variety this week"
-// sits under the ring.
+// VARIETY_KINDS, called Quests on screen: which of them happened TODAY,
+// varietyLitForDay), with one pulse when one lights for the first time
+// today (dayPulseIndices), and opens components/ExploreVarietySheet.js
+// when tapped.
 //
-// From Home it gets:
-//   renderNewTickleRow -- Home's own New Tickle + Quick Tickle + Quick
-//                         Quest row, drawn through TesterFeedbackPill as on
-//                         Home, so it works exactly as it does there.
-//   homeEntriesKey     -- changes when Home's own entries list gains or
-//                         loses a row (a Quick Tickle or its Undo), so the
-//                         entries here reload. A Quick Tickle is not a
-//                         moment, so it no longer moves the ring.
-//   overlays           -- Home's Quick Tickle popover and toast.
+// Step 4 (block 1): no New Tickle / Quick Tickle / dice row here. Home
+// still passes renderNewTickleRow, homeEntriesKey and overlays (home.js is
+// shared with Reflect & Record); this screen no longer reads them. The
+// tester feedback pill is drawn with a buttons-free row (NO_ROW), so it
+// shows on its own line when there are tasks, and nothing otherwise.
 //
 // Grin / Give / Glow are display names in this mode only; the stored
 // values stay received / given / self (NATURE_LABELS is unchanged).
@@ -53,7 +54,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
-  View, Text, StyleSheet, ScrollView, TouchableOpacity, RefreshControl, ActivityIndicator, AccessibilityInfo,
+  View, Text, StyleSheet, ScrollView, TouchableOpacity, RefreshControl, ActivityIndicator, AccessibilityInfo, AppState,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { router, useFocusEffect } from 'expo-router';
@@ -66,12 +67,14 @@ import { showSaveFailed } from '../lib/themedAlert';
 import { localDateString, currentWeekStartISO, currentWeekStartDate, DEFAULT_WEEK_START_DAY } from '../lib/week';
 import { loadMomentsRange } from '../lib/exploreCalendarData';
 import {
-  momentsToVibeEntries, wildcardState, VARIETY_KINDS, varietyLit, newlyLit, varietyCentreLabel,
+  momentsToVibeEntries, wildcardState, VARIETY_KINDS, varietyLit, varietyLitForDay, dayPulseIndices, varietyCentreLabel,
+  allFiveLit, celebrateNow, reminderNow, REMINDER_GAP_MS, varietyCount,
 } from '../lib/exploreMoments';
 import { listRecentGoalLogs } from '../lib/goalLogs';
 import { removeUntouchedQuickNote, exploreUndoNote } from '../lib/exploreNudgeUntick';
 import {
   loadPicks, savePicks, insertGoalStep, deleteGoalStep, buildTodayList, buildTodayGroups, goalActivity,
+  orderTodayGroups, joinTodayGroups, todayItemDone,
 } from '../lib/exploreHome';
 import { useRnrDay } from '../lib/useRnrDay';
 import { RNR_SLOT_LABELS } from '../lib/rnrs';
@@ -89,7 +92,7 @@ import ExploreRing from './ExploreRing';
 import ExploreVarietySheet from './ExploreVarietySheet';
 import VibeProgressCircles from './VibeProgressCircles';
 import ExploreMyQuests from './ExploreMyQuests';
-import ExploreTodayChips from './ExploreTodayChips';
+import ExploreTodayChips, { DEFAULT_TODAY_CHIP, todayChipOrDefault } from './ExploreTodayChips';
 
 const VIBE_COLOURS = { received: '#4B5A40', given: '#425762', self: '#6B5420' };
 const VIBE_ICONS = { received: 'grin', given: 'give', self: 'glow' };
@@ -132,7 +135,11 @@ function TabBar({ tab, onChange }) {
             accessibilityState={{ selected }}
             accessibilityLabel={t.label}
           >
-            <Text style={[styles.tabText, selected && styles.tabTextSelected]} maxFontSizeMultiplier={1.3}>
+            <Text
+              style={[styles.tabText, selected && styles.tabTextSelected]}
+              maxFontSizeMultiplier={1.3}
+              numberOfLines={1}
+            >
               {t.label}
             </Text>
           </TouchableOpacity>
@@ -188,15 +195,120 @@ function CardTop({ icon, kind, title, detail, tick }) {
   );
 }
 
-export default function ExploreHome({ renderNewTickleRow, homeEntriesKey, overlays }) {
+// TesterFeedbackPill's renderRow with no buttons: nothing without tasks;
+// with tasks the pill can't fit "on the row" (no buttons to measure), so
+// it takes its own line. Module level, so it is the same function on
+// every render.
+const NO_ROW = () => null;
+
+// Longest single wait before the date is checked again (the timer is
+// re-armed each time), so no timer is ever set for many hours at once.
+const DATE_CHECK_MAX_MS = 10 * 60 * 1000;
+
+// Re-renders the screen once when the local date changes (lib/week.js
+// localDateString), even if nothing else happens: a timer aimed just past
+// the next local midnight (at most DATE_CHECK_MAX_MS per wait), plus a
+// check whenever the app comes back to the foreground (timers don't run
+// in the background). The same date never re-renders. Cleared on unmount.
+export function useLocalDateRefresh() {
+  const [, setDate] = useState(() => localDateString(0));
+  useEffect(() => {
+    let timer = null;
+    const check = () => {
+      const now = localDateString(0);
+      setDate((prev) => (prev === now ? prev : now));
+    };
+    const arm = () => {
+      clearTimeout(timer);
+      const now = new Date();
+      const midnight = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1, 0, 0, 1);
+      timer = setTimeout(() => {
+        check();
+        arm();
+      }, Math.max(1000, Math.min(midnight.getTime() - now.getTime(), DATE_CHECK_MAX_MS)));
+    };
+    arm();
+    const sub = AppState.addEventListener('change', (state) => {
+      if (state === 'active') {
+        check();
+        arm();
+      }
+    });
+    return () => {
+      clearTimeout(timer);
+      sub?.remove?.();
+    };
+  }, []);
+}
+
+// How long after Home comes into focus its moments answer may still
+// decide the reminder (a later reload, e.g. after an Undo, never does).
+const REMINDER_ANSWER_MS = 15 * 1000;
+
+// The ring's reminder pulse when no Quest is lit today: asked for when
+// Home comes into focus (decided once that focus's moments reload has
+// answered, so never on loading, error or stale moments) and when the app
+// comes back to the foreground while Home is focused. Today's Quests are
+// counted at that moment with the current local date (lib/week.js
+// localDateString), so just after midnight it sees the new, empty day.
+// At most one per REMINDER_GAP_MS (lib/exploreMoments.js reminderNow);
+// the last time is kept in memory only. onRemind sets the ring's pulse.
+export function useReminderPulse({ loaded, moments, popupOpen, onRemind }) {
+  const lastShownRef = useRef(null);
+  // Date.now() of the focus waiting for its moments answer, or null.
+  const askedAtRef = useRef(null);
+  const focusedRef = useRef(false);
+  const latestRef = useRef(null);
+  latestRef.current = { loaded, moments, popupOpen, onRemind };
+
+  const tryRemind = useCallback(() => {
+    const s = latestRef.current;
+    const now = Date.now();
+    const litCount = varietyCount(varietyLitForDay(s.moments, localDateString(0)));
+    if (!reminderNow({
+      loaded: s.loaded, litCount, popupOpen: s.popupOpen, lastShownAt: lastShownRef.current, now, minGapMs: REMINDER_GAP_MS,
+    })) return;
+    lastShownRef.current = now;
+    s.onRemind();
+  }, []);
+
+  useFocusEffect(
+    useCallback(() => {
+      focusedRef.current = true;
+      askedAtRef.current = Date.now();
+      return () => {
+        focusedRef.current = false;
+        askedAtRef.current = null;
+      };
+    }, [])
+  );
+
+  // The moments have answered: the focus (if one is waiting) decides once.
+  useEffect(() => {
+    const askedAt = askedAtRef.current;
+    if (askedAt == null || !loaded) return;
+    askedAtRef.current = null;
+    if (Date.now() - askedAt <= REMINDER_ANSWER_MS) tryRemind();
+  }, [moments, loaded, tryRemind]);
+
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', (state) => {
+      if (state === 'active' && focusedRef.current) tryRemind();
+    });
+    return () => sub?.remove?.();
+  }, [tryRemind]);
+}
+
+export default function ExploreHome() {
   const { session, profile, refreshProfile } = useAuth();
   const userId = session?.user?.id;
   const tabBarHeight = useBottomTabBarHeight();
   const insets = useSafeAreaInsets();
   const scrollRef = useRef(null);
   const [tab, setTab] = useState('today');
-  // Today's second row of tabs; back to All each time Home mounts.
-  const [todayChip, setTodayChip] = useState('all');
+  // Today's second row of tabs; back to Nudges each time Home mounts.
+  const [todayChip, setTodayChip] = useState(DEFAULT_TODAY_CHIP);
+  const shownChip = todayChipOrDefault(todayChip);
   const [refreshing, setRefreshing] = useState(false);
   const tokensOn = profile?.tokens_enabled !== false;
 
@@ -356,23 +468,40 @@ export default function ExploreHome({ renderNewTickleRow, homeEntriesKey, overla
     setMomentsState('loaded');
   }, [userId, weekStartDay]);
 
-  // --- Variety dots: which of the five kinds happened this week ---------
-  // All hollow until this week's moments have loaded. A kind lighting up
-  // after the first good load (not on it) gets one pulse; a reload with
-  // no change, or a kind going dark (Undo), gets none.
-  const varietyNow = momentsState === 'loaded' ? varietyLit(weekMoments) : VARIETY_KINDS.map(() => false);
+  // --- Variety dots: which of the five Quests happened TODAY -----------
+  // From this week's moments dated today (the same `today` this screen
+  // recomputes on every render), so a render after midnight shows them
+  // hollow again. All hollow until the moments have loaded. One lighting
+  // up after the first good load (not on it) gets one pulse; a reload with
+  // no change, one going dark (Undo) and the midnight reset get none
+  // (lib/exploreMoments.js dayPulseIndices). varietyWeek (the whole
+  // week, null until loaded) is for the list's weekly line.
+  // All five lit today: the ring's joining ring. When the fifth lights
+  // here (celebrateNow: fewer than five -> five, same date, after the
+  // first good load) the ring plays its celebration INSTEAD of the single
+  // pulse ({ id, celebrate: true }). Until the effect has started it, the
+  // joining ring is held back (celebratePending), so it never shows
+  // before the celebration's draw step.
+  const varietyNow = momentsState === 'loaded' ? varietyLitForDay(weekMoments, today) : VARIETY_KINDS.map(() => false);
+  const varietyWeek = momentsState === 'loaded' ? varietyLit(weekMoments) : null;
+  // { date, lit } of the last day array seen.
   const prevLitRef = useRef(null);
   const varietyInitRef = useRef(false);
   const [varietyPulse, setVarietyPulse] = useState(null);
   const [varietyOpen, setVarietyOpen] = useState(false);
   useEffect(() => {
     if (momentsState !== 'loaded') return;
-    const next = varietyLit(weekMoments);
-    const indices = newlyLit(prevLitRef.current, next, varietyInitRef.current);
+    const next = { date: today, lit: varietyLitForDay(weekMoments, today) };
+    const celebrate = celebrateNow(prevLitRef.current, next, varietyInitRef.current);
+    const indices = dayPulseIndices(prevLitRef.current, next, varietyInitRef.current);
     prevLitRef.current = next;
     varietyInitRef.current = true;
-    if (indices.length) setVarietyPulse((p) => ({ id: (p?.id || 0) + 1, indices }));
-  }, [momentsState, weekMoments]);
+    if (celebrate) setVarietyPulse((p) => ({ id: (p?.id || 0) + 1, celebrate: true }));
+    else if (indices.length) setVarietyPulse((p) => ({ id: (p?.id || 0) + 1, indices }));
+  }, [momentsState, weekMoments, today]);
+  const celebratePending = momentsState === 'loaded'
+    && celebrateNow(prevLitRef.current, { date: today, lit: varietyNow }, varietyInitRef.current);
+  const varietyJoined = momentsState === 'loaded' && allFiveLit(varietyNow) && !celebratePending;
 
   // --- Goal steps: the Vibe pop-up and its toast ------------------------
   const [goalVibeFor, setGoalVibeFor] = useState(null);
@@ -400,21 +529,6 @@ export default function ExploreHome({ renderNewTickleRow, homeEntriesKey, overla
     }, [loadEntries, reloadDay, loadTrackers, loadPicksNow, loadGoals, loadGoalLogs, loadWeekMoments, dismissNote])
   );
 
-  // Home's Quick Tickle (or its Undo) changed Home's entries: reload the
-  // entries (goal cards), and close this screen's own toasts so two never
-  // show together. A Quick Tickle is not a moment, so the ring and the
-  // circles don't move (no moments reload here).
-  const firstKeyRef = useRef(true);
-  useEffect(() => {
-    if (firstKeyRef.current) {
-      firstKeyRef.current = false;
-      return;
-    }
-    setGoalToast(null);
-    clearNoteToast();
-    loadEntries();
-  }, [homeEntriesKey, loadEntries, clearNoteToast]);
-
   // A Quick Note toast replaces a goal-step toast. The last one seen is
   // kept for its Undo (nudgeUndo), in case the hook's own copy is gone.
   const lastNoteRef = useRef(null);
@@ -424,6 +538,19 @@ export default function ExploreHome({ renderNewTickleRow, homeEntriesKey, overla
       lastNoteRef.current = { id: day.noteToast.id, placementId: day.noteToast.placementId };
     }
   }, [day.noteToast]);
+
+  // Past midnight with Home left open: one re-render on the new date, so
+  // `today`, the dots, the joining ring and the today numbers move on.
+  useLocalDateRefresh();
+
+  // No Quest lit today: now and then one soft pulse on the hollow dots
+  // ({ id, remind: true }). A lit Quest's single pulse replaces it.
+  useReminderPulse({
+    loaded: momentsState === 'loaded',
+    moments: weekMoments,
+    popupOpen: varietyOpen,
+    onRemind: () => setVarietyPulse((p) => ({ id: (p?.id || 0) + 1, remind: true })),
+  });
 
   async function handleRefresh() {
     setRefreshing(true);
@@ -526,9 +653,10 @@ export default function ExploreHome({ renderNewTickleRow, homeEntriesKey, overla
     key, color: VIBE_COLOURS[key], fraction: vibeFraction(key, profile, vibeEntries, counts),
   }));
   const wildcard = wildcardState(weekMoments, today);
-  // "<today> · <week>" under Grin / Give / Glow, from the same counts.
-  // Left out when the moments never loaded (the error line says so).
-  const showCounts = momentsState !== 'error';
+  // The same counts for the list's Vibes block (Today / This week).
+  const varietyVibes = VIBE_KEYS.map((key) => ({
+    key, label: EXPLORE_VIBE_LABELS[key], today: counts.today[key], week: counts.week[key],
+  }));
   const circleItems = [
     ...VIBE_KEYS.map((key) => ({
       key,
@@ -536,7 +664,6 @@ export default function ExploreHome({ renderNewTickleRow, homeEntriesKey, overla
       color: VIBE_COLOURS[key],
       icon: VIBE_ICONS[key],
       state: vibeState(key, profile, vibeEntries, counts),
-      ...(showCounts ? { countToday: counts.today[key], countWeek: counts.week[key] } : null),
     })),
     {
       key: 'wildcard',
@@ -566,19 +693,24 @@ export default function ExploreHome({ renderNewTickleRow, homeEntriesKey, overla
   // --- Today's list -----------------------------------------------------
   // lib/exploreHome.js buildTodayList: with no picks stored, slice 1's
   // default (placed nudges, then trackers); with picks, the picked nudges,
-  // goal steps and trackers. At most TODAY_MAX.
+  // goal steps and trackers. No limit on how many.
   const loadedTrackers = trackersState === 'loaded' ? trackers : [];
   const loadedGoals = goalsState === 'loaded' ? goals : [];
   const { weekCounts: goalWeekCounts, doneToday: goalsDoneToday } = goalActivity(entries, goalLogs, weekStartDay, today);
   const defaultToday = buildTodayList({ placements: day.placements, trackers: loadedTrackers, goals: loadedGoals, picks: null });
-  const { items: todayItems, emptyByChoice } = buildTodayList({
+  const { emptyByChoice } = buildTodayList({
     placements: day.placements, trackers: loadedTrackers, goals: loadedGoals, picks: picks || null,
   });
-  // The same items by type, uncapped, for the Nudges / Goals / Trackers
-  // chips (lib/exploreHome.js buildTodayGroups, same rules as above).
-  const todayGroups = buildTodayGroups({
+  // The same items by type, for the Nudges / Goals / Trackers chips
+  // (lib/exploreHome.js buildTodayGroups, same rules as above). Inside
+  // each group, done-today items go to the bottom (orderTodayGroups, by
+  // the same done flag each card shows). todayItems (the groups joined)
+  // is My quests' "on today" count.
+  const isTodayItemDone = (item) => todayItemDone(item, { goalsDoneToday, trackerValues });
+  const todayGroups = orderTodayGroups(buildTodayGroups({
     placements: day.placements, trackers: loadedTrackers, goals: loadedGoals, picks: picks || null,
-  });
+  }), isTodayItemDone);
+  const todayItems = joinTodayGroups(todayGroups);
   const chipCounts = {
     nudges: todayGroups.nudges.length,
     goals: todayGroups.goals.length,
@@ -675,9 +807,15 @@ export default function ExploreHome({ renderNewTickleRow, homeEntriesKey, overla
       if (todayError) {
         return <Text style={styles.quiet}>Couldn't load today's things right now. Pull down to try again.</Text>;
       }
+      // Nothing picked at all in My quests: the same words the old All
+      // view used; otherwise this chip's own line.
       return (
         <View style={styles.chipEmpty}>
-          <Text style={styles.quiet}>Nothing here for today. Choose what shows in My quests.</Text>
+          <Text style={styles.quiet}>
+            {emptyByChoice
+              ? 'Nothing picked for Today. Choose what shows in My quests.'
+              : 'Nothing here for today. Choose what shows in My quests.'}
+          </Text>
           <TouchableOpacity
             style={styles.chipEmptyLink}
             onPress={() => setTab('quests')}
@@ -701,40 +839,7 @@ export default function ExploreHome({ renderNewTickleRow, homeEntriesKey, overla
   }
 
   function renderTodayTab() {
-    if (todayChip === 'ideas') return <Text style={styles.quiet}>Ideas are coming soon.</Text>;
-    if (todayChip === 'nudges' || todayChip === 'goals' || todayChip === 'trackers') {
-      return renderTodayGroup(todayGroups[todayChip]);
-    }
-    return renderToday();
-  }
-
-  function renderToday() {
-    if (todayItems.length === 0) {
-      if (todayLoading) return <ActivityIndicator color={C.rust} style={styles.loader} />;
-      if (todayError) {
-        return <Text style={styles.quiet}>Couldn't load today's things right now. Pull down to try again.</Text>;
-      }
-      if (emptyByChoice) {
-        return (
-          <Text style={styles.quiet}>
-            Nothing picked for Today. Choose what shows in My quests.
-          </Text>
-        );
-      }
-      return (
-        <Text style={styles.quiet}>
-          Nothing on Today yet. Plan a nudge or add a tracker whenever you like.
-        </Text>
-      );
-    }
-    return (
-      <View style={styles.list}>
-        {todayItems.map(renderItem)}
-        {todayError && (
-          <Text style={styles.quiet}>Some of today's things couldn't load. Pull down to try again.</Text>
-        )}
-      </View>
-    );
+    return renderTodayGroup(todayGroups[shownChip]);
   }
 
   return (
@@ -764,25 +869,12 @@ export default function ExploreHome({ renderNewTickleRow, homeEntriesKey, overla
                 vibes={ringVibes}
                 variety={varietyNow}
                 pulse={varietyPulse}
+                joined={varietyJoined}
                 onCentrePress={() => setVarietyOpen(true)}
                 centreLabel={varietyCentreLabel(varietyNow)}
               />
-              <Text
-                style={styles.ringCaption}
-                numberOfLines={1}
-                maxFontSizeMultiplier={1.3}
-                accessible={false}
-                importantForAccessibility="no"
-                accessibilityElementsHidden
-              >
-                variety this week
-              </Text>
             </View>
-            <VibeProgressCircles
-              items={circleItems}
-              style={styles.circles}
-              caption={showCounts ? 'today · week' : undefined}
-            />
+            <VibeProgressCircles items={circleItems} style={styles.circles} />
           </View>
 
           {showTargetLink && (
@@ -808,13 +900,25 @@ export default function ExploreHome({ renderNewTickleRow, homeEntriesKey, overla
             <Text style={styles.quiet}>Couldn't load your moments — please try again later.</Text>
           )}
 
-          <TabBar tab={tab} onChange={setTab} />
+          <View style={styles.tabRow}>
+            <TabBar tab={tab} onChange={setTab} />
+            {/* The Wildcard: roll a Quick Quest. */}
+            <TouchableOpacity
+              style={styles.dice}
+              onPress={() => router.push('/quick-quest')}
+              activeOpacity={0.7}
+              accessibilityRole="button"
+              accessibilityLabel="Wildcard: roll a Quick Quest"
+            >
+              <Ionicons name="dice-outline" size={22} color={CONTROL} />
+            </TouchableOpacity>
+          </View>
 
           {tab === 'today' && (
-            <ExploreTodayChips selected={todayChip} onSelect={setTodayChip} counts={chipCounts} />
+            <ExploreTodayChips selected={shownChip} onSelect={setTodayChip} counts={chipCounts} />
           )}
 
-          <TesterFeedbackPill scrollRef={scrollRef} renderRow={renderNewTickleRow} />
+          <TesterFeedbackPill scrollRef={scrollRef} renderRow={NO_ROW} />
 
           {tab === 'today' && renderTodayTab()}
           {tab === 'quests' && (
@@ -834,8 +938,6 @@ export default function ExploreHome({ renderNewTickleRow, homeEntriesKey, overla
           {tab === 'explore' && <Text style={styles.quiet}>Coming soon</Text>}
         </View>
       </ScrollView>
-
-      {overlays}
 
       <QuickTickleToast
         toast={day.noteToast}
@@ -881,7 +983,14 @@ export default function ExploreHome({ renderNewTickleRow, homeEntriesKey, overla
         vibeLabels={EXPLORE_VIBE_LABELS}
       />
 
-      <ExploreVarietySheet visible={varietyOpen} lit={varietyNow} onClose={() => setVarietyOpen(false)} />
+      <ExploreVarietySheet
+        visible={varietyOpen}
+        lit={varietyNow}
+        weekLit={varietyWeek}
+        vibes={varietyVibes}
+        ready={momentsState === 'loaded'}
+        onClose={() => setVarietyOpen(false)}
+      />
     </WallpaperBackground>
   );
 }
@@ -898,21 +1007,26 @@ const styles = StyleSheet.create({
 
   // Room above and below for the ring's and circles' shadows.
   topArea: { flexDirection: 'row', alignItems: 'center', marginTop: 12, paddingVertical: 4 },
-  // The ring and its "variety this week" caption (11sp, 14dp line).
+  // The ring (112dp).
   ringColumn: { alignItems: 'center', flexShrink: 0 },
-  ringCaption: { marginTop: 4, fontSize: 11, lineHeight: 14, color: TEXT, textAlign: 'center' },
   circles: { flex: 1, marginLeft: 8 },
   targetLink: { minHeight: TAP, justifyContent: 'center' },
   targetLinkText: { fontSize: 13, color: CONTROL, textDecorationLine: 'underline' },
 
+  // The tabs' pill fills the row; the dice (44 x 44) sits at its right end.
+  tabRow: { flexDirection: 'row', alignItems: 'center', marginTop: 12, marginBottom: 12, gap: 4 },
+  dice: { width: TAP, height: TAP, alignItems: 'center', justifyContent: 'center', flexShrink: 0 },
   // Rounded segmented pill. Segments are 38dp tall; hitSlop (3 above and
   // below) plus the 3dp padding keep each touch target at least 44dp.
+  // Each segment is as wide as its label plus the same padding, and the
+  // room left over is shared out evenly (flexGrow, not equal widths), so
+  // "My quests" stays on one line beside the dice at 360dp / font 1.3.
   tabs: {
-    flexDirection: 'row', marginTop: 12, marginBottom: 12,
+    flex: 1, flexDirection: 'row',
     padding: 3, borderRadius: 22, backgroundColor: TAB_TRACK, gap: 4,
   },
   tab: {
-    flex: 1, minHeight: 38, borderRadius: 19, paddingHorizontal: 4,
+    flexGrow: 1, minHeight: 38, borderRadius: 19, paddingHorizontal: 4,
     alignItems: 'center', justifyContent: 'center',
   },
   tabSelected: { backgroundColor: CONTROL },
