@@ -966,7 +966,7 @@ export default function ExploreHome() {
               onChangePicks={changePicks}
             />
           )}
-          {tab === 'explore' && <ExploreSenses userId={userId} />}
+          {tab === 'explore' && <ExploreSenses userId={userId} scrollRef={scrollRef} />}
         </View>
       </ScrollView>
 

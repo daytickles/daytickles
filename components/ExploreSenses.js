@@ -12,17 +12,45 @@
 // tab is showing; "Show different ideas" gives another five; a switch
 // keeps the ideas of the senses still on and fills the gap.
 //
+// Own ideas: "+ Add your own idea" opens an inline form (pick one sense,
+// write up to 80 characters, Save / Cancel). A saved idea shows first,
+// tagged "Yours" (its sense is switched on if it was off). Each own idea
+// has "Remove", which asks "Remove this idea?" in its own row (Remove /
+// Keep). Built-in ideas can't be removed.
+//
 // The switches, the person's own ideas and the "seen" list are kept on
 // this phone only (lib/exploreSenses.js). Reads never throw; writes are
 // fire-and-forget, in tap order, and a failed write changes nothing on
-// screen. No animation. Adding own ideas and "Try it" come later.
+// screen. No animation. "Try it" comes later.
+//
+// scrollRef (optional): Home's ScrollView. The app runs edge-to-edge, so
+// Android doesn't resize the window for the keyboard, and the form is the
+// last thing in that ScrollView (only the tab bar's height of room under
+// it), so it could never scroll above the keyboard. While the form is
+// open and the keyboard is up, a spacer as tall as the keyboard goes
+// under the form. Then Home's ScrollView is scrolled to its END
+// (scrollToEnd, no animation): the form is the last thing in its
+// content, so that puts the form just above the keyboard, with the
+// spacer and the tab bar's padding under it. The spacer goes in the moment
+// the field is focused (an assumed height until the real keyboard height
+// arrives), and each reveal scrolls to the end on the next frame and
+// again at REVEAL_DELAYS_MS, so a late layout (keyboard animation, New
+// Architecture layout passes) is always followed by one more scroll. A
+// reveal runs on focus, when the real keyboard height arrives, when the
+// spacer lays out, when the form changes size and on typing; each new one
+// replaces the pending set. A measurement after the last scroll only keeps the
+// field at least SAFE_TOP from the top of the screen; if any measurement
+// is missing it just doesn't adjust (it never blocks the scroll). The
+// spacer and any pending scroll go when the keyboard hides, the field
+// loses focus, the form closes or the tab unmounts.
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
+import { View, Text, StyleSheet, TouchableOpacity, TextInput, Keyboard, Dimensions } from 'react-native';
 import { useFocusEffect } from 'expo-router';
 import { SENSE_KEYS, senseLabel } from '../lib/exploreSenseIdeas';
 import {
   loadSensesOn, saveSensesOn, loadOwnIdeas, loadSeen, saveSeen, pickIdeas, refillIdeas,
+  addOwnIdea, removeOwnIdea, OWN_IDEA_MAX, OWN_TEXT_MAX,
 } from '../lib/exploreSenses';
 
 // Explore Home's text and control colours; the "on" fill is the same as
@@ -35,14 +63,72 @@ const TAG_BG = '#F3E8D6';
 
 // R&R's pill height (lib/buttonSize.js BUTTON_HEIGHT and BUTTON_HIT_SLOP,
 // copied so the shared file isn't touched): 30dp, and 7dp of hitSlop above
-// and below for a 44dp tap. The chip row and the button keep 7dp of room
-// round them so that slop stays inside their parent (Android ignores
-// hitSlop beyond the parent view).
+// and below for a 44dp tap. Every pill row keeps 7dp of room round it so
+// that slop stays inside its parent (Android ignores hitSlop beyond the
+// parent view).
 const PILL_HEIGHT = 30;
 const PILL_HIT_SLOP = { top: 7, bottom: 7 };
 const FONT_CAP = 1.3;
 
-function SenseChip({ sense, on, onPress }) {
+// The counter is read out only near the limit.
+const COUNTER_LIVE_FROM = 70;
+// The "<n> of 20 ideas" line shows from this many own ideas.
+const OWN_NEAR_FULL = 18;
+// The field is never left higher than this from the top of the screen
+// (the status bar sits there, edge-to-edge).
+const SAFE_TOP = 48;
+// After the first scroll on the next frame, scroll to the end again at
+// these times (ms), so whichever layout comes last is caught.
+export const REVEAL_DELAYS_MS = [100, 250, 450, 700];
+// Until the real keyboard height is known: assume a keyboard this share of
+// the window height (put in place the moment the field is focused).
+const FALLBACK_SHARE = 0.45;
+// A measurement that hasn't answered by then counts as missing.
+const MEASURE_TIMEOUT_MS = 200;
+
+// After scrolling to the end: the y to scroll back to so the field's top
+// is at least `safeTop` from the top of the screen, or null when it
+// already is (or a number is missing). formContentY is the form's y
+// inside the ScrollView's content; the others are window y (dp).
+export function fieldTopCorrection({ formContentY, formTopWin, fieldTopWin, scrollTopWin, safeTop = SAFE_TOP }) {
+  if (![formContentY, formTopWin, fieldTopWin, scrollTopWin].every(Number.isFinite)) return null;
+  const short = scrollTopWin + safeTop - fieldTopWin;
+  if (!(short > 0.5)) return null;
+  const current = formContentY - (formTopWin - scrollTopWin);
+  return Math.max(0, current - short);
+}
+
+// A measurement as a promise that always settles: null when the node or
+// the method is missing, it fails, or it doesn't answer in time (under the
+// New Architecture, measureLayout given a number instead of a view just
+// returns without calling back).
+function settle(start) {
+  return new Promise((resolve) => {
+    let done = false;
+    const finish = (v) => { if (!done) { done = true; resolve(v); } };
+    setTimeout(() => finish(null), MEASURE_TIMEOUT_MS);
+    try { start(finish); } catch { finish(null); }
+  });
+}
+const measureWin = (node) => settle((finish) => {
+  if (!node || typeof node.measureInWindow !== 'function') { finish(null); return; }
+  node.measureInWindow((x, y, w, h) => finish(Number.isFinite(y) ? { y, h } : null));
+});
+const measureIn = (node, inner) => settle((finish) => {
+  if (!node || !inner || typeof inner === 'number' || typeof node.measureLayout !== 'function') { finish(null); return; }
+  node.measureLayout(inner, (x, y) => finish(Number.isFinite(y) ? y : null), () => finish(null));
+});
+
+const MESSAGES = {
+  duplicate: 'You already have that one.',
+  full: `You have ${OWN_IDEA_MAX} ideas of your own. Remove one to add another.`,
+  storage: "That couldn't be saved. Please try again.",
+  sense: 'Pick a sense and write your idea.',
+  empty: 'Pick a sense and write your idea.',
+  long: 'Pick a sense and write your idea.',
+};
+
+function SenseChip({ sense, on, onPress, role = 'switch' }) {
   const label = senseLabel(sense);
   return (
     <TouchableOpacity
@@ -50,13 +136,30 @@ function SenseChip({ sense, on, onPress }) {
       hitSlop={PILL_HIT_SLOP}
       onPress={onPress}
       activeOpacity={0.7}
-      accessibilityRole="switch"
+      accessibilityRole={role}
       accessibilityState={{ checked: on }}
       accessibilityLabel={label}
     >
       <Text style={[styles.chipText, on && styles.chipTextOn]} maxFontSizeMultiplier={FONT_CAP} numberOfLines={1}>
         {label}
       </Text>
+    </TouchableOpacity>
+  );
+}
+
+// An R&R pill: outline by default, filled when `filled`.
+function Pill({ label, a11yLabel, onPress, filled = false, disabled = false }) {
+  return (
+    <TouchableOpacity
+      style={[styles.pill, filled && styles.pillFilled, disabled && styles.pillDisabled]}
+      hitSlop={PILL_HIT_SLOP}
+      onPress={disabled ? undefined : onPress}
+      activeOpacity={disabled ? 1 : 0.7}
+      accessibilityRole="button"
+      accessibilityLabel={a11yLabel || label}
+      accessibilityState={{ disabled }}
+    >
+      <Text style={[styles.pillText, filled && styles.pillTextFilled]} maxFontSizeMultiplier={FONT_CAP}>{label}</Text>
     </TouchableOpacity>
   );
 }
@@ -79,14 +182,9 @@ function makeRoomFor(sense, wasOn, ideas) {
   return ideas.filter((_, n) => n !== drop);
 }
 
-function IdeaRow({ idea }) {
-  const label = senseLabel(idea.sense);
-  // "<Sense>. <text>", plus "Yours" for an own idea (no doubled full stop
-  // when the person's text already ends with one).
-  const ownEnd = /[.!?]$/.test(idea.text) ? ' Yours' : '. Yours';
-  const a11y = idea.own ? `${label}. ${idea.text}${ownEnd}` : `${label}. ${idea.text}`;
+function IdeaContent({ idea, label }) {
   return (
-    <View style={styles.row} accessible accessibilityLabel={a11y}>
+    <>
       <View style={styles.rowHead}>
         <Text style={styles.rowSense} maxFontSizeMultiplier={FONT_CAP}>{label}</Text>
         {idea.own && (
@@ -96,11 +194,47 @@ function IdeaRow({ idea }) {
         )}
       </View>
       <Text style={styles.rowText} maxFontSizeMultiplier={FONT_CAP}>{idea.text}</Text>
+    </>
+  );
+}
+
+// A built-in idea is one element. An own idea is its text (one element)
+// plus a "Remove" pill; while confirming, the row asks "Remove this idea?".
+function IdeaRow({ idea, confirming, onAskRemove, onRemove, onKeep }) {
+  const label = senseLabel(idea.sense);
+  // "<Sense>. <text>", plus "Yours" for an own idea (no doubled full stop
+  // when the person's text already ends with one).
+  const ownEnd = /[.!?]$/.test(idea.text) ? ' Yours' : '. Yours';
+  const a11y = idea.own ? `${label}. ${idea.text}${ownEnd}` : `${label}. ${idea.text}`;
+  if (!idea.own) {
+    return (
+      <View style={styles.row} accessible accessibilityLabel={a11y}>
+        <IdeaContent idea={idea} label={label} />
+      </View>
+    );
+  }
+  if (confirming) {
+    return (
+      <View style={[styles.row, styles.ownRow]}>
+        <Text style={styles.confirmText} maxFontSizeMultiplier={FONT_CAP}>Remove this idea?</Text>
+        <View style={styles.pillRow}>
+          <Pill label="Remove" a11yLabel={`Remove: ${idea.text}`} onPress={onRemove} filled />
+          <Pill label="Keep" onPress={onKeep} />
+        </View>
+      </View>
+    );
+  }
+  return (
+    <View style={[styles.row, styles.ownRow]}>
+      <View style={styles.ownContent} accessible accessibilityLabel={a11y}>
+        <IdeaContent idea={idea} label={label} />
+      </View>
+      <Pill label="Remove" a11yLabel={`Remove: ${idea.text}`} onPress={onAskRemove} />
     </View>
   );
 }
 
-export default function ExploreSenses({ userId }) {
+export default function ExploreSenses({ userId, scrollRef }) {
   // null until this user's data has loaded; then { on, own, seen, ideas }.
   const [data, setData] = useState(null);
   const dataRef = useRef(null);
@@ -115,6 +249,55 @@ export default function ExploreSenses({ userId }) {
 
   function queueWrite(write) {
     writesRef.current = writesRef.current.then(write).catch(() => {});
+  }
+
+  // Only while the field is focused, the keyboard is up and the form is
+  // open (and Home's ScrollView was passed in).
+  function canReveal() {
+    return !!scrollRef?.current && !!keyboardRef.current && inputFocusedRef.current && formOpenRef.current;
+  }
+
+  function clearReveal() {
+    const t = revealTimersRef.current;
+    if (t.frame != null && typeof cancelAnimationFrame === 'function') cancelAnimationFrame(t.frame);
+    (t.timers || []).forEach((id) => clearTimeout(id));
+    revealTimersRef.current = { frame: null, timers: [] };
+  }
+
+  function scrollFormToEnd() {
+    if (!canReveal()) return;
+    scrollRef.current.scrollToEnd?.({ animated: false });
+  }
+
+  // Keeps the field at least SAFE_TOP from the top after scrolling to the
+  // end (a very tall form at a large font). Missing measurements: no change.
+  async function keepFieldOnScreen() {
+    if (!canReveal()) return;
+    const scroll = scrollRef.current;
+    const inner = typeof scroll.getInnerViewRef === 'function' ? scroll.getInnerViewRef() : null;
+    const [scrollWin, formWin, fieldWin, formContentY] = await Promise.all([
+      measureWin(scroll), measureWin(formRef.current), measureWin(inputRef.current), measureIn(formRef.current, inner),
+    ]);
+    if (!canReveal() || !scrollWin || !formWin || !fieldWin || formContentY == null) return;
+    const y = fieldTopCorrection({ formContentY, formTopWin: formWin.y, fieldTopWin: fieldWin.y, scrollTopWin: scrollWin.y });
+    if (y != null) scroll.scrollTo({ y, animated: false });
+  }
+
+  // Scrolls Home's ScrollView to the end on the next frame and again at
+  // each of REVEAL_DELAYS_MS; the field guard runs once after the last.
+  // Any earlier pending set is replaced (never more than one set).
+  function revealField() {
+    clearReveal();
+    if (!canReveal()) return;
+    const frame = typeof requestAnimationFrame === 'function'
+      ? requestAnimationFrame(() => { revealTimersRef.current.frame = null; scrollFormToEnd(); })
+      : null;
+    const last = REVEAL_DELAYS_MS.length - 1;
+    const timers = REVEAL_DELAYS_MS.map((ms, i) => setTimeout(() => {
+      scrollFormToEnd();
+      if (i === last) keepFieldOnScreen();
+    }, ms));
+    revealTimersRef.current = { frame, timers };
   }
 
   useEffect(() => {
@@ -150,10 +333,62 @@ export default function ExploreSenses({ userId }) {
     }, [userId])
   );
 
+  // Own ideas (Block 3), after the hooks above so their order is unchanged.
+  // The add form: null (closed) or { sense, text, message, busy }.
+  const [form, setForm] = useState(null);
+  // The own idea asking "Remove this idea?", or null.
+  const [confirmId, setConfirmId] = useState(null);
+  const inputRef = useRef(null);
+  const inputFocusedRef = useRef(false);
+
+  // Another user: no form or question left open.
+  useEffect(() => {
+    setForm(null);
+    setConfirmId(null);
+  }, [userId]);
+
+  // The keyboard's size and top edge, kept while it is up (the spacer
+  // under the form uses the height; its onLayout then reveals the form).
+  useEffect(() => {
+    const show = Keyboard.addListener('keyboardDidShow', (e) => {
+      const end = e?.endCoordinates || {};
+      // A real keyboard replaces an assumed one (set at focus, see below).
+      const kb = Number.isFinite(end.height) && end.height > 0 ? { height: end.height, screenY: end.screenY } : null;
+      keyboardRef.current = kb;
+      setKeyboard(kb);
+      // The real height is in: scroll again (replaces any pending set).
+      if (kb && inputFocusedRef.current) revealField();
+    });
+    const hide = Keyboard.addListener('keyboardDidHide', () => {
+      keyboardRef.current = null;
+      clearReveal();
+      setKeyboard(null);
+    });
+    return () => {
+      show?.remove?.();
+      hide?.remove?.();
+    };
+  }, []);
+
+  // While the keyboard is up: { height, screenY } (dp), else null.
+  const [keyboard, setKeyboard] = useState(null);
+  const keyboardRef = useRef(null);
+  // The form's outer View, measured to keep the field on screen.
+  const formRef = useRef(null);
+  // Pending scrolls { frame, timers: [...] }, and whether the form is open
+  // (for the handlers that run later).
+  const revealTimersRef = useRef({ frame: null, timers: [] });
+  const formOpenRef = useRef(false);
+  formOpenRef.current = !!form;
+  // Leaving the tab: no scroll left pending.
+  useEffect(() => () => clearReveal(), []);
+
+
   function showDifferent() {
     const d = dataRef.current;
     if (!d || !userId) return;
     const pick = pickIdeas({ on: d.on, own: d.own, seen: d.seen });
+    setConfirmId(null);
     setData({ ...d, seen: pick.seen, ideas: pick.ideas });
     queueWrite(() => saveSeen(userId, pick.seen));
   }
@@ -169,8 +404,81 @@ export default function ExploreSenses({ userId }) {
     queueWrite(() => saveSeen(userId, next.seen));
   }
 
+  // --- The add form ---------------------------------------------------
+  function openForm() {
+    setConfirmId(null);
+    setForm({ sense: null, text: '', message: null, busy: false });
+  }
+
+  function closeForm() {
+    inputFocusedRef.current = false;
+    formOpenRef.current = false;
+    clearReveal();
+    clearAssumedKeyboard();
+    Keyboard.dismiss();
+    setForm(null);
+  }
+
+  // An assumed keyboard (never a real one) goes on blur and when the form closes.
+  function clearAssumedKeyboard() {
+    if (keyboardRef.current?.assumed) {
+      keyboardRef.current = null;
+      setKeyboard(null);
+    }
+  }
+
+  // The field was just focused and no keyboard height is known yet: put an
+  // assumed one (FALLBACK_SHARE of the window height) in place at once, so
+  // the spacer is there before the keyboard opens. The real keyboardDidShow
+  // height replaces it.
+  function assumeKeyboard() {
+    if (keyboardRef.current) return;
+    const windowHeight = Dimensions.get('window')?.height || 0;
+    const kb = { height: Math.round(windowHeight * FALLBACK_SHARE), screenY: null, assumed: true };
+    keyboardRef.current = kb;
+    setKeyboard(kb);
+  }
+
+  async function saveIdea() {
+    const f = form;
+    if (!f || f.busy || !userId || !f.sense || !f.text.trim()) return;
+    setForm({ ...f, busy: true, message: null });
+    const res = await addOwnIdea(userId, { sense: f.sense, text: f.text });
+    const d = dataRef.current;
+    if (!res.ok || !d) {
+      setForm((cur) => (cur ? { ...cur, busy: false, message: MESSAGES[res.reason] || MESSAGES.storage } : cur));
+      return;
+    }
+    const idea = res.ideas[0];
+    const item = { key: idea.id, sense: idea.sense, text: idea.text, own: true };
+    const wasOn = d.on.includes(idea.sense);
+    const on = wasOn ? d.on : SENSE_KEYS.filter((k) => k === idea.sense || d.on.includes(k));
+    const ideas = [item, ...d.ideas.filter((i) => i.key !== item.key)].slice(0, IDEAS_SHOWN);
+    const seen = [...d.seen, item.key];
+    setData({ ...d, on, own: res.ideas, seen, ideas });
+    if (!wasOn) queueWrite(() => saveSensesOn(userId, on));
+    queueWrite(() => saveSeen(userId, seen));
+    closeForm();
+  }
+
+  // --- Removing an own idea -------------------------------------------
+  async function removeIdea(id) {
+    const d = dataRef.current;
+    if (!d || !userId) return;
+    setConfirmId(null);
+    const own = await removeOwnIdea(userId, id);
+    if (own.some((o) => o.id === id)) return; // not removed (write failed): the row stays
+    const now = dataRef.current || d;
+    const next = refillIdeas({ current: now.ideas.filter((i) => i.key !== id), on: now.on, own, seen: now.seen });
+    setData({ ...now, own, seen: next.seen, ideas: next.ideas });
+    queueWrite(() => saveSeen(userId, next.seen));
+  }
+
   const ready = !!userId && !!data;
   const anyOn = ready && data.on.length > 0;
+  const ownCount = ready ? data.own.length : 0;
+  const canSave = !!form && !!form.sense && form.text.trim().length > 0 && !form.busy;
+  const length = form ? form.text.length : 0;
 
   return (
     <View style={styles.wrap}>
@@ -190,7 +498,16 @@ export default function ExploreSenses({ userId }) {
           {anyOn ? (
             <>
               <View style={styles.rows}>
-                {data.ideas.map((idea) => <IdeaRow key={idea.key} idea={idea} />)}
+                {data.ideas.map((idea) => (
+                  <IdeaRow
+                    key={idea.key}
+                    idea={idea}
+                    confirming={confirmId === idea.key}
+                    onAskRemove={() => setConfirmId(idea.key)}
+                    onRemove={() => removeIdea(idea.key)}
+                    onKeep={() => setConfirmId(null)}
+                  />
+                ))}
               </View>
               <TouchableOpacity
                 style={styles.moreButton}
@@ -205,6 +522,82 @@ export default function ExploreSenses({ userId }) {
             </>
           ) : (
             <Text style={styles.empty} maxFontSizeMultiplier={FONT_CAP}>Switch on a sense above to see ideas.</Text>
+          )}
+
+          {form ? (
+            <View ref={formRef} style={styles.form} onLayout={() => { if (keyboardRef.current) revealField(); }}>
+              <Text style={styles.formLabel} maxFontSizeMultiplier={FONT_CAP}>Your idea</Text>
+              <View style={styles.chips} accessibilityRole="radiogroup">
+                {SENSE_KEYS.map((sense) => (
+                  <SenseChip
+                    key={sense}
+                    sense={sense}
+                    role="radio"
+                    on={form.sense === sense}
+                    onPress={() => setForm({ ...form, sense, message: null })}
+                  />
+                ))}
+              </View>
+              <TextInput
+                ref={inputRef}
+                style={styles.input}
+                value={form.text}
+                onChangeText={(text) => {
+                  setForm({ ...form, text, message: null });
+                  // The keyboard may have grown (suggestion bar): scroll again (one pending scroll at a time).
+                  if (keyboardRef.current) revealField();
+                }}
+                maxLength={OWN_TEXT_MAX}
+                multiline
+                numberOfLines={3}
+                blurOnSubmit
+                returnKeyType="done"
+                accessibilityLabel="Your idea"
+                maxFontSizeMultiplier={FONT_CAP}
+                // Opening the form focuses the box, so the keyboard comes up and
+                // onFocus below puts the spacer in and scrolls the form into view.
+                autoFocus
+                onFocus={() => {
+                  inputFocusedRef.current = true;
+                  assumeKeyboard();
+                  revealField();
+                }}
+                onBlur={() => {
+                  inputFocusedRef.current = false;
+                  clearReveal();
+                  clearAssumedKeyboard();
+                }}
+              />
+              <Text
+                style={styles.counter}
+                maxFontSizeMultiplier={FONT_CAP}
+                accessibilityLiveRegion={length >= COUNTER_LIVE_FROM ? 'polite' : 'none'}
+              >
+                {`${length} / ${OWN_TEXT_MAX}`}
+              </Text>
+              {ownCount >= OWN_NEAR_FULL && (
+                <Text style={styles.quietLine} maxFontSizeMultiplier={FONT_CAP}>{`${ownCount} of ${OWN_IDEA_MAX} ideas`}</Text>
+              )}
+              <View style={styles.pillRow}>
+                <Pill label="Save" onPress={saveIdea} filled disabled={!canSave} />
+                <Pill label="Cancel" onPress={closeForm} />
+              </View>
+              {!!form.message && <Text style={styles.message} maxFontSizeMultiplier={FONT_CAP}>{form.message}</Text>}
+            </View>
+          ) : (
+            <View style={styles.addWrap}>
+              <Pill label="+ Add your own idea" onPress={openForm} />
+            </View>
+          )}
+          {/* Room to scroll the form above the keyboard (see scrollRef). */}
+          {!!form && !!keyboard && (
+            <View
+              style={{ height: keyboard.height }}
+              pointerEvents="none"
+              importantForAccessibility="no-hide-descendants"
+              accessibilityElementsHidden
+              onLayout={revealField}
+            />
           )}
         </>
       )}
@@ -242,11 +635,16 @@ const styles = StyleSheet.create({
   },
   rows: {},
   row: { paddingVertical: 10, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: LINE },
+  // Own rows: the text and the Remove pill side by side (the 10dp row
+  // padding holds the pill's 7dp slop); they wrap at large text sizes.
+  ownRow: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', columnGap: 10, rowGap: 14 },
+  ownContent: { flex: 1, minWidth: 160 },
   rowHead: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 6 },
   rowSense: { fontSize: 12, fontWeight: '700', color: CONTROL },
   tag: { backgroundColor: TAG_BG, borderRadius: 8, paddingHorizontal: 6, paddingVertical: 1 },
   tagText: { fontSize: 12, fontWeight: '700', color: CONTROL },
   rowText: { fontSize: 15, color: TEXT, marginTop: 2 },
+  confirmText: { flex: 1, minWidth: 140, fontSize: 15, fontWeight: '700', color: TEXT },
 
   // R&R's pill button: 30dp, 7dp slop above (inside the 14dp gap) and
   // below (inside the 7dp bottom margin).
@@ -257,4 +655,29 @@ const styles = StyleSheet.create({
   },
   moreText: { fontSize: 14, fontWeight: '700', color: CONTROL },
   empty: { fontSize: 14, color: TEXT, marginTop: 10 },
+
+  // R&R pills (same family as "Show different ideas").
+  pill: {
+    minHeight: PILL_HEIGHT, paddingHorizontal: 16, borderRadius: PILL_HEIGHT / 2, borderWidth: 1,
+    borderColor: CONTROL, backgroundColor: 'transparent', alignItems: 'center', justifyContent: 'center',
+  },
+  pillFilled: { backgroundColor: CONTROL },
+  pillDisabled: { opacity: 0.45 },
+  pillText: { fontSize: 14, fontWeight: '700', color: CONTROL },
+  pillTextFilled: { color: ON_TEXT },
+  // A row of pills with 7dp above and below for their slop.
+  pillRow: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 10, rowGap: 14, paddingVertical: 7 },
+  // "+ Add your own idea": centred under "Show different ideas", 7dp of
+  // room above (with that button's 7dp below: 14dp apart) and below.
+  addWrap: { alignItems: 'center', paddingVertical: 7 },
+
+  form: { marginTop: 7, paddingTop: 7 },
+  formLabel: { fontSize: 15, fontWeight: '700', color: TEXT },
+  input: {
+    marginTop: 4, minHeight: 44, maxHeight: 96, borderWidth: 1, borderColor: CONTROL, borderRadius: 12,
+    paddingHorizontal: 12, paddingVertical: 10, fontSize: 15, color: TEXT, textAlignVertical: 'top',
+  },
+  counter: { alignSelf: 'flex-end', fontSize: 12, color: CONTROL, marginTop: 4 },
+  quietLine: { fontSize: 13, color: CONTROL, marginTop: 6 },
+  message: { fontSize: 14, color: TEXT, marginTop: 2 },
 });
