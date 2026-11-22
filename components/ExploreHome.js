@@ -815,7 +815,7 @@ export default function ExploreHome() {
           tick={<Tick done={rated} />}
         />
         <View style={styles.trackerControl}>
-          <TrackerControl tracker={t} value={value} onChange={(v) => rate(t, v)} color={CONTROL} />
+          <TrackerControl tracker={t} value={value} onChange={(v) => rate(t, v)} color={CONTROL} compact />
         </View>
       </View>
     );
@@ -1095,7 +1095,8 @@ const styles = StyleSheet.create({
   },
   tickCircleDone: { backgroundColor: CONTROL },
   tickCircleTodo: { borderColor: TICK_HINT },
-  trackerControl: { marginTop: 8, paddingRight: 8 },
+  // No right padding: the Words pills need the full card width to share one row.
+  trackerControl: { marginTop: 8, paddingRight: 0 },
 
   quiet: { fontSize: 14, color: TEXT, textAlign: 'center', marginTop: 16 },
   loader: { marginTop: 16 },

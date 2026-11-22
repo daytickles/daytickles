@@ -26,6 +26,7 @@ import {
 import Button from '../components/Button';
 import WallpaperBackground from '../components/WallpaperBackground';
 import TrackerControl from '../components/TrackerControl';
+import { useExploreMode } from '../lib/modeChoice';
 
 const METHODS = [
   { id: 'words', title: 'Words', sub: TRACKER_WORDS.join(', ') },
@@ -37,6 +38,10 @@ export default function NewTracker() {
   const { session, profile } = useAuth();
   const { from } = useLocalSearchParams();
   const userId = session?.user?.id;
+  // TEMP (testers only): in Explore the preview's Words chips are the
+  // compact ones (pill size, one row). Everyone else: no compact prop.
+  const exploreMode = useExploreMode(userId);
+  const compactProps = exploreMode === 'explore' ? { compact: true } : null;
   const color = darken(accentFor(profile?.accent_theme).card, 0.35);
   const [name, setName] = useState('');
   const [method, setMethod] = useState('words');
@@ -186,7 +191,7 @@ export default function NewTracker() {
           <Text style={[styles.label, styles.sectionGap]}>Preview</Text>
           <View style={styles.previewCard}>
             <Text style={styles.previewTitle}>{trimmed ? `${trimmed} today` : 'Today'}</Text>
-            <TrackerControl tracker={preview} value={previewValue} onChange={setPreviewValue} color={color} />
+            <TrackerControl tracker={preview} value={previewValue} onChange={setPreviewValue} color={color} {...compactProps} />
           </View>
 
           {!!status && <Text style={styles.status} accessibilityLiveRegion="polite">{status}</Text>}

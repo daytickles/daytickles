@@ -21,6 +21,7 @@ import {
 import Button from '../components/Button';
 import WallpaperBackground from '../components/WallpaperBackground';
 import TrackerControl, { TrackerTrail } from '../components/TrackerControl';
+import { useExploreMode } from '../lib/modeChoice';
 
 // "Monday 9 November": the weekday, then the day and month (en-GB, no
 // comma between them).
@@ -44,6 +45,10 @@ function withValue(ratings, trackerId, day, value) {
 export default function Trackers() {
   const { session, profile } = useAuth();
   const userId = session?.user?.id;
+  // TEMP (testers only): in Explore the Words chips are the compact ones
+  // (pill size, one row). Everyone else: no compact prop.
+  const exploreMode = useExploreMode(userId);
+  const compactProps = exploreMode === 'explore' ? { compact: true } : null;
   const color = darken(accentFor(profile?.accent_theme).card, 0.35);
   const [trackers, setTrackers] = useState([]);
   const [ratings, setRatings] = useState(new Map());
@@ -197,7 +202,7 @@ export default function Trackers() {
                 </TouchableOpacity>
                 <Text style={[styles.state, value == null && styles.stateNotRated]}>{ratingLabel(tracker, value)}</Text>
               </View>
-              <TrackerControl tracker={tracker} value={value} onChange={(v) => rate(tracker, v)} color={color} />
+              <TrackerControl tracker={tracker} value={value} onChange={(v) => rate(tracker, v)} color={color} {...compactProps} />
               <TrackerTrail tracker={tracker} ratings={days} color={color} />
             </View>
           );

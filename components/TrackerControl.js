@@ -7,7 +7,13 @@
 // commented on.
 //
 // TrackerControl props: tracker ({ name, method, unit }), value (number
-// or null = not rated), onChange(nextValueOrNull), color.
+// or null = not rated), onChange(nextValueOrNull), color, and compact
+// (optional, default false; only Explore passes it): the words chips at
+// the app's pill size (lib/buttonSize.js: 30dp + 7/7 slop = 44dp tap),
+// the same 14/600 text as the app's pills, capped at 1.3x the font size,
+// 6dp side padding and 4dp gap so all five share one row at 360dp; they
+// still wrap at larger fonts (14dp between rows, so tap areas never
+// overlap). Without compact everything renders exactly as before.
 //   words  -- five chips; tapping the chosen one again clears it
 //   scale  -- eleven segments 0..10 of growing height; tapping the chosen
 //             one again clears it; the chosen one shows its number
@@ -22,24 +28,29 @@ import {
   TRACKER_WORDS, SCALE_MAX, ratingLabel, clampAmount, formatAmount,
 } from '../lib/trackers';
 import { localDateString, parseLocalDateString } from '../lib/week';
+import { BUTTON_HEIGHT, BUTTON_HIT_SLOP, BUTTON_RADIUS } from '../lib/buttonSize';
 
 const TARGET = 44;
+// compact chips only: the largest font scale their text follows.
+const COMPACT_FONT_CAP = 1.3;
 
-function WordsControl({ tracker, value, onChange, color }) {
+function WordsControl({ tracker, value, onChange, color, compact = false }) {
   return (
-    <View style={styles.chips}>
+    <View style={compact ? [styles.chips, styles.chipsCompact] : styles.chips}>
       {TRACKER_WORDS.map((word, i) => {
         const selected = value === i;
+        const look = selected ? { backgroundColor: color, borderColor: color } : { borderColor: withAlpha(color, 0.45) };
         return (
           <TouchableOpacity
             key={word}
-            style={[styles.chip, selected ? { backgroundColor: color, borderColor: color } : { borderColor: withAlpha(color, 0.45) }]}
+            style={compact ? [styles.chip, styles.chipCompact, look] : [styles.chip, look]}
+            hitSlop={compact ? BUTTON_HIT_SLOP : undefined}
             onPress={() => onChange(selected ? null : i)}
             accessibilityRole="button"
             accessibilityState={{ selected }}
             accessibilityLabel={`${tracker.name}: ${word}${selected ? ', chosen. Tap again to clear' : ''}`}
           >
-            <Text style={[styles.chipText, { color: selected ? textOn(color) : C.text }]}>{word}</Text>
+            <Text style={[styles.chipText, { color: selected ? textOn(color) : C.text }]} maxFontSizeMultiplier={compact ? COMPACT_FONT_CAP : undefined}>{word}</Text>
           </TouchableOpacity>
         );
       })}
@@ -237,6 +248,10 @@ const styles = StyleSheet.create({
     justifyContent: 'center', backgroundColor: C.card,
   },
   chipText: { fontSize: 14, fontWeight: '600' },
+  // compact (Explore): the slop (7 above and below) stays inside this
+  // padding, and rows sit 14dp apart.
+  chipsCompact: { columnGap: 4, rowGap: 14, paddingVertical: 7 },
+  chipCompact: { minHeight: BUTTON_HEIGHT, borderRadius: BUTTON_RADIUS, paddingHorizontal: 6 },
 
   scaleRow: { flexDirection: 'row', alignItems: 'flex-end' },
   scaleTarget: { flex: 1, minHeight: 64, alignItems: 'center', justifyContent: 'flex-end', paddingHorizontal: 1 },
