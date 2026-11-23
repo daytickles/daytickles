@@ -664,14 +664,6 @@ export default function ExploreHome() {
     loadWeekMoments();
   }
 
-  // The existing Edit route, as Home's Quick Tickle toast does.
-  function handleGoalTickleIt() {
-    const toast = goalToast;
-    if (!toast) return;
-    setGoalToast(null);
-    router.push({ pathname: '/create', params: { entryId: toast.id } });
-  }
-
   // --- Vibes ------------------------------------------------------------
   // From this week's moments that have a Vibe (not Tickles), through the
   // unchanged lib/vibeProgress.js counting.
@@ -717,13 +709,6 @@ export default function ExploreHome() {
   const noteToastMessage = day.noteToast && tokensOn && day.noteToast.earned
     ? `Logged to ${day.noteToast.label}. +1 token`
     : undefined;
-
-  function handleNoteTickleIt() {
-    const toast = day.noteToast;
-    if (!toast) return;
-    dismissNote();
-    router.push({ pathname: '/create', params: { entryId: toast.id } });
-  }
 
   // --- Today's list -----------------------------------------------------
   // lib/exploreHome.js buildTodayList: with no picks stored, slice 1's
@@ -979,11 +964,11 @@ export default function ExploreHome() {
         </View>
       </ScrollView>
 
+      {/* Explore toasts: the message and Undo only (no Tickle it). */}
       <QuickTickleToast
         toast={day.noteToast}
         message={noteToastMessage}
         onUndo={nudgeUndo}
-        onTickleIt={handleNoteTickleIt}
         onTimeout={day.clearNoteToast}
         style={[styles.noteToast, { bottom: tabBarHeight + 12 }]}
       />
@@ -1006,7 +991,6 @@ export default function ExploreHome() {
       <QuickTickleToast
         toast={goalToast}
         onUndo={handleGoalUndo}
-        onTickleIt={handleGoalTickleIt}
         onTimeout={() => setGoalToast(null)}
         style={[styles.noteToast, { bottom: tabBarHeight + 12 }]}
       />

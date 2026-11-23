@@ -60,14 +60,18 @@ export default function QuickTickleToast({ toast, message: messageProp, onUndo, 
       >
         <Text style={styles.actionText}>Undo</Text>
       </TouchableOpacity>
-      <TouchableOpacity
-        onPress={onTickleIt}
-        style={styles.action}
-        accessibilityRole="button"
-        accessibilityLabel="Tickle it"
-      >
-        <Text style={styles.actionText}>Tickle it</Text>
-      </TouchableOpacity>
+      {/* Only with onTickleIt (every Reflect & Record caller passes it;
+          TEMP Explore leaves it out, so its toasts have Undo only). */}
+      {onTickleIt && (
+        <TouchableOpacity
+          onPress={onTickleIt}
+          style={styles.action}
+          accessibilityRole="button"
+          accessibilityLabel="Tickle it"
+        >
+          <Text style={styles.actionText}>Tickle it</Text>
+        </TouchableOpacity>
+      )}
     </Animated.View>
   );
 }

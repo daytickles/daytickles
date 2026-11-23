@@ -268,7 +268,8 @@ export default function RnrsPage() {
           toast={day.noteToast}
           message={noteToastMessage}
           onUndo={day.undoNote}
-          onTickleIt={handleNoteTickleIt}
+          // TEMP Explore: no Tickle it on the toast (Undo only).
+          onTickleIt={exploreMode === 'explore' ? undefined : handleNoteTickleIt}
           onTimeout={day.clearNoteToast}
           style={[styles.noteToast, { bottom: tabBarHeight + 12 }]}
         />
