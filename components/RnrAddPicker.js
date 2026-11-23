@@ -2,13 +2,17 @@ import { useEffect, useState } from 'react';
 import { View, Text, StyleSheet, TouchableOpacity, Modal, ScrollView, TextInput, ActivityIndicator, Switch } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useAuth } from '../contexts/AuthContext';
-import { C, accentFor, darken } from '../lib/theme';
+import { C, accentFor, darken, textOn } from '../lib/theme';
 import { showAlert, showSaveFailed } from '../lib/themedAlert';
 import {
   STARTER_TILES, RNR_SLOT_LABELS, RNR_TILE_MAX_LENGTH,
   fetchMyTiles, createTile, renameTile, archiveTile,
 } from '../lib/rnrs';
 import { BUTTON_HEIGHT, BUTTON_HIT_SLOP, BUTTON_RADIUS } from '../lib/buttonSize';
+import { NOTE_MAX } from '../lib/rnrNotes';
+
+// The Note counter shows from this many characters on.
+const NOTE_COUNTER_FROM = 180;
 
 // A tile of your own sits 2dp above its Rename / Delete row (44dp tall),
 // so its bottom slop is limited to that gap; the top keeps the full 7.
@@ -27,7 +31,16 @@ const MY_TILE_PILL_HIT_SLOP = { top: BUTTON_HIT_SLOP.top, bottom: 2 };
 // Earn tokens (above the three parts, hidden while Tokens & Rewards is
 // off): whatever is added next earns +1 token when it is logged as a
 // Quick Note (migration 0084). Off every time the picker opens.
-export default function RnrAddPicker({ slot, onAdd, onClose }) {
+//
+// Nudge | Note (only when onAddNote is given): a two-option switch under
+// the title, Nudge every time the picker opens. Nudge shows everything
+// above exactly as without the switch. Note hides it and shows a text
+// field (NOTE_MAX characters, a counter from NOTE_COUNTER_FROM on) and
+// Add Note, which calls onAddNote(trimmedText) and expects back
+// { ok } (lib/rnrNotes.js addNote); the caller closes the picker on ok.
+// The field sits at the top of the sheet, like Make a new tile, so the
+// keyboard never covers it. Without onAddNote the picker is as before.
+export default function RnrAddPicker({ slot, onAdd, onClose, onAddNote }) {
   const { session, profile } = useAuth();
   const userId = session?.user?.id;
   const accentDark = darken(accentFor(profile?.accent_theme).card, 0.35);
@@ -59,6 +72,27 @@ export default function RnrAddPicker({ slot, onAdd, onClose }) {
       cancelled = true;
     };
   }, [visible, userId]);
+
+  const notesOn = typeof onAddNote === 'function';
+  const [kind, setKind] = useState('nudge');
+  const [noteText, setNoteText] = useState('');
+  const [addingNote, setAddingNote] = useState(false);
+  useEffect(() => {
+    if (!visible) return;
+    setKind('nudge');
+    setNoteText('');
+  }, [visible]);
+  const showNote = notesOn && kind === 'note';
+  const noteEmpty = !noteText.trim();
+
+  async function handleAddNote() {
+    const text = noteText.trim();
+    if (!text || addingNote || !notesOn) return;
+    setAddingNote(true);
+    const res = await onAddNote(text);
+    setAddingNote(false);
+    if (!res || !res.ok) showSaveFailed();
+  }
 
   const ideas = STARTER_TILES.filter((t) => t.slot === slot);
 
@@ -141,7 +175,59 @@ export default function RnrAddPicker({ slot, onAdd, onClose }) {
             </TouchableOpacity>
           </View>
 
-          {tokensOn && (
+          {notesOn && (
+            <View style={styles.kindRow} accessibilityRole="radiogroup">
+              {[['nudge', 'Nudge'], ['note', 'Note']].map(([key, text]) => {
+                const selected = kind === key;
+                return (
+                  <TouchableOpacity
+                    key={key}
+                    onPress={() => setKind(key)}
+                    hitSlop={BUTTON_HIT_SLOP}
+                    style={[styles.kindPill, { borderColor: accentDark }, selected && { backgroundColor: accentDark }]}
+                    accessibilityRole="radio"
+                    accessibilityState={{ checked: selected }}
+                    accessibilityLabel={text}
+                  >
+                    <Text style={[styles.kindText, { color: selected ? textOn(accentDark) : accentDark }]}>{text}</Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
+          )}
+
+          {showNote && (
+            <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.scrollContent}>
+              <TextInput
+                style={[styles.input, styles.noteInput]}
+                value={noteText}
+                onChangeText={setNoteText}
+                maxLength={NOTE_MAX}
+                multiline
+                accessibilityLabel={`New Note, up to ${NOTE_MAX} characters`}
+              />
+              {noteText.length >= NOTE_COUNTER_FROM && (
+                <Text style={styles.counter} accessibilityElementsHidden importantForAccessibility="no">
+                  {noteText.length}/{NOTE_MAX}
+                </Text>
+              )}
+              <View style={styles.noteButtonRow}>
+                <TouchableOpacity
+                  onPress={handleAddNote}
+                  disabled={noteEmpty || addingNote}
+                  hitSlop={BUTTON_HIT_SLOP}
+                  style={[styles.noteAddButton, { borderColor: accentDark }, (noteEmpty || addingNote) && styles.disabled]}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Add Note to ${slotLabel}`}
+                  accessibilityState={{ disabled: noteEmpty || addingNote }}
+                >
+                  <Text style={[styles.kindText, { color: accentDark }]}>Add Note</Text>
+                </TouchableOpacity>
+              </View>
+            </ScrollView>
+          )}
+
+          {!showNote && tokensOn && (
             <View style={styles.earnRow}>
               <View style={styles.earnText}>
                 <Text style={styles.earnLabel}>Earn tokens</Text>
@@ -156,6 +242,7 @@ export default function RnrAddPicker({ slot, onAdd, onClose }) {
             </View>
           )}
 
+          {!showNote && (
           <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.scrollContent}>
             <Text style={styles.sectionLabel} accessibilityRole="header">Make a new tile</Text>
             <View style={styles.newRow}>
@@ -245,6 +332,7 @@ export default function RnrAddPicker({ slot, onAdd, onClose }) {
               </View>
             ))}
           </ScrollView>
+          )}
         </View>
       </View>
     </Modal>
@@ -310,4 +398,18 @@ const styles = StyleSheet.create({
   myTileActions: { flexDirection: 'row', gap: 4 },
   textAction: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 8 },
   textActionText: { fontSize: 13, fontWeight: '700' },
+  // Nudge | Note: two app-size pills (lib/buttonSize.js), 7dp above and
+  // below for their slop.
+  kindRow: { flexDirection: 'row', columnGap: 6, paddingVertical: 7, marginTop: 4 },
+  kindPill: {
+    minHeight: BUTTON_HEIGHT, justifyContent: 'center', paddingHorizontal: 16,
+    borderRadius: BUTTON_RADIUS, borderWidth: 1,
+  },
+  kindText: { fontSize: 14, fontWeight: '600' },
+  noteInput: { flex: 0, minHeight: 88, textAlignVertical: 'top', marginTop: 6 },
+  noteButtonRow: { flexDirection: 'row', justifyContent: 'flex-end', paddingVertical: 7, marginTop: 4 },
+  noteAddButton: {
+    minHeight: BUTTON_HEIGHT, justifyContent: 'center', paddingHorizontal: 16,
+    borderRadius: BUTTON_RADIUS, borderWidth: 1.5, backgroundColor: C.bg,
+  },
 });

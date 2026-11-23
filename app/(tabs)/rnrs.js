@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { View, Text, StyleSheet, ScrollView, TouchableOpacity, ActivityIndicator } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { router, useFocusEffect } from 'expo-router';
@@ -12,6 +12,7 @@ import { EXPLORE_VIBE_LABELS } from '../../lib/vibeProgress';
 import { localDateString, parseLocalDateString, toLocalDateString } from '../../lib/week';
 import { RNR_SLOTS, RNR_SLOT_LABELS } from '../../lib/rnrs';
 import { useRnrDay } from '../../lib/useRnrDay';
+import { fetchDayNotes, addNote, setNoteDone, deleteNote } from '../../lib/rnrNotes';
 import { BUTTON_HEIGHT, BUTTON_HIT_SLOP, BUTTON_RADIUS } from '../../lib/buttonSize';
 import CornerNav from '../../components/CornerNav';
 import WallpaperBackground from '../../components/WallpaperBackground';
@@ -19,6 +20,7 @@ import RnrTile from '../../components/RnrTile';
 import RnrMoveChooser from '../../components/RnrMoveChooser';
 import RnrDayPicker from '../../components/RnrDayPicker';
 import RnrAddPicker from '../../components/RnrAddPicker';
+import RnrNoteRow, { notesForSlot } from '../../components/RnrNoteRow';
 import QuickTicklePopover from '../../components/QuickTicklePopover';
 import QuickTickleToast from '../../components/QuickTickleToast';
 
@@ -58,6 +60,27 @@ export default function RnrsPage() {
     }, [reload, dismissNote])
   );
 
+  // Notes (lib/rnrNotes.js): read here only, for the day shown. A Note
+  // counts toward nothing. Kept with the day they belong to, so a slow
+  // read for an earlier day never shows under a later one; a failed read
+  // shows no Notes for that day.
+  const [notesFor, setNotesFor] = useState({ date: null, list: [] });
+  const notesRequest = useRef(0);
+  const loadNotes = useCallback(async () => {
+    if (!userId) return;
+    const request = ++notesRequest.current;
+    const { notes, error } = await fetchDayNotes(userId, planDate);
+    if (request !== notesRequest.current) return;
+    setNotesFor({ date: planDate, list: error ? [] : notes || [] });
+  }, [userId, planDate]);
+  // On every visit and whenever the day changes.
+  useFocusEffect(
+    useCallback(() => {
+      loadNotes();
+    }, [loadNotes])
+  );
+  const notes = notesFor.date === planDate ? notesFor.list : [];
+
   const today = localDateString();
   const isToday = planDate === today;
   const dayTitle = dayName(planDate, today);
@@ -84,6 +107,35 @@ export default function RnrsPage() {
       tileId: choice.tileId,
       earnsTokens: tokensOn && !!choice.earnsTokens,
     });
+  }
+
+  // Add Note in the picker: on success close it and read the day again.
+  // Returns addNote's result, so the picker can say when it failed.
+  async function handleAddNote(text) {
+    const slot = addSlot;
+    const res = await addNote({ userId, planDate, slot, text });
+    if (res.ok) {
+      setAddSlot(null);
+      loadNotes();
+    }
+    return res;
+  }
+
+  // Ticking a Note only ticks it (no Vibe, Quick Note, token or toast).
+  // A failed write leaves the row as it was.
+  async function toggleNote(note) {
+    const done = !note.done_at;
+    const { error } = await setNoteDone(note.id, done);
+    if (error) return;
+    const doneAt = done ? new Date().toISOString() : null;
+    setNotesFor((prev) => ({ ...prev, list: prev.list.map((n) => (n.id === note.id ? { ...n, done_at: doneAt } : n)) }));
+  }
+
+  // After "Delete this Note?" -> Delete. A failed delete leaves the row.
+  async function removeNote(note) {
+    const { error } = await deleteNote(note.id);
+    if (error) return;
+    setNotesFor((prev) => ({ ...prev, list: prev.list.filter((n) => n.id !== note.id) }));
   }
 
   // The Quick Note toast's "Tickle it": the existing Edit route.
@@ -189,6 +241,15 @@ export default function RnrsPage() {
                     onMoveSlot={(pl, slot) => day.move(pl, { slot })}
                   />
                 ))}
+                {notesForSlot(notes, s).map((n) => (
+                  <RnrNoteRow
+                    key={n.id}
+                    note={n}
+                    accentDark={accentDark}
+                    onToggle={toggleNote}
+                    onDelete={removeNote}
+                  />
+                ))}
                 <TouchableOpacity
                   onPress={() => setAddSlot(s)}
                   hitSlop={BUTTON_HIT_SLOP}
@@ -262,7 +323,7 @@ export default function RnrsPage() {
         }}
         onClose={() => setDatePickerOpen(false)}
       />
-      <RnrAddPicker slot={addSlot} onAdd={handleAdd} onClose={() => setAddSlot(null)} />
+      <RnrAddPicker slot={addSlot} onAdd={handleAdd} onAddNote={handleAddNote} onClose={() => setAddSlot(null)} />
     </>
   );
 }
