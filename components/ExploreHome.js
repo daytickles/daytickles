@@ -94,6 +94,7 @@ import VibeProgressCircles from './VibeProgressCircles';
 import ExploreMyQuests from './ExploreMyQuests';
 import ExploreTodayChips, { DEFAULT_TODAY_CHIP, todayChipOrDefault } from './ExploreTodayChips';
 import ExploreSenses from './ExploreSenses';
+import { sensesTriedOn } from '../lib/exploreSenses';
 
 const VIBE_COLOURS = { received: '#4B5A40', given: '#425762', self: '#6B5420' };
 const VIBE_ICONS = { received: 'grin', given: 'give', self: 'glow' };
@@ -680,6 +681,13 @@ export default function ExploreHome() {
     key, color: VIBE_COLOURS[key], fraction: vibeFraction(key, profile, vibeEntries, counts),
   }));
   const wildcard = wildcardState(weekMoments, today);
+  // Sense arcs: the senses with a Try it TODAY (lib/exploreSenses.js
+  // sensesTriedOn on this week's moments, the same `today`), so they reset
+  // at midnight; all unlit until the moments have loaded. The focus
+  // reload (loadWeekMoments) brings in a Try it saved just now.
+  const ringSenses = Object.fromEntries(
+    [...(momentsState === 'loaded' ? sensesTriedOn(weekMoments, today) : [])].map((s) => [s, true]),
+  );
   // The same counts for the list's Vibes block (Today / This week).
   const varietyVibes = VIBE_KEYS.map((key) => ({
     key, label: EXPLORE_VIBE_LABELS[key], today: counts.today[key], week: counts.week[key],
@@ -894,6 +902,7 @@ export default function ExploreHome() {
             <View style={styles.ringColumn}>
               <ExploreRing
                 vibes={ringVibes}
+                senses={ringSenses}
                 variety={varietyNow}
                 pulse={varietyPulse}
                 joined={varietyJoined}
@@ -1020,6 +1029,7 @@ export default function ExploreHome() {
         weekLit={varietyWeek}
         vibes={varietyVibes}
         ready={momentsState === 'loaded'}
+        senses={ringSenses}
         onClose={() => setVarietyOpen(false)}
       />
     </WallpaperBackground>

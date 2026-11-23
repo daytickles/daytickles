@@ -27,7 +27,8 @@
 // kind 'notice', no minutes, prompt_key = the built-in key, or
 // 'sense-own-<sense>' for an own idea (its id and words stay on the
 // phone), then closes. No keep step. Not now saves nothing. Without
-// senseIdea nothing here changes.
+// senseIdea nothing here changes. For an own idea, its words are then kept
+// on this phone by the new row's id (Explore calendar titles only).
 //
 // The countdown works from an end timestamp, re-read every 250 ms and
 // when the app comes back to the foreground, so it stays right after the
@@ -54,7 +55,7 @@ import WallpaperBackground from '../components/WallpaperBackground';
 import { useExploreMode } from '../lib/modeChoice';
 import { EXPLORE_VIBE_LABELS } from '../lib/vibeProgress';
 import { ideaByKey, senseLabel } from '../lib/exploreSenseIdeas';
-import { loadOwnIdeas } from '../lib/exploreSenses';
+import { loadOwnIdeas, rememberSenseQuestText } from '../lib/exploreSenses';
 import {
   QUEST_KINDS, QUEST_TIMES, QUEST_TIME_ANY,
   pickQuest, pickNoticeThree, defaultVibeFor, minutesLabel, kindLabel,
@@ -463,11 +464,27 @@ export default function QuickQuest() {
   // TEMP Explore "Try it": one save (the +1 token comes from the trigger),
   // then the confirmation and back. exploreDoneRef stops a fast double
   // tap; after a failed save it is let go so the button can be tried again.
+  // The same steps as handleSave (unchanged), written out here so the new
+  // row's id is at hand: for an own idea its words are kept on this phone
+  // by that id (lib/exploreSenses.js rememberSenseQuestText) for the
+  // Explore calendar's title. That write is fire-and-forget after the
+  // save, never blocks or undoes it, and nothing of it goes to the server.
   async function handleSenseDone() {
     if (exploreDoneRef.current || busy || !userId || !prompt) return;
     exploreDoneRef.current = true;
-    await handleSave();
-    if (!confirmTimer.current) exploreDoneRef.current = false;
+    setBusy(true);
+    setMessage('');
+    const id = await ensureQuestSaved();
+    if (!id) {
+      setBusy(false);
+      showError("Couldn't save. Please try again.");
+      exploreDoneRef.current = false;
+      return;
+    }
+    if (typeof prompt.key === 'string' && prompt.key.startsWith('sense-own-')) {
+      rememberSenseQuestText(userId, id, prompt.text).catch(() => {});
+    }
+    confirmAndLeave(tokensOn ? 'Saved. +1 token.' : 'Saved.');
   }
 
   async function handleKeep() {

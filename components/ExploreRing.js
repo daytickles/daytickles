@@ -3,9 +3,9 @@
 // TEMPORARY (closed testing) -- Explore Home, slice 1.
 //
 // Two rings of arcs (react-native-svg):
-//   outer -- five senses (See, Hear, Smell, Taste, Touch). Senses aren't
-//            recorded yet, so every arc is drawn unlit. The sense colours
-//            are kept here for later.
+//   outer -- five senses (See, Hear, Smell, Taste, Touch). An arc is drawn
+//            in its sense colour (flat) when `senses` has it on, else
+//            unlit. Explore Home passes the senses with a Try it today.
 //   inner -- the three Vibes (Grin, Give, Glow). Each arc fills from its
 //            start, in the Vibe colour over a track, by that Vibe's
 //            progress (lib/vibeProgress.js vibeFraction). 1 = target
@@ -37,7 +37,8 @@
 // sending a pulse with no flags).
 //
 // Screen readers: the arcs are one element ("Vibes this week: 1 of 3
-// targets reached") on an arcs-only wrapper; the centre button is a
+// targets reached", plus ". 2 of 5 senses tried today" only when
+// `senses` is given) on an arcs-only wrapper; the centre button is a
 // sibling above it with its own label, so both can be reached. Dots,
 // pulses, the joining ring and its draw-on are hidden.
 //
@@ -355,13 +356,17 @@ function useReduceMotion() {
 }
 
 // vibes: [{ key, color, fraction (0..1) }] in Grin, Give, Glow order.
-// senses: { see: bool, ... } -- all false for now.
+// senses (optional): { see: bool, ... } -- the sense arcs to light; absent
+// = all unlit and no senses part in the label.
 // variety: 5 booleans or absent; pulse: { id, indices } (single pulses)
 // or { id, celebrate: true } or { id, remind: true } or null; joined:
 // the joining ring (default false); onCentrePress + centreLabel: the
 // centre button.
-export default function ExploreRing({ vibes, senses = {}, variety, pulse, joined = false, onCentrePress, centreLabel }) {
+export default function ExploreRing({ vibes, senses: sensesProp, variety, pulse, joined = false, onCentrePress, centreLabel }) {
+  const senses = sensesProp || {};
   const reached = vibes.filter((v) => v.fraction >= 1).length;
+  const sensesTried = EXPLORE_SENSES.filter((s) => senses[s.key]).length;
+  const sensesLabel = sensesProp ? `. ${sensesTried} of ${EXPLORE_SENSES.length} senses tried today` : '';
   const reduceMotionRef = useReduceMotion();
   // [{ key, index, anim }] of the pulses now playing.
   const [pulsing, setPulsing] = useState([]);
@@ -396,7 +401,7 @@ export default function ExploreRing({ vibes, senses = {}, variety, pulse, joined
         style={StyleSheet.absoluteFill}
         accessible
         accessibilityRole="image"
-        accessibilityLabel={`Vibes this week: ${reached} of ${vibes.length} targets reached`}
+        accessibilityLabel={`Vibes this week: ${reached} of ${vibes.length} targets reached${sensesLabel}`}
       >
         <Svg width={SIZE} height={SIZE}>
           {TRACKS.map((t) => {

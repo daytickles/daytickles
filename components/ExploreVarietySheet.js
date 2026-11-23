@@ -7,7 +7,11 @@
 // with a gold tick disc (done today) or a hollow circle (not yet); done
 // rows in bold. Under them, a hairline, the Vibes block (Grin / Give /
 // Glow with "Today" and "This week" columns) and the Variety line
-// ("This week: <k> of 5 Quests"). Read only: only Close is a button.
+// ("This week: <k> of 5 Quests"). With `senses` given, a "Senses" block
+// last: a legend for the ring's outer arcs, one row per sense
+// (SENSE_KEYS order) with a flat dot in the ring's own colour
+// (ExploreRing EXPLORE_SENSES) and "Tried today" when that sense is lit.
+// Read only: only Close is a button.
 // While the moments aren't loaded (ready false) the rows are hollow and
 // every number is a dash, never a wrong 0.
 //
@@ -25,6 +29,8 @@ import Svg, { Path } from 'react-native-svg';
 import {
   VARIETY_KINDS, varietyTitle, varietyRowLabel, varietyWeekLine, varietyWeekLabel, vibeCountText, vibeRowLabel,
 } from '../lib/exploreMoments';
+import { SENSE_KEYS } from '../lib/exploreSenseIdeas';
+import { EXPLORE_SENSES } from './ExploreRing';
 
 // QuickTicklePopover's colours, plus the variety dots' gold and hollow grey.
 const INK = '#425762';
@@ -52,10 +58,46 @@ function Mark({ lit }) {
   );
 }
 
+// The ring's sense colours and names, in SENSE_KEYS order.
+const SENSE_ROWS = SENSE_KEYS.map((key) => EXPLORE_SENSES.find((s) => s.key === key)).filter(Boolean);
+
+// The Senses legend: heading, one line, five rows. Each row is one
+// TalkBack element ("See, tried today" or "See"); rows wrap at large text.
+function SensesLegend({ senses }) {
+  return (
+    <>
+      <View style={styles.divider} />
+      <Text style={styles.sensesHeading} accessibilityRole="header" maxFontSizeMultiplier={MAX_FONT_SCALE}>Senses</Text>
+      <Text style={styles.sensesIntro} maxFontSizeMultiplier={MAX_FONT_SCALE}>
+        The outer ring lights a sense when you try an idea for it today.
+      </Text>
+      <View style={styles.senseRows}>
+        {SENSE_ROWS.map((s) => {
+          const tried = !!senses[s.key];
+          return (
+            <View
+              key={s.key}
+              style={styles.senseRow}
+              accessible
+              accessibilityLabel={tried ? `${s.label}, tried today` : s.label}
+            >
+              <View style={[styles.senseDot, { backgroundColor: s.color }]} />
+              <Text style={styles.senseName} maxFontSizeMultiplier={MAX_FONT_SCALE}>{s.label}</Text>
+              {tried && <Text style={styles.senseTried} maxFontSizeMultiplier={MAX_FONT_SCALE}>Tried today</Text>}
+            </View>
+          );
+        })}
+      </View>
+    </>
+  );
+}
+
 // lit: today's 5 booleans in VARIETY_KINDS order; weekLit: the same for
 // the whole week; vibes: [{ key, label, today, week }] (Grin, Give,
 // Glow); ready: false while the moments are loading or never loaded.
-export default function ExploreVarietySheet({ visible, lit, weekLit, vibes, ready = true, onClose }) {
+// senses (optional): { see: bool, ... } the senses lit on the ring today
+// (Explore Home's ringSenses); absent = no Senses block.
+export default function ExploreVarietySheet({ visible, lit, weekLit, vibes, ready = true, senses, onClose }) {
   const hollow = VARIETY_KINDS.map(() => false);
   const flags = ready && Array.isArray(lit) ? lit : hollow;
   const week = ready && Array.isArray(weekLit) ? weekLit : null;
@@ -149,6 +191,8 @@ export default function ExploreVarietySheet({ visible, lit, weekLit, vibes, read
               <Text style={styles.blockHeading} maxFontSizeMultiplier={MAX_FONT_SCALE}>Variety</Text>
               <Text style={styles.varietyLine} maxFontSizeMultiplier={MAX_FONT_SCALE}>{varietyWeekLine(week)}</Text>
             </View>
+
+            {senses && <SensesLegend senses={senses} />}
           </ScrollView>
           <TouchableOpacity
             style={styles.close}
@@ -205,4 +249,13 @@ const styles = StyleSheet.create({
   varietyLine: { marginTop: 2, fontSize: 14, fontWeight: '400', color: INK },
   close: { minHeight: 44, minWidth: 88, alignSelf: 'center', marginTop: 4, alignItems: 'center', justifyContent: 'center' },
   closeText: { fontSize: 14, fontWeight: '600', color: CLOSE_TEXT },
+  // Senses legend: 14dp text (heading 14/700), 14dp between rows, flat
+  // 12dp dots; a row wraps ("Tried today" under the name) rather than clips.
+  sensesHeading: { fontSize: 14, fontWeight: '700', color: INK },
+  sensesIntro: { marginTop: 2, fontSize: 14, fontWeight: '400', color: INK },
+  senseRows: { marginTop: 10, marginBottom: 4, gap: 14 },
+  senseRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: 10, rowGap: 4 },
+  senseDot: { width: 12, height: 12, borderRadius: 6 },
+  senseName: { fontSize: 14, fontWeight: '400', color: INK, flexShrink: 1 },
+  senseTried: { fontSize: 14, fontWeight: '700', color: INK, flexShrink: 1 },
 });
