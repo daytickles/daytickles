@@ -18,6 +18,17 @@
 // The quest gets its kind's default Vibe (lib/exploreMoments.js). Every
 // other mode, including 'unknown', is the code as before.
 //
+// TEMP Explore "Try it" (components/ExploreSenses.js only): opened with
+// the route param senseIdea = an idea's key (a built-in key such as
+// 'sense-see-3', or an own idea's id). The screen then skips the pick
+// step and the "every time" choice and shows that idea (an own idea's
+// words are read from this phone by its id, never taken from the route)
+// with I've done it / Not now. I've done it saves one quick_quests row,
+// kind 'notice', no minutes, prompt_key = the built-in key, or
+// 'sense-own-<sense>' for an own idea (its id and words stay on the
+// phone), then closes. No keep step. Not now saves nothing. Without
+// senseIdea nothing here changes.
+//
 // The countdown works from an end timestamp, re-read every 250 ms and
 // when the app comes back to the foreground, so it stays right after the
 // phone sleeps. The clock's spoken label changes about every 10 seconds;
@@ -42,6 +53,8 @@ import WallpaperBackground from '../components/WallpaperBackground';
 // TEMP Explore wording - remove before production.
 import { useExploreMode } from '../lib/modeChoice';
 import { EXPLORE_VIBE_LABELS } from '../lib/vibeProgress';
+import { ideaByKey, senseLabel } from '../lib/exploreSenseIdeas';
+import { loadOwnIdeas } from '../lib/exploreSenses';
 import {
   QUEST_KINDS, QUEST_TIMES, QUEST_TIME_ANY,
   pickQuest, pickNoticeThree, defaultVibeFor, minutesLabel, kindLabel,
@@ -100,6 +113,18 @@ function spokenRemaining(totalSeconds) {
   if (m > 0) parts.push(m === 1 ? '1 minute' : `${m} minutes`);
   if (s > 0 || m === 0) parts.push(`${s} seconds`);
   return `Countdown, about ${parts.join(' ')} left`;
+}
+
+// TEMP Explore "Try it": the idea for a senseIdea key as a quest prompt
+// { key, text, minutes: null, sense }, or null when it isn't found (an own
+// idea removed meanwhile). key is what is saved as prompt_key: the
+// built-in key, or 'sense-own-<sense>' for an own idea. Never throws.
+async function resolveSenseIdea(userId, ideaKey) {
+  const builtIn = ideaByKey(ideaKey);
+  if (builtIn) return { key: builtIn.key, text: builtIn.text, minutes: null, sense: builtIn.sense };
+  if (typeof ideaKey !== 'string' || !ideaKey.startsWith('own-')) return null;
+  const own = (await loadOwnIdeas(userId)).find((o) => o.id === ideaKey);
+  return own ? { key: `sense-own-${own.sense}`, text: own.text, minutes: null, sense: own.sense } : null;
 }
 
 function PrimaryButton({ title, onPress, disabled, tokenPill }) {
@@ -183,6 +208,8 @@ export default function QuickQuest() {
   const vibeLabels = exploreMode === 'explore' ? EXPLORE_VIBE_LABELS : NATURE_LABELS;
   const params = useLocalSearchParams();
   const changeParam = Array.isArray(params.change) ? params.change[0] : params.change;
+  // TEMP Explore "Try it" (see the top of this file); undefined otherwise.
+  const senseIdeaParam = Array.isArray(params.senseIdea) ? params.senseIdea[0] : params.senseIdea;
   const insets = useSafeAreaInsets();
   // Same "!== false" idiom as Home: unknown counts as on.
   const tokensOn = profile?.tokens_enabled !== false;
@@ -245,6 +272,18 @@ export default function QuickQuest() {
     if (!userId || started.current) return;
     started.current = true;
     (async () => {
+      // TEMP Explore "Try it": straight to the idea; the seen list and the
+      // "every time" choice are not read or changed.
+      if (senseIdeaParam) {
+        const idea = await resolveSenseIdea(userId, senseIdeaParam);
+        if (idea) {
+          setPrompt(idea);
+          setQuestKind('notice');
+        }
+        setStep('sense');
+        setReady(true);
+        return;
+      }
       const [seen, saved] = await Promise.all([loadSeen(userId), loadEveryTime(userId)]);
       seenRef.current = seen;
       if (saved) {
@@ -419,6 +458,16 @@ export default function QuickQuest() {
       return;
     }
     confirmAndLeave(tokensOn ? 'Saved. +1 token.' : 'Saved.');
+  }
+
+  // TEMP Explore "Try it": one save (the +1 token comes from the trigger),
+  // then the confirmation and back. exploreDoneRef stops a fast double
+  // tap; after a failed save it is let go so the button can be tried again.
+  async function handleSenseDone() {
+    if (exploreDoneRef.current || busy || !userId || !prompt) return;
+    exploreDoneRef.current = true;
+    await handleSave();
+    if (!confirmTimer.current) exploreDoneRef.current = false;
   }
 
   async function handleKeep() {
@@ -741,6 +790,35 @@ export default function QuickQuest() {
     );
   }
 
+  // TEMP Explore "Try it": the idea, its sense, I've done it / Not now.
+  function renderSense() {
+    if (!prompt) {
+      return (
+        <>
+          <Text style={styles.title} accessibilityRole="header">Tickle your senses</Text>
+          <Text style={styles.lead}>That idea isn&apos;t on this phone any more.</Text>
+          <View style={styles.buttons}>
+            <QuietButton title="Not now" onPress={leave} />
+          </View>
+        </>
+      );
+    }
+    return (
+      <>
+        <Tag text={`${senseLabel(prompt.sense) || 'Senses'} · Tickle your senses`} />
+        <Text style={styles.promptText}>{prompt.text}</Text>
+        <Text style={styles.lead}>Take your time. Come back when you&apos;ve tried it.</Text>
+        {renderMessage()}
+        {renderConfirm()}
+        <View style={styles.buttons}>
+          <PrimaryButton title="I've done it" onPress={handleSenseDone} disabled={busy} tokenPill={tokensOn} />
+          <QuietButton title="Not now" onPress={leave} disabled={busy} />
+        </View>
+        {busy && !confirmText && <ActivityIndicator color={DUSK} style={styles.spinner} />}
+      </>
+    );
+  }
+
   let body = null;
   if (!ready) body = <ActivityIndicator color={DUSK} style={styles.spinner} />;
   else if (step === 'pick') body = renderPick();
@@ -749,6 +827,7 @@ export default function QuickQuest() {
   else if (step === 'three') body = renderThree();
   else if (step === 'done') body = renderDone();
   else if (step === 'keep') body = renderKeep();
+  else if (step === 'sense') body = renderSense();
 
   return (
     <WallpaperBackground>

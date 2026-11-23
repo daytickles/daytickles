@@ -21,7 +21,12 @@
 // The switches, the person's own ideas and the "seen" list are kept on
 // this phone only (lib/exploreSenses.js). Reads never throw; writes are
 // fire-and-forget, in tap order, and a failed write changes nothing on
-// screen. No animation. "Try it" comes later.
+// screen. No animation.
+//
+// "Try it": a pill on every idea row (built-in and own) that opens
+// app/quick-quest.js with only the idea's key (senseIdea); that screen
+// reads an own idea's words from this phone itself, so they never go in
+// the route or to the server.
 //
 // scrollRef (optional): Home's ScrollView. The app runs edge-to-edge, so
 // Android doesn't resize the window for the keyboard, and the form is the
@@ -46,7 +51,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { View, Text, StyleSheet, TouchableOpacity, TextInput, Keyboard, Dimensions } from 'react-native';
-import { useFocusEffect } from 'expo-router';
+import { useFocusEffect, router } from 'expo-router';
 import { SENSE_KEYS, senseLabel } from '../lib/exploreSenseIdeas';
 import {
   loadSensesOn, saveSensesOn, loadOwnIdeas, loadSeen, saveSeen, pickIdeas, refillIdeas,
@@ -198,18 +203,23 @@ function IdeaContent({ idea, label }) {
   );
 }
 
-// A built-in idea is one element. An own idea is its text (one element)
-// plus a "Remove" pill; while confirming, the row asks "Remove this idea?".
-function IdeaRow({ idea, confirming, onAskRemove, onRemove, onKeep }) {
+// A built-in idea is its text (one element) plus a "Try it" pill. An own
+// idea is its text plus "Try it" and "Remove"; while confirming, the row
+// asks "Remove this idea?".
+function IdeaRow({ idea, confirming, onTry, onAskRemove, onRemove, onKeep }) {
   const label = senseLabel(idea.sense);
   // "<Sense>. <text>", plus "Yours" for an own idea (no doubled full stop
   // when the person's text already ends with one).
   const ownEnd = /[.!?]$/.test(idea.text) ? ' Yours' : '. Yours';
   const a11y = idea.own ? `${label}. ${idea.text}${ownEnd}` : `${label}. ${idea.text}`;
+  const tryPill = <Pill label="Try it" a11yLabel={`Try: ${idea.text}`} onPress={onTry} />;
   if (!idea.own) {
     return (
-      <View style={styles.row} accessible accessibilityLabel={a11y}>
-        <IdeaContent idea={idea} label={label} />
+      <View style={[styles.row, styles.ownRow]}>
+        <View style={styles.ownContent} accessible accessibilityLabel={a11y}>
+          <IdeaContent idea={idea} label={label} />
+        </View>
+        {tryPill}
       </View>
     );
   }
@@ -229,9 +239,17 @@ function IdeaRow({ idea, confirming, onAskRemove, onRemove, onKeep }) {
       <View style={styles.ownContent} accessible accessibilityLabel={a11y}>
         <IdeaContent idea={idea} label={label} />
       </View>
-      <Pill label="Remove" a11yLabel={`Remove: ${idea.text}`} onPress={onAskRemove} />
+      <View style={styles.rowPills}>
+        {tryPill}
+        <Pill label="Remove" a11yLabel={`Remove: ${idea.text}`} onPress={onAskRemove} />
+      </View>
     </View>
   );
+}
+
+// Opens the Quick Quest screen for this idea; only the key goes in the route.
+function tryIdea(idea) {
+  router.push({ pathname: '/quick-quest', params: { senseIdea: idea.key } });
 }
 
 export default function ExploreSenses({ userId, scrollRef }) {
@@ -503,6 +521,7 @@ export default function ExploreSenses({ userId, scrollRef }) {
                     key={idea.key}
                     idea={idea}
                     confirming={confirmId === idea.key}
+                    onTry={() => tryIdea(idea)}
                     onAskRemove={() => setConfirmId(idea.key)}
                     onRemove={() => removeIdea(idea.key)}
                     onKeep={() => setConfirmId(null)}
@@ -635,10 +654,12 @@ const styles = StyleSheet.create({
   },
   rows: {},
   row: { paddingVertical: 10, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: LINE },
-  // Own rows: the text and the Remove pill side by side (the 10dp row
-  // padding holds the pill's 7dp slop); they wrap at large text sizes.
+  // Idea rows: the text and the pills (Try it, and Remove on own rows)
+  // side by side (the 10dp row padding holds the pills' 7dp slop); they
+  // wrap at narrow widths and large text sizes, 14dp apart.
   ownRow: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', columnGap: 10, rowGap: 14 },
   ownContent: { flex: 1, minWidth: 160 },
+  rowPills: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 10, rowGap: 14 },
   rowHead: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 6 },
   rowSense: { fontSize: 12, fontWeight: '700', color: CONTROL },
   tag: { backgroundColor: TAG_BG, borderRadius: 8, paddingHorizontal: 6, paddingVertical: 1 },
