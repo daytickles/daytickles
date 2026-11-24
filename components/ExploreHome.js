@@ -74,7 +74,7 @@ import { listRecentGoalLogs } from '../lib/goalLogs';
 import { removeUntouchedQuickNote, exploreUndoNote } from '../lib/exploreNudgeUntick';
 import {
   loadPicks, savePicks, insertGoalStep, deleteGoalStep, buildTodayList, buildTodayGroups, goalActivity,
-  orderTodayGroups, joinTodayGroups, todayItemDone,
+  orderTodayGroups, joinTodayGroups, todayItemDone, buildTodayNotes,
 } from '../lib/exploreHome';
 import { useRnrDay } from '../lib/useRnrDay';
 import { RNR_SLOT_LABELS } from '../lib/rnrs';
@@ -95,6 +95,7 @@ import ExploreMyQuests from './ExploreMyQuests';
 import ExploreTodayChips, { DEFAULT_TODAY_CHIP, todayChipOrDefault } from './ExploreTodayChips';
 import ExploreSenses from './ExploreSenses';
 import { sensesTriedOn } from '../lib/exploreSenses';
+import { fetchDayNotes, setNoteDone } from '../lib/rnrNotes';
 
 const VIBE_COLOURS = { received: '#4B5A40', given: '#425762', self: '#6B5420' };
 const VIBE_ICONS = { received: 'grin', given: 'give', self: 'glow' };
@@ -545,6 +546,9 @@ export default function ExploreHome() {
       loadGoals();
       loadGoalLogs();
       loadWeekMoments();
+      // Today's Notes (declared below with its own state; not a dep: it
+      // reads only userId, which loadEntries already follows, and refs).
+      loadTodayNotes();
       // Leaving Home: no pop-up or toast left open.
       return () => {
         dismissNote();
@@ -580,12 +584,51 @@ export default function ExploreHome() {
     onStop: () => setVarietyPulse((p) => (p?.remind ? { id: p.id + 1 } : p)),
   });
 
+  // --- Today's Notes (lib/rnrNotes.js) -----------------------------------
+  // After every other hook, so their order is unchanged. { date, notes }
+  // for the day they were read for, or null before the first answer. A
+  // Note counts toward nothing: it is only listed (My quests) and ticked
+  // (Today's, Nudges & Notes chip), never in moments, the ring, circles,
+  // dots, chip counts or the calendar. A failed read shows no Notes.
+  const [dayNotes, setDayNotes] = useState(null);
+  const notesRequestRef = useRef(0);
+  // Note ids with a tick on its way (no double tap).
+  const noteBusyRef = useRef(new Set());
+
+  // Reads today's Notes. An answer older than the latest request is
+  // dropped; it is kept with the date it was read for, so a late answer
+  // for another day never shows today. A failed read: no Notes, no error.
+  async function loadTodayNotes() {
+    if (!userId) return;
+    const date = localDateString(0);
+    const request = ++notesRequestRef.current;
+    const { notes, error } = await fetchDayNotes(userId, date);
+    if (request !== notesRequestRef.current) return;
+    setDayNotes({ date, notes: error || !Array.isArray(notes) ? [] : notes });
+  }
+
+  // The round tick on a Note: setNoteDone only (no Vibe, Quick Note,
+  // toast, Undo or token). On success the row updates (a done Note moves
+  // to the end); on failure it stays as it was.
+  async function noteTick(note) {
+    if (!note?.id || noteBusyRef.current.has(note.id)) return;
+    noteBusyRef.current.add(note.id);
+    const done = !note.done_at;
+    const { error } = await setNoteDone(note.id, done);
+    noteBusyRef.current.delete(note.id);
+    if (error) return;
+    const doneAt = done ? new Date().toISOString() : null;
+    setDayNotes((cur) => (cur
+      ? { ...cur, notes: cur.notes.map((n) => (n.id === note.id ? { ...n, done_at: doneAt } : n)) }
+      : cur));
+  }
+
   async function handleRefresh() {
     setRefreshing(true);
     try {
       await Promise.allSettled([
         refreshProfile(), loadEntries(), reloadDay(), loadTrackers(), loadPicksNow(), loadGoals(), loadGoalLogs(),
-        loadWeekMoments(),
+        loadWeekMoments(), loadTodayNotes(),
       ]);
     } finally {
       setRefreshing(false);
@@ -731,6 +774,10 @@ export default function ExploreHome() {
     placements: day.placements, trackers: loadedTrackers, goals: loadedGoals, picks: picks || null,
   }), isTodayItemDone);
   const todayItems = joinTodayGroups(todayGroups);
+  // Today's switched-on Notes (only the ones read for `today`), shown
+  // under the Nudges & Notes chip after the Nudges. Not in chipCounts.
+  const todayNotes = dayNotes && dayNotes.date === today ? dayNotes.notes : [];
+  const noteItems = buildTodayNotes({ notes: todayNotes, picks: picks || null, today });
   const chipCounts = {
     nudges: todayGroups.nudges.length,
     goals: todayGroups.goals.length,
@@ -814,7 +861,32 @@ export default function ExploreHome() {
     );
   }
 
+  // A Note: words and slot, the same round tick as a nudge.
+  function renderNote(item) {
+    const n = item.note;
+    const done = !!n.done_at;
+    const words = n.note_text || '';
+    return (
+      <View key={item.id} style={styles.card}>
+        <CardTop
+          icon="document-text-outline"
+          kind="Your Note"
+          title={words}
+          detail={RNR_SLOT_LABELS[n.slot]}
+          tick={(
+            <Tick
+              done={done}
+              onPress={() => noteTick(n)}
+              a11yLabel={done ? `Mark Note not done: ${words}` : `Mark Note done: ${words}`}
+            />
+          )}
+        />
+      </View>
+    );
+  }
+
   function renderItem(item) {
+    if (item.type === 'note') return renderNote(item);
     if (item.type === 'nudge') return renderNudge(item);
     if (item.type === 'goal') return renderGoal(item);
     return renderTracker(item);
@@ -859,6 +931,8 @@ export default function ExploreHome() {
   }
 
   function renderTodayTab() {
+    // Nudges & Notes: the Nudges, then the switched-on Notes.
+    if (shownChip === 'nudges') return renderTodayGroup([...todayGroups.nudges, ...noteItems]);
     return renderTodayGroup(todayGroups[shownChip]);
   }
 
@@ -956,8 +1030,9 @@ export default function ExploreHome() {
               weekCounts={goalWeekCounts}
               picks={picks || null}
               defaultItems={defaultToday.items}
-              todayCount={todayItems.length}
+              todayCount={todayItems.length + noteItems.length}
               onChangePicks={changePicks}
+              notes={todayNotes}
             />
           )}
           {tab === 'explore' && <ExploreSenses userId={userId} scrollRef={scrollRef} />}

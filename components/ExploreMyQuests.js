@@ -10,6 +10,10 @@
 // shows by default; the first change stores that as picks, then applies
 // the change. No limit: the tester switches on as many as they like.
 //
+// Notes (lib/rnrNotes.js, read by ExploreHome for today): when today has
+// any, a "Notes" list under the Nudges, one switch per Note (picked by the
+// Note's id). A Note counts toward nothing; it only shows on Today's.
+//
 // Add / Manage chips open the existing screens: Nudges & Notes (tab),
 // New tracker, Your trackers, My Goals. Nothing here writes to the
 // database.
@@ -62,14 +66,14 @@ function SectionHead({ title, children }) {
 // One row: grey dot, name and subtitle, switch. The whole row is the
 // switch for touch and TalkBack (at least 44dp tall); the Switch inside
 // is only the picture of it.
-function PickRow({ name, subtitle, on, disabled, onToggle }) {
+function PickRow({ name, subtitle, on, disabled, onToggle, a11yLabel }) {
   return (
     <TouchableOpacity
       style={[styles.row, disabled && styles.rowDisabled]}
       onPress={disabled ? undefined : onToggle}
       activeOpacity={disabled ? 1 : 0.7}
       accessibilityRole="switch"
-      accessibilityLabel={`${name}, show on Today`}
+      accessibilityLabel={a11yLabel || `${name}, show on Today`}
       accessibilityHint={disabled ? subtitle : undefined}
       accessibilityState={{ checked: on, disabled: !!disabled }}
     >
@@ -94,10 +98,11 @@ function PickRow({ name, subtitle, on, disabled, onToggle }) {
 // placements: today's placements (useRnrDay). trackers / goals: lists
 // (goals = active Goals). weekCounts: Map goalId -> this week's count.
 // picks: stored picks or null. defaultItems: Today's list built with
-// picks null. todayCount: how many items Today's shows now.
+// picks null. todayCount: how many items Today's shows now (Notes too).
+// notes (optional): today's Notes; absent or empty = no Notes list.
 export default function ExploreMyQuests({
   placements, trackers, trackersState, goals, goalsState, weekCounts,
-  picks, defaultItems, todayCount, onChangePicks,
+  picks, defaultItems, todayCount, onChangePicks, notes,
 }) {
   // The Goals screen's own cap (lib/goalCap.js), for the limit line under
   // "+ Add a Goal". goals are the active Goals ExploreHome loaded.
@@ -141,6 +146,22 @@ export default function ExploreMyQuests({
           onToggle={() => toggle('nudges', key)}
         />
       ))}
+
+      {Array.isArray(notes) && notes.length > 0 && (
+        <>
+          <SectionHead title="Notes" />
+          {notes.map((n) => (
+            <PickRow
+              key={n.id}
+              name={n.note_text || ''}
+              subtitle={`${RNR_SLOT_LABELS[n.slot] || ''} · on today`}
+              on={(effective.notes || []).includes(n.id)}
+              onToggle={() => toggle('notes', n.id)}
+              a11yLabel={`Show Note on Today's: ${n.note_text || ''}`}
+            />
+          ))}
+        </>
+      )}
 
       <SectionHead title="Trackers">
         <Chip label="+ New tracker" onPress={() => router.push('/tracker-new')} />
