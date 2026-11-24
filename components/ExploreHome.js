@@ -1004,7 +1004,7 @@ export default function ExploreHome() {
     const done = !!n.done_at;
     const words = n.note_text || '';
     return (
-      <View key={item.id} style={styles.card}>
+      <View key={item.id} style={[styles.card, styles.noteCard]}>
         <CardTop
           icon="document-text-outline"
           kind="Your Note"
@@ -1293,6 +1293,10 @@ const styles = StyleSheet.create({
     backgroundColor: C.card, borderRadius: 16, borderWidth: 1, borderColor: C.border,
     paddingVertical: 10, paddingLeft: 12, paddingRight: 4,
   },
+  // Today's Notes only (renderNote): square corners and a dotted border,
+  // over the shared card (same fill and padding). 2dp in TICK_HINT (the
+  // round tick's outline), 3.52:1 on the card, 3.20:1 on the page.
+  noteCard: { borderRadius: 0, borderStyle: 'dotted', borderWidth: 2, borderColor: TICK_HINT },
   cardTop: { flexDirection: 'row', alignItems: 'center' },
   vibeTile: {
     width: 40, height: 40, borderRadius: 12, alignItems: 'center', justifyContent: 'center',
