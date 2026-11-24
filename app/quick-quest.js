@@ -30,6 +30,16 @@
 // senseIdea nothing here changes. For an own idea, its words are then kept
 // on this phone by the new row's id (Explore calendar titles only).
 //
+// TEMP Explore planned ideas (lib/exploreSensePlan.js): opened from a
+// planned "Tickle your senses" idea, the route also has sensePlacement =
+// that rnr_placements id. I've done it then saves the quest exactly as
+// above and afterwards marks the placement done (fire-and-forget; a
+// failure leaves it planned, and it counts in nothing either way). An own
+// idea no longer on this phone is read from the planned ideas' map by the
+// placement id; with no words at all it shows "Tickle your senses" with
+// its sense and still saves 'sense-own-<sense>'. Without sensePlacement
+// nothing here changes.
+//
 // The countdown works from an end timestamp, re-read every 250 ms and
 // when the app comes back to the foreground, so it stays right after the
 // phone sleeps. The clock's spoken label changes about every 10 seconds;
@@ -54,8 +64,10 @@ import WallpaperBackground from '../components/WallpaperBackground';
 // TEMP Explore wording - remove before production.
 import { useExploreMode } from '../lib/modeChoice';
 import { EXPLORE_VIBE_LABELS } from '../lib/vibeProgress';
-import { ideaByKey, senseLabel } from '../lib/exploreSenseIdeas';
+import { ideaByKey, senseLabel, SENSE_KEYS } from '../lib/exploreSenseIdeas';
 import { loadOwnIdeas, rememberSenseQuestText } from '../lib/exploreSenses';
+import { loadSensePlan, SENSE_FALLBACK_TITLE } from '../lib/exploreSensePlan';
+import { setPlacementStatus } from '../lib/rnrs';
 import {
   QUEST_KINDS, QUEST_TIMES, QUEST_TIME_ANY,
   pickQuest, pickNoticeThree, defaultVibeFor, minutesLabel, kindLabel,
@@ -120,12 +132,30 @@ function spokenRemaining(totalSeconds) {
 // { key, text, minutes: null, sense }, or null when it isn't found (an own
 // idea removed meanwhile). key is what is saved as prompt_key: the
 // built-in key, or 'sense-own-<sense>' for an own idea. Never throws.
-async function resolveSenseIdea(userId, ideaKey) {
+async function resolveSenseIdea(userId, ideaKey, placementId = null) {
   const builtIn = ideaByKey(ideaKey);
   if (builtIn) return { key: builtIn.key, text: builtIn.text, minutes: null, sense: builtIn.sense };
-  if (typeof ideaKey !== 'string' || !ideaKey.startsWith('own-')) return null;
-  const own = (await loadOwnIdeas(userId)).find((o) => o.id === ideaKey);
-  return own ? { key: `sense-own-${own.sense}`, text: own.text, minutes: null, sense: own.sense } : null;
+  if (typeof ideaKey === 'string' && ideaKey.startsWith('own-')) {
+    const own = (await loadOwnIdeas(userId)).find((o) => o.id === ideaKey);
+    if (own) return { key: `sense-own-${own.sense}`, text: own.text, minutes: null, sense: own.sense };
+  }
+  // Without a planned placement: as before (not found).
+  if (!placementId) return null;
+  return resolvePlannedOwnIdea(userId, ideaKey, placementId);
+}
+
+// TEMP Explore planned own idea (no longer in the own ideas): its words
+// from the planned ideas' map, else "Tickle your senses" with the sense
+// of 'sense-own-<sense>' (fallback: its words are not kept for the
+// calendar). null when neither is known. Never throws.
+async function resolvePlannedOwnIdea(userId, ideaKey, placementId) {
+  const entry = (await loadSensePlan(userId))[placementId];
+  if (entry && SENSE_KEYS.includes(entry.sense)) {
+    return { key: `sense-own-${entry.sense}`, text: entry.text, minutes: null, sense: entry.sense };
+  }
+  const sense = typeof ideaKey === 'string' && ideaKey.startsWith('sense-own-') ? ideaKey.slice('sense-own-'.length) : null;
+  if (!SENSE_KEYS.includes(sense)) return null;
+  return { key: `sense-own-${sense}`, text: SENSE_FALLBACK_TITLE, minutes: null, sense, fallback: true };
 }
 
 function PrimaryButton({ title, onPress, disabled, tokenPill }) {
@@ -211,6 +241,8 @@ export default function QuickQuest() {
   const changeParam = Array.isArray(params.change) ? params.change[0] : params.change;
   // TEMP Explore "Try it" (see the top of this file); undefined otherwise.
   const senseIdeaParam = Array.isArray(params.senseIdea) ? params.senseIdea[0] : params.senseIdea;
+  // TEMP Explore planned idea: its rnr_placements id; undefined otherwise.
+  const sensePlacementParam = Array.isArray(params.sensePlacement) ? params.sensePlacement[0] : params.sensePlacement;
   const insets = useSafeAreaInsets();
   // Same "!== false" idiom as Home: unknown counts as on.
   const tokensOn = profile?.tokens_enabled !== false;
@@ -276,7 +308,7 @@ export default function QuickQuest() {
       // TEMP Explore "Try it": straight to the idea; the seen list and the
       // "every time" choice are not read or changed.
       if (senseIdeaParam) {
-        const idea = await resolveSenseIdea(userId, senseIdeaParam);
+        const idea = await resolveSenseIdea(userId, senseIdeaParam, sensePlacementParam || null);
         if (idea) {
           setPrompt(idea);
           setQuestKind('notice');
@@ -481,8 +513,15 @@ export default function QuickQuest() {
       exploreDoneRef.current = false;
       return;
     }
-    if (typeof prompt.key === 'string' && prompt.key.startsWith('sense-own-')) {
+    if (typeof prompt.key === 'string' && prompt.key.startsWith('sense-own-') && !prompt.fallback) {
       rememberSenseQuestText(userId, id, prompt.text).catch(() => {});
+    }
+    // TEMP Explore planned idea: now that the quest is saved, the planned
+    // item shows done. Fire-and-forget: a failure leaves it planned.
+    if (sensePlacementParam) {
+      setPlacementStatus(sensePlacementParam, 'done')
+        .then(({ error }) => { if (error) console.warn('quick-quest: planned idea not marked done', error?.code || error?.message); })
+        .catch(() => {});
     }
     confirmAndLeave(tokensOn ? 'Saved. +1 token.' : 'Saved.');
   }

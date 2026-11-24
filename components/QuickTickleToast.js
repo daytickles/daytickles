@@ -51,15 +51,19 @@ export default function QuickTickleToast({ toast, message: messageProp, onUndo, 
   return (
     <Animated.View style={[styles.toast, { opacity }, style]} accessibilityLiveRegion="polite">
       <Text style={styles.message} numberOfLines={2}>{message}</Text>
-      <TouchableOpacity
-        ref={undoRef}
-        onPress={onUndo}
-        style={styles.action}
-        accessibilityRole="button"
-        accessibilityLabel="Undo"
-      >
-        <Text style={styles.actionText}>Undo</Text>
-      </TouchableOpacity>
+      {/* Only with onUndo (every caller passed it before TEMP Explore's
+          "Added to <slot> today." toast, which has no Undo). */}
+      {onUndo && (
+        <TouchableOpacity
+          ref={undoRef}
+          onPress={onUndo}
+          style={styles.action}
+          accessibilityRole="button"
+          accessibilityLabel="Undo"
+        >
+          <Text style={styles.actionText}>Undo</Text>
+        </TouchableOpacity>
+      )}
       {/* Only with onTickleIt (every Reflect & Record caller passes it;
           TEMP Explore leaves it out, so its toasts have Undo only). */}
       {onTickleIt && (

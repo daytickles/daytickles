@@ -74,10 +74,14 @@ import { listRecentGoalLogs } from '../lib/goalLogs';
 import { removeUntouchedQuickNote, exploreUndoNote } from '../lib/exploreNudgeUntick';
 import {
   loadPicks, savePicks, insertGoalStep, deleteGoalStep, buildTodayList, buildTodayGroups, goalActivity,
-  orderTodayGroups, joinTodayGroups, todayItemDone, buildTodayNotes,
+  orderTodayGroups, joinTodayGroups, todayItemDone, buildTodayNotes, emptyPicks, nudgeIdentity,
 } from '../lib/exploreHome';
 import { useRnrDay } from '../lib/useRnrDay';
-import { RNR_SLOT_LABELS } from '../lib/rnrs';
+import { RNR_SLOTS, RNR_SLOT_LABELS, addPlacement } from '../lib/rnrs';
+import {
+  isSensePlacement, senseLabelFor, senseNameOfPlacement, senseIdeaParamFor, senseStarterKey, isDuplicatePlan,
+  loadSensePlan, rememberSensePlan,
+} from '../lib/exploreSensePlan';
 import { listTrackers, listRatings, setRating, clearRating, ratingLabel } from '../lib/trackers';
 import {
   VIBE_KEYS, EXPLORE_VIBE_LABELS, vibeCounts, vibeState, vibeFraction, hasNoTarget,
@@ -355,7 +359,8 @@ export default function ExploreHome() {
 
   // --- Today's Nudges & Notes (same hook as the Nudges & Notes screens) --
   const today = localDateString(0);
-  const day = useRnrDay(userId, today, !!userId, EXPLORE_VIBE_LABELS);
+  // includeSense: planned "Tickle your senses" ideas are listed here too.
+  const day = useRnrDay(userId, today, !!userId, EXPLORE_VIBE_LABELS, true);
   const reloadDay = day.reload;
   const dismissNote = day.dismissNote;
 
@@ -549,11 +554,14 @@ export default function ExploreHome() {
       // Today's Notes (declared below with its own state; not a dep: it
       // reads only userId, which loadEntries already follows, and refs).
       loadTodayNotes();
+      // Planned sense ideas' own words (same reasoning as loadTodayNotes).
+      loadSensePlanNow();
       // Leaving Home: no pop-up or toast left open.
       return () => {
         dismissNote();
         setGoalVibeFor(null);
         setGoalToast(null);
+        setPlanToast(null);
       };
     }, [loadEntries, reloadDay, loadTrackers, loadPicksNow, loadGoals, loadGoalLogs, loadWeekMoments, dismissNote])
   );
@@ -564,6 +572,7 @@ export default function ExploreHome() {
   useEffect(() => {
     if (day.noteToast) {
       setGoalToast(null);
+      setPlanToast(null);
       lastNoteRef.current = { id: day.noteToast.id, placementId: day.noteToast.placementId };
     }
   }, [day.noteToast]);
@@ -594,6 +603,94 @@ export default function ExploreHome() {
   const notesRequestRef = useRef(0);
   // Note ids with a tick on its way (no double tap).
   const noteBusyRef = useRef(new Set());
+
+  // --- Planned "Tickle your senses" ideas (lib/exploreSensePlan.js) -----
+  // After every other hook, so their order is unchanged. planMap: own
+  // ideas' id and words by placement id, from this phone ({} until read).
+  // planBusyRef: a Nudge save on its way (no double insert). planToast:
+  // { id, label } for "Added to <slot> today.", or null.
+  const [planMap, setPlanMap] = useState({});
+  const planBusyRef = useRef(false);
+  const [planToast, setPlanToast] = useState(null);
+
+  async function loadSensePlanNow() {
+    if (!userId) return;
+    setPlanMap(await loadSensePlan(userId));
+  }
+
+  // Only one toast at a time: this one replaces the others.
+  function showPlanToast(slot) {
+    clearNoteToast();
+    setGoalToast(null);
+    setPlanToast({ id: `${Date.now()}`, label: RNR_SLOT_LABELS[slot] });
+  }
+
+  // A planned idea is a "do it today": switch it ON for Today's with the
+  // same picks change My quests' switch makes (changePicks -> the stored
+  // picks). Only when picks are set (null already shows every placed
+  // nudge; undefined = not read yet); never turns anything off; nothing
+  // when it is already on. The identity is the existing tile identity
+  // (lib/exploreHome.js nudgeIdentity): 'starter:sense-see-3', or
+  // 'starter:sense-own-<sense>' for every own idea of that sense.
+  function switchOnForToday(starterKey) {
+    const id = nudgeIdentity({ starter_key: starterKey });
+    if (!picks || !id || picks.nudges.includes(id)) return;
+    changePicks({ ...emptyPicks(), ...picks, nudges: [...picks.nudges, id] });
+  }
+
+  // The "Nudge" pill's slot pick (components/ExploreSenses.js onPlanIdea):
+  // puts the idea on TODAY in that slot as an ordinary placement
+  // (addPlacement, the same steps as useRnrDay's add, but keeping the new
+  // row so its id is at hand), starter_key = the idea key or
+  // 'sense-own-<sense>', earns_tokens false. Already there (same slot,
+  // not skipped): adds nothing, same toast. An own idea's id and words go
+  // in this phone's map by the new placement id (fire-and-forget).
+  // Returns 'added' | 'duplicate' | 'failed'.
+  async function planIdea(idea, slot) {
+    const starterKey = senseStarterKey(idea);
+    if (!userId || !starterKey || !RNR_SLOTS.includes(slot) || planBusyRef.current) return 'failed';
+    planBusyRef.current = true;
+    try {
+      const planDate = localDateString(0);
+      if (isDuplicatePlan({ placements: day.placements, planMap, idea, slot, today: planDate })) {
+        switchOnForToday(starterKey);
+        showPlanToast(slot);
+        return 'duplicate';
+      }
+      const { data, error } = await addPlacement(userId, { planDate, slot, starterKey });
+      if (error || !data) {
+        console.warn('ExploreHome: planning an idea failed', error?.code || error?.message);
+        showSaveFailed();
+        return 'failed';
+      }
+      day.setPlacements((prev) => [...prev, data]);
+      if (idea.own) {
+        if (data.id) {
+          const entry = { ownId: idea.key, sense: idea.sense, text: idea.text };
+          setPlanMap((m) => ({ ...m, [data.id]: entry }));
+          rememberSensePlan(userId, { placementId: data.id, ...entry }).catch(() => {});
+        } else {
+          console.warn('ExploreHome: planned own idea has no placement id; its words are not kept');
+        }
+      }
+      switchOnForToday(starterKey);
+      showPlanToast(slot);
+      return 'added';
+    } finally {
+      planBusyRef.current = false;
+    }
+  }
+
+  // Ticking a planned idea: today's, not done yet -> Try it
+  // (app/quick-quest.js), which saves the quest (the one thing that
+  // counts) and then marks it done. Done: locked. Another day: nothing.
+  function senseTick(p) {
+    if (p.status !== 'planned' || p.plan_date !== localDateString(0)) return;
+    router.push({
+      pathname: '/quick-quest',
+      params: { senseIdea: senseIdeaParamFor(p, planMap), sensePlacement: p.id },
+    });
+  }
 
   // Reads today's Notes. An answer older than the latest request is
   // dropped; it is kept with the date it was read for, so a late answer
@@ -628,7 +725,7 @@ export default function ExploreHome() {
     try {
       await Promise.allSettled([
         refreshProfile(), loadEntries(), reloadDay(), loadTrackers(), loadPicksNow(), loadGoals(), loadGoalLogs(),
-        loadWeekMoments(), loadTodayNotes(),
+        loadWeekMoments(), loadTodayNotes(), loadSensePlanNow(),
       ]);
     } finally {
       setRefreshing(false);
@@ -650,6 +747,7 @@ export default function ExploreHome() {
       return;
     }
     clearNoteToast();
+    setPlanToast(null);
     setGoalToast({ id: data.id, label: EXPLORE_VIBE_LABELS[nature] });
     loadEntries();
     loadWeekMoments();
@@ -676,6 +774,11 @@ export default function ExploreHome() {
   // same delete as the toast's Undo). A changed note is kept; a failure
   // keeps it too, quietly (the un-tick still stands).
   async function nudgeTick(p, done) {
+    // A planned "Tickle your senses" idea: Try it, never the Vibe pop-up.
+    if (isSensePlacement(p)) {
+      senseTick(p);
+      return;
+    }
     if (done) {
       await day.setStatus(p, 'planned');
       const { deleted, error } = await removeUntouchedQuickNote(userId, p.id);
@@ -818,8 +921,42 @@ export default function ExploreHome() {
     );
   }
 
+  // A planned "Tickle your senses" idea: its words, sense and slot. The
+  // tick opens Try it; once done it is only a mark (locked).
+  function renderSenseNudge(item) {
+    const p = item.placement;
+    const done = p.status === 'done';
+    const title = senseLabelFor(p, planMap);
+    const senseName = senseNameOfPlacement(p);
+    const slotName = RNR_SLOT_LABELS[p.slot];
+    const detail = senseName ? `${senseName} · ${slotName}` : slotName;
+    return (
+      <View
+        key={item.id}
+        style={styles.card}
+        accessible={done}
+        accessibilityLabel={done ? `${title}, done today` : undefined}
+      >
+        <CardTop
+          icon="checkmark-circle-outline"
+          kind="Tickle your senses"
+          title={title}
+          detail={detail}
+          tick={(
+            <Tick
+              done={done}
+              onPress={done ? undefined : () => nudgeTick(p, done)}
+              a11yLabel={`Try it: ${title}`}
+            />
+          )}
+        />
+      </View>
+    );
+  }
+
   function renderNudge(item) {
     const p = item.placement;
+    if (isSensePlacement(p)) return renderSenseNudge(item);
     const done = p.status === 'done';
     const label = p.label || '';
     return (
@@ -1035,7 +1172,7 @@ export default function ExploreHome() {
               notes={todayNotes}
             />
           )}
-          {tab === 'explore' && <ExploreSenses userId={userId} scrollRef={scrollRef} />}
+          {tab === 'explore' && <ExploreSenses userId={userId} scrollRef={scrollRef} onPlanIdea={planIdea} />}
         </View>
       </ScrollView>
 
@@ -1068,6 +1205,14 @@ export default function ExploreHome() {
         onUndo={handleGoalUndo}
         onTimeout={() => setGoalToast(null)}
         style={[styles.noteToast, { bottom: tabBarHeight + 12 }]}
+      />
+      {/* A sense idea planned with "Nudge": the message only (no Undo, no
+          Tickle it), flat. */}
+      <QuickTickleToast
+        toast={planToast}
+        message={planToast ? `Added to ${planToast.label} today.` : undefined}
+        onTimeout={() => setPlanToast(null)}
+        style={[styles.noteToast, styles.planToast, { bottom: tabBarHeight + 12 }]}
       />
 
       <QuickTicklePopover
@@ -1172,4 +1317,7 @@ const styles = StyleSheet.create({
   chipEmpty: { alignItems: 'center' },
   chipEmptyLink: { minHeight: TAP, minWidth: TAP, justifyContent: 'center', paddingHorizontal: 8 },
   noteToast: { position: 'absolute', left: SIDE_PADDING, right: SIDE_PADDING },
+  // The Nudge toast has no button: 44dp tall all the same, even padding,
+  // and flat (no shadow or elevation).
+  planToast: { minHeight: 44, paddingRight: 16, shadowOpacity: 0, elevation: 0 },
 });

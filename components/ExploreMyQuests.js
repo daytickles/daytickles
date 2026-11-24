@@ -14,6 +14,10 @@
 // any, a "Notes" list under the Nudges, one switch per Note (picked by the
 // Note's id). A Note counts toward nothing; it only shows on Today's.
 //
+// Planned "Tickle your senses" ideas (lib/exploreSensePlan.js) are nudges
+// too: one row per built-in idea (its words); all own ideas of one sense
+// share one row, "Your own <Sense> ideas" (they share one tile identity).
+//
 // Add / Manage chips open the existing screens: Nudges & Notes (tab),
 // New tracker, Your trackers, My Goals. Nothing here writes to the
 // database.
@@ -27,6 +31,7 @@ import { RNR_SLOT_LABELS } from '../lib/rnrs';
 import {
   emptyPicks, picksFromItems, uniqueNudgeRows, nudgeIdentity,
 } from '../lib/exploreHome';
+import { myQuestsNameFor } from '../lib/exploreSensePlan';
 
 const TEXT = '#685F58';
 const CONTROL = '#756B63';
@@ -140,7 +145,7 @@ export default function ExploreMyQuests({
       ) : nudgeRows.map(({ key, placement }) => (
         <PickRow
           key={key}
-          name={placement.label || ''}
+          name={myQuestsNameFor(placement) || ''}
           subtitle={`${RNR_SLOT_LABELS[placement.slot] || ''} · on today`}
           on={effective.nudges.includes(nudgeIdentity(placement))}
           onToggle={() => toggle('nudges', key)}

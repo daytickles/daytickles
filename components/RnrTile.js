@@ -29,12 +29,15 @@ const TOKEN_PILL_HIT_SLOP = { top: 8, bottom: 8, left: 4, right: 4 };
 // token, outlined "+ token" when it doesn't.
 export default function RnrTile({
   placement, accentDark, onSetStatus, onMoveTo, onMoveSlot, onDone, tokensOn = false, onToggleEarns,
+  hideEarns = false,
 }) {
   const { label, status, slot } = placement;
   const done = status === 'done';
   const skipped = status === 'skipped';
   const earns = !!placement.earns_tokens;
-  const showTokenPill = tokensOn && !!onToggleEarns && !done;
+  // hideEarns (optional, TEMP Explore): no token pill on a planned
+  // "Tickle your senses" idea. Default false: as before.
+  const showTokenPill = tokensOn && !!onToggleEarns && !done && !hideEarns;
 
   function markDone() {
     if (onDone) onDone(placement, null);

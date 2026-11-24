@@ -12,6 +12,8 @@ import { EXPLORE_VIBE_LABELS } from '../../lib/vibeProgress';
 import { localDateString, parseLocalDateString, toLocalDateString } from '../../lib/week';
 import { RNR_SLOTS, RNR_SLOT_LABELS } from '../../lib/rnrs';
 import { useRnrDay } from '../../lib/useRnrDay';
+// TEMP Explore "Tickle your senses" planned ideas - remove before production.
+import { isSensePlacement, senseLabelFor, senseIdeaParamFor, loadSensePlan } from '../../lib/exploreSensePlan';
 import { fetchDayNotes, addNote, setNoteDone, deleteNote } from '../../lib/rnrNotes';
 import { BUTTON_HEIGHT, BUTTON_HIT_SLOP, BUTTON_RADIUS } from '../../lib/buttonSize';
 import CornerNav from '../../components/CornerNav';
@@ -40,7 +42,9 @@ export default function RnrsPage() {
   // NATURE_LABELS otherwise, including while the mode is 'unknown'.
   const exploreMode = useExploreMode(userId);
   const vibeLabels = exploreMode === 'explore' ? EXPLORE_VIBE_LABELS : NATURE_LABELS;
-  const day = useRnrDay(userId, planDate, true, vibeLabels);
+  // TEMP Explore: planned "Tickle your senses" ideas show only in Explore.
+  const isExplore = exploreMode === 'explore';
+  const day = useRnrDay(userId, planDate, true, vibeLabels, isExplore);
   const [moving, setMoving] = useState(null);
   const [dayPickerFor, setDayPickerFor] = useState(null);
   // The calendar button's own grid, apart from Move to's (dayPickerFor),
@@ -80,6 +84,19 @@ export default function RnrsPage() {
     }, [loadNotes])
   );
   const notes = notesFor.date === planDate ? notesFor.list : [];
+
+  // TEMP Explore: own ideas' words for planned sense ideas, from this
+  // phone (lib/exploreSensePlan.js), read on every visit in Explore only.
+  // After every other hook, so their order is unchanged.
+  const [sensePlan, setSensePlan] = useState({});
+  useFocusEffect(
+    useCallback(() => {
+      if (!isExplore || !userId) return undefined;
+      let live = true;
+      loadSensePlan(userId).then((map) => { if (live) setSensePlan(map); });
+      return () => { live = false; };
+    }, [isExplore, userId])
+  );
 
   const today = localDateString();
   const isToday = planDate === today;
@@ -144,6 +161,22 @@ export default function RnrsPage() {
     if (!toast) return;
     day.clearNoteToast();
     router.push({ pathname: '/create', params: { entryId: toast.id } });
+  }
+
+  // TEMP Explore: a planned "Tickle your senses" idea (only ever listed in
+  // Explore). Done on today's opens Try it (app/quick-quest.js), which
+  // saves the quest and then marks it done; no Vibe pop-up, no Quick Note.
+  // Done on another day does nothing, and a done one can't be un-ticked.
+  function senseDone(p) {
+    if (p.status !== 'planned' || p.plan_date !== localDateString()) return;
+    router.push({
+      pathname: '/quick-quest',
+      params: { senseIdea: senseIdeaParamFor(p, sensePlan), sensePlacement: p.id },
+    });
+  }
+  function senseSetStatus(p, status) {
+    if (p.status === 'done' && status === 'planned') return;
+    day.setStatus(p, status);
   }
 
   const notePlacement = day.vibeFor?.placement;
@@ -228,7 +261,21 @@ export default function RnrsPage() {
             return (
               <View key={s} style={styles.slot}>
                 <Text style={styles.slotLabel} accessibilityRole="header">{RNR_SLOT_LABELS[s]}</Text>
-                {tiles.map((p) => (
+                {tiles.map((p) => (isExplore && isSensePlacement(p) ? (
+                  // TEMP Explore: a planned sense idea, with its words.
+                  <RnrTile
+                    key={p.id}
+                    placement={{ ...p, label: senseLabelFor(p, sensePlan) }}
+                    accentDark={accentDark}
+                    onSetStatus={senseSetStatus}
+                    onDone={senseDone}
+                    tokensOn={tokensOn}
+                    onToggleEarns={day.toggleEarns}
+                    hideEarns
+                    onMoveTo={setMoving}
+                    onMoveSlot={(pl, slot) => day.move(pl, { slot })}
+                  />
+                ) : (
                   <RnrTile
                     key={p.id}
                     placement={p}
@@ -240,7 +287,7 @@ export default function RnrsPage() {
                     onMoveTo={setMoving}
                     onMoveSlot={(pl, slot) => day.move(pl, { slot })}
                   />
-                ))}
+                )))}
                 {notesForSlot(notes, s).map((n) => (
                   <RnrNoteRow
                     key={n.id}

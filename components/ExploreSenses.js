@@ -28,6 +28,11 @@
 // reads an own idea's words from this phone itself, so they never go in
 // the route or to the server.
 //
+// "Nudge" (only with the optional onPlanIdea): a pill under "Try it" on
+// every idea row that asks "When would you like to try this?" (Morning /
+// Afternoon / Evening / Cancel); the parent puts the idea on today's
+// Nudges & Notes in that slot (lib/exploreSensePlan.js).
+//
 // scrollRef (optional): Home's ScrollView. The app runs edge-to-edge, so
 // Android doesn't resize the window for the keyboard, and the form is the
 // last thing in that ScrollView (only the tab bar's height of room under
@@ -50,7 +55,7 @@
 // loses focus, the form closes or the tab unmounts.
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, TextInput, Keyboard, Dimensions } from 'react-native';
+import { View, Text, StyleSheet, TouchableOpacity, TextInput, Keyboard, Dimensions, Modal } from 'react-native';
 import { useFocusEffect, router } from 'expo-router';
 import { SENSE_KEYS, senseLabel } from '../lib/exploreSenseIdeas';
 import {
@@ -65,6 +70,13 @@ const CONTROL = '#756B63';
 const ON_TEXT = '#FFF8EC';
 const LINE = '#EADFCB';
 const TAG_BG = '#F3E8D6';
+// The "Nudge" chooser's slots: lib/rnrs.js RNR_SLOTS and RNR_SLOT_LABELS,
+// written out so this tab imports nothing new.
+const PLAN_SLOTS = [
+  { key: 'morning', label: 'Morning' },
+  { key: 'afternoon', label: 'Afternoon' },
+  { key: 'evening', label: 'Evening' },
+];
 
 // R&R's pill height (lib/buttonSize.js BUTTON_HEIGHT and BUTTON_HIT_SLOP,
 // copied so the shared file isn't touched): 30dp, and 7dp of hitSlop above
@@ -206,20 +218,29 @@ function IdeaContent({ idea, label }) {
 // A built-in idea is its text (one element) plus a "Try it" pill. An own
 // idea is its text plus "Try it" and "Remove"; while confirming, the row
 // asks "Remove this idea?".
-function IdeaRow({ idea, confirming, onTry, onAskRemove, onRemove, onKeep }) {
+// onNudge (optional): adds a "Nudge" pill under "Try it", the pills then in
+// one column (Try it, Nudge, and Remove on own rows), 14dp apart so their
+// 7dp slops never overlap. Without it the row is exactly as before.
+function IdeaRow({ idea, confirming, onTry, onAskRemove, onRemove, onKeep, onNudge }) {
   const label = senseLabel(idea.sense);
   // "<Sense>. <text>", plus "Yours" for an own idea (no doubled full stop
   // when the person's text already ends with one).
   const ownEnd = /[.!?]$/.test(idea.text) ? ' Yours' : '. Yours';
   const a11y = idea.own ? `${label}. ${idea.text}${ownEnd}` : `${label}. ${idea.text}`;
   const tryPill = <Pill label="Try it" a11yLabel={`Try: ${idea.text}`} onPress={onTry} />;
+  const nudgePill = onNudge ? <Pill label="Nudge" a11yLabel={`Nudge: ${idea.text}`} onPress={onNudge} /> : null;
   if (!idea.own) {
     return (
       <View style={[styles.row, styles.ownRow]}>
         <View style={styles.ownContent} accessible accessibilityLabel={a11y}>
           <IdeaContent idea={idea} label={label} />
         </View>
-        {tryPill}
+        {nudgePill ? (
+          <View style={styles.pillCol}>
+            {tryPill}
+            {nudgePill}
+          </View>
+        ) : tryPill}
       </View>
     );
   }
@@ -230,6 +251,20 @@ function IdeaRow({ idea, confirming, onTry, onAskRemove, onRemove, onKeep }) {
         <View style={styles.pillRow}>
           <Pill label="Remove" a11yLabel={`Remove: ${idea.text}`} onPress={onRemove} filled />
           <Pill label="Keep" onPress={onKeep} />
+        </View>
+      </View>
+    );
+  }
+  if (nudgePill) {
+    return (
+      <View style={[styles.row, styles.ownRow]}>
+        <View style={styles.ownContent} accessible accessibilityLabel={a11y}>
+          <IdeaContent idea={idea} label={label} />
+        </View>
+        <View style={styles.pillCol}>
+          {tryPill}
+          {nudgePill}
+          <Pill label="Remove" a11yLabel={`Remove: ${idea.text}`} onPress={onAskRemove} />
         </View>
       </View>
     );
@@ -247,12 +282,69 @@ function IdeaRow({ idea, confirming, onTry, onAskRemove, onRemove, onKeep }) {
   );
 }
 
+// TEMP Explore "Nudge": when to try this idea today. Modelled on
+// components/RnrMoveChooser.js: a transparent Modal (its own window on
+// Android), the idea's words under the title, three equal outline pills
+// and Cancel. The dimmed area, Cancel and Android Back close it and add
+// nothing. Flat: no shadow.
+function PlanChooser({ idea, onPick, onClose }) {
+  const visible = !!idea;
+  return (
+    <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
+      <View style={styles.planBackdrop}>
+        <TouchableOpacity
+          style={StyleSheet.absoluteFill}
+          activeOpacity={1}
+          onPress={onClose}
+          accessibilityRole="button"
+          accessibilityLabel="Cancel"
+        />
+        {visible && (
+          <View style={styles.planSheet}>
+            <Text style={styles.planTitle} accessibilityRole="header" maxFontSizeMultiplier={FONT_CAP}>
+              When would you like to try this?
+            </Text>
+            <Text style={styles.planSubtitle} numberOfLines={3} maxFontSizeMultiplier={FONT_CAP}>{idea.text}</Text>
+            <View style={styles.planOptions}>
+              {PLAN_SLOTS.map((slot) => (
+                <TouchableOpacity
+                  key={slot.key}
+                  style={styles.planOption}
+                  hitSlop={PILL_HIT_SLOP}
+                  onPress={() => onPick(slot.key)}
+                  activeOpacity={0.7}
+                  accessibilityRole="button"
+                  accessibilityLabel={slot.label}
+                >
+                  <Text style={styles.pillText} maxFontSizeMultiplier={FONT_CAP}>{slot.label}</Text>
+                </TouchableOpacity>
+              ))}
+            </View>
+            <TouchableOpacity
+              style={styles.planCancel}
+              onPress={onClose}
+              accessibilityRole="button"
+              accessibilityLabel="Cancel"
+            >
+              <Text style={styles.planCancelText} maxFontSizeMultiplier={FONT_CAP}>Cancel</Text>
+            </TouchableOpacity>
+          </View>
+        )}
+      </View>
+    </Modal>
+  );
+}
+
 // Opens the Quick Quest screen for this idea; only the key goes in the route.
 function tryIdea(idea) {
   router.push({ pathname: '/quick-quest', params: { senseIdea: idea.key } });
 }
 
-export default function ExploreSenses({ userId, scrollRef }) {
+// onPlanIdea (optional, TEMP Explore "Nudge"): (idea, slot) -> Promise of
+// 'added' | 'duplicate' | 'failed'. The parent (components/ExploreHome.js)
+// saves it and shows the toast. Without it there is no Nudge pill and the
+// tab is exactly as before.
+export default function ExploreSenses({ userId, scrollRef, onPlanIdea }) {
   // null until this user's data has loaded; then { on, own, seen, ideas }.
   const [data, setData] = useState(null);
   const dataRef = useRef(null);
@@ -401,6 +493,23 @@ export default function ExploreSenses({ userId, scrollRef }) {
   // Leaving the tab: no scroll left pending.
   useEffect(() => () => clearReveal(), []);
 
+  // TEMP Explore "Nudge" (after every other hook, so their order is
+  // unchanged): the idea whose "when?" chooser is open, or null.
+  const [planFor, setPlanFor] = useState(null);
+
+  function openPlan(idea) {
+    setConfirmId(null);
+    setPlanFor(idea);
+  }
+
+  // A slot picked: close the chooser, then the parent saves it (its own
+  // in-flight guard stops a double tap) and shows the toast.
+  function pickPlanSlot(slot) {
+    const idea = planFor;
+    setPlanFor(null);
+    if (idea && onPlanIdea) Promise.resolve(onPlanIdea(idea, slot)).catch(() => {});
+  }
+
 
   function showDifferent() {
     const d = dataRef.current;
@@ -498,7 +607,7 @@ export default function ExploreSenses({ userId, scrollRef }) {
   const canSave = !!form && !!form.sense && form.text.trim().length > 0 && !form.busy;
   const length = form ? form.text.length : 0;
 
-  return (
+  const body = (
     <View style={styles.wrap}>
       <Text style={styles.heading} accessibilityRole="header" maxFontSizeMultiplier={FONT_CAP}>Tickle your senses</Text>
       <Text style={styles.intro} maxFontSizeMultiplier={FONT_CAP}>Switch on the senses you&apos;d like ideas for.</Text>
@@ -525,6 +634,7 @@ export default function ExploreSenses({ userId, scrollRef }) {
                     onAskRemove={() => setConfirmId(idea.key)}
                     onRemove={() => removeIdea(idea.key)}
                     onKeep={() => setConfirmId(null)}
+                    onNudge={onPlanIdea ? () => openPlan(idea) : undefined}
                   />
                 ))}
               </View>
@@ -622,6 +732,14 @@ export default function ExploreSenses({ userId, scrollRef }) {
       )}
     </View>
   );
+  // Without onPlanIdea: exactly the tab as before.
+  if (!onPlanIdea) return body;
+  return (
+    <>
+      {body}
+      <PlanChooser idea={planFor} onPick={pickPlanSlot} onClose={() => setPlanFor(null)} />
+    </>
+  );
 }
 
 const styles = StyleSheet.create({
@@ -686,6 +804,31 @@ const styles = StyleSheet.create({
   pillDisabled: { opacity: 0.45 },
   pillText: { fontSize: 14, fontWeight: '700', color: CONTROL },
   pillTextFilled: { color: ON_TEXT },
+  // TEMP Explore "Nudge": the row's pills in one column (Try it, Nudge,
+  // Remove), all as wide as the widest, 14dp apart (7dp slop each side);
+  // the top and bottom slops stay inside the row's 10dp padding.
+  pillCol: { flexDirection: 'column', alignItems: 'stretch', rowGap: 14 },
+  // The "when?" chooser: RnrMoveChooser's dim and centred card, Explore's
+  // colours (the card is components/ExploreVarietySheet.js PANEL_FILL),
+  // flat (no shadow or elevation).
+  planBackdrop: {
+    flex: 1, backgroundColor: 'rgba(44,44,42,0.4)', justifyContent: 'center', alignItems: 'center', padding: 24,
+  },
+  planSheet: {
+    width: 320, maxWidth: '100%', backgroundColor: '#FFFDF7', borderRadius: 22, borderWidth: 1, borderColor: LINE,
+    paddingTop: 16, paddingHorizontal: 16, paddingBottom: 8,
+  },
+  planTitle: { fontSize: 16, fontWeight: '700', color: TEXT },
+  planSubtitle: { fontSize: 14, color: TEXT, marginTop: 4 },
+  // Three equal outline pills, one per line, 14dp apart (7dp slop each
+  // side), 7dp of room above the first and below the last.
+  planOptions: { flexDirection: 'column', alignItems: 'stretch', rowGap: 14, paddingVertical: 7, marginTop: 7 },
+  planOption: {
+    minHeight: PILL_HEIGHT, paddingHorizontal: 16, borderRadius: PILL_HEIGHT / 2, borderWidth: 1,
+    borderColor: CONTROL, backgroundColor: 'transparent', alignItems: 'center', justifyContent: 'center',
+  },
+  planCancel: { minHeight: 44, justifyContent: 'center', alignItems: 'center', marginTop: 4 },
+  planCancelText: { fontSize: 14, fontWeight: '700', color: CONTROL },
   // A row of pills with 7dp above and below for their slop.
   pillRow: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 10, rowGap: 14, paddingVertical: 7 },
   // "+ Add your own idea": centred under "Show different ideas", 7dp of
