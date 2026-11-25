@@ -355,7 +355,7 @@ export default function Settings() {
   function confirmDeleteAccount() {
     showAlert(
       'Delete your account?',
-      "This permanently deletes your account and everything in it — your Tickles, likes, follows, Goals, Blogbits, rewards and tokens, Quick Quest records, High Fives, shared photos and Day Dots. There's no way to undo this.",
+      "This permanently deletes your account and everything in it — your Tickles, likes, follows, Goals, Blogbits, Nudges & Notes, trackers, rewards and tokens, Quick Quest records, High Fives, shared photos and Day Dots. There's no way to undo this.",
       [
         { text: 'Cancel', style: 'cancel' },
         { text: 'Continue', style: 'destructive', onPress: () => setShowDeleteConfirm(true) },
