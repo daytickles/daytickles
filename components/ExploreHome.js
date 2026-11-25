@@ -47,6 +47,13 @@
 // tester feedback pill is drawn with a buttons-free row (NO_ROW), so it
 // shows on its own line when there are tasks, and nothing otherwise.
 //
+// Rewards: while Tokens & Rewards is on, the Reward List and the balance
+// are read with lib/tokens.js (on focus, refresh and after anything that
+// can earn a token). A reward switched on in My quests shows under the
+// Nudges & Notes chip after the Notes with "Use it": a confirm, then the
+// existing redeem (once), a flat "Used <name>" toast, no Undo (there is no
+// refund). A use counts toward nothing (no moment, light or chip number).
+//
 // Grin / Give / Glow are display names in this mode only; the stored
 // values stay received / given / self (NATURE_LABELS is unchanged).
 // Nothing here is ever shown as missed or overdue: unfinished items simply
@@ -63,7 +70,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAuth } from '../contexts/AuthContext';
 import { supabase } from '../lib/supabase';
 import { C, withAlpha } from '../lib/theme';
-import { showSaveFailed } from '../lib/themedAlert';
+import { showSaveFailed, showAlert } from '../lib/themedAlert';
 import { localDateString, currentWeekStartISO, currentWeekStartDate, DEFAULT_WEEK_START_DAY } from '../lib/week';
 import { loadMomentsRange } from '../lib/exploreCalendarData';
 import {
@@ -72,10 +79,11 @@ import {
 } from '../lib/exploreMoments';
 import { listRecentGoalLogs } from '../lib/goalLogs';
 import { insertQuickTickle, forgetQuickTickle } from '../lib/quickTickle';
+import { fetchTokenBalance, fetchWishlistItems, redeemWishlistItem } from '../lib/tokens';
 import { removeUntouchedQuickNote, exploreUndoNote } from '../lib/exploreNudgeUntick';
 import {
   loadPicks, savePicks, insertGoalStep, deleteGoalStep, buildTodayList, buildTodayGroups, goalActivity,
-  orderTodayGroups, joinTodayGroups, todayItemDone, buildTodayNotes, emptyPicks, nudgeIdentity,
+  orderTodayGroups, joinTodayGroups, todayItemDone, buildTodayNotes, emptyPicks, nudgeIdentity, buildTodayRewards,
 } from '../lib/exploreHome';
 import { useRnrDay } from '../lib/useRnrDay';
 import { RNR_SLOTS, RNR_SLOT_LABELS, addPlacement } from '../lib/rnrs';
@@ -96,7 +104,7 @@ import QuickTickleToast from './QuickTickleToast';
 import ExploreRing from './ExploreRing';
 import ExploreVarietySheet from './ExploreVarietySheet';
 import VibeProgressCircles, { stateLevel } from './VibeProgressCircles';
-import ExploreMyQuests from './ExploreMyQuests';
+import ExploreMyQuests, { rewardCostText, rewardShortText } from './ExploreMyQuests';
 import ExploreTodayChips, { DEFAULT_TODAY_CHIP, todayChipOrDefault } from './ExploreTodayChips';
 import ExploreSenses from './ExploreSenses';
 import { sensesTriedOn } from '../lib/exploreSenses';
@@ -560,12 +568,15 @@ export default function ExploreHome() {
       loadTodayNotes();
       // Planned sense ideas' own words (same reasoning as loadTodayNotes).
       loadSensePlanNow();
+      // Rewards and the balance (same reasoning; tokens off reads nothing).
+      loadRewardsNow();
       // Leaving Home: no pop-up or toast left open.
       return () => {
         dismissNote();
         setGoalVibeFor(null);
         setGoalToast(null);
         setPlanToast(null);
+        setRewardToast(null);
         // Tap to log: no toast or sweep left over on return.
         setQuickToast(null);
         pendingSweepRef.current = null;
@@ -582,6 +593,7 @@ export default function ExploreHome() {
       setGoalToast(null);
       setPlanToast(null);
       setQuickToast(null);
+      setRewardToast(null);
       lastNoteRef.current = { id: day.noteToast.id, placementId: day.noteToast.placementId };
     }
   }, [day.noteToast]);
@@ -662,6 +674,91 @@ export default function ExploreHome() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [weekMoments]);
 
+  // --- Rewards (the Reward List) on Today's ------------------------------
+  // After every other hook, so their order is unchanged. Only while Tokens
+  // & Rewards is on. rewardsData: { state: 'idle' | 'loaded', items (the
+  // Reward List, cost order, or null before the first answer), balance,
+  // using (id of the reward being used, or null) }. rewardRef: { busy (a
+  // use on its way: every "Use it" waits), request (stale answers are
+  // dropped), tokensOn (the latest value, for loads started from the
+  // focus effect) }. rewardToast: { id, label, message } for "Used <name>"
+  // / "Not enough tokens right now.", or null. A use counts toward
+  // nothing: no moment, light, ring, circle, calendar or chip number.
+  const [rewardsData, setRewardsData] = useState({ state: 'idle', items: null, balance: 0, using: null });
+  const rewardRef = useRef({ busy: false, request: 0, tokensOn: true });
+  const [rewardToast, setRewardToast] = useState(null);
+  rewardRef.current.tokensOn = tokensOn;
+
+  // The balance and the Reward List in one go (lib/tokens.js, as R&R
+  // Home and the Reward List read them). Tokens off: nothing is read. A
+  // failure keeps what was there (Rewards are optional; no error line).
+  async function loadRewardsNow() {
+    if (!userId || !rewardRef.current.tokensOn) return;
+    const request = ++rewardRef.current.request;
+    try {
+      const [balance, items] = await Promise.all([fetchTokenBalance(), fetchWishlistItems()]);
+      if (request !== rewardRef.current.request || !mountedRef.current) return;
+      setRewardsData((prev) => ({ ...prev, state: 'loaded', items: Array.isArray(items) ? items : [], balance }));
+    } catch (err) {
+      console.warn('ExploreHome: rewards load failed', err?.code || err?.message);
+    }
+  }
+
+  // "Use it": the same confirm as the Reward List's redeem, in Explore's
+  // words. Nothing while another use is on its way.
+  function confirmUseReward(item) {
+    if (rewardRef.current.busy) return;
+    const { label, cost } = item.reward;
+    showAlert(
+      `Use "${label}"?`,
+      `This uses ${rewardCostText(cost)}. It stays on your list.`,
+      [
+        { text: 'Keep', style: 'cancel' },
+        { text: 'Use', onPress: () => spendReward(item.reward) },
+      ]
+    );
+  }
+
+  // Spends the reward's tokens with the existing redeem (lib/tokens.js
+  // redeemWishlistItem, once). No Undo: there is no refund.
+  async function spendReward(reward) {
+    if (rewardRef.current.busy || !rewardRef.current.tokensOn) return;
+    rewardRef.current.busy = true;
+    setRewardsData((prev) => ({ ...prev, using: reward.id }));
+    let result = null;
+    let failed = false;
+    try {
+      result = await redeemWishlistItem(reward.id);
+    } catch (err) {
+      console.warn('ExploreHome: reward use failed', err?.code || err?.message);
+      failed = true;
+    }
+    rewardRef.current.busy = false;
+    if (!mountedRef.current) return;
+    setRewardsData((prev) => ({
+      ...prev,
+      using: null,
+      balance: result?.redeemed && Number.isFinite(result.balance) ? result.balance : prev.balance,
+    }));
+    if (failed) {
+      showSaveFailed();
+      return;
+    }
+    if (result?.redeemed || result?.reason === 'insufficient_balance') {
+      // Only one toast at a time: this one replaces the others.
+      clearNoteToast();
+      setGoalToast(null);
+      setPlanToast(null);
+      setQuickToast(null);
+      setRewardToast({
+        id: `${Date.now()}`,
+        label: reward.label,
+        message: result.redeemed ? `Used ${reward.label}` : 'Not enough tokens right now.',
+      });
+    }
+    loadRewardsNow();
+  }
+
   async function logVibe(key) {
     if (!userId || quickBusyRef.current) return;
     quickBusyRef.current = true;
@@ -686,6 +783,7 @@ export default function ExploreHome() {
     clearNoteToast();
     setGoalToast(null);
     setPlanToast(null);
+    setRewardToast(null);
     setQuickToast({ id: data.id, label: EXPLORE_VIBE_LABELS[key] });
     pendingSweepRef.current = canSweep && !reduceMotion
       ? { key, fromState, fromFraction, request: momentsRequestRef.current + 1 }
@@ -722,6 +820,7 @@ export default function ExploreHome() {
     clearNoteToast();
     setGoalToast(null);
     setQuickToast(null);
+    setRewardToast(null);
     setPlanToast({ id: `${Date.now()}`, label: RNR_SLOT_LABELS[slot] });
   }
 
@@ -825,7 +924,7 @@ export default function ExploreHome() {
     try {
       await Promise.allSettled([
         refreshProfile(), loadEntries(), reloadDay(), loadTrackers(), loadPicksNow(), loadGoals(), loadGoalLogs(),
-        loadWeekMoments(), loadTodayNotes(), loadSensePlanNow(),
+        loadWeekMoments(), loadTodayNotes(), loadSensePlanNow(), loadRewardsNow(),
       ]);
     } finally {
       setRefreshing(false);
@@ -849,9 +948,11 @@ export default function ExploreHome() {
     clearNoteToast();
     setPlanToast(null);
     setQuickToast(null);
+    setRewardToast(null);
     setGoalToast({ id: data.id, label: EXPLORE_VIBE_LABELS[nature] });
     loadEntries();
     loadWeekMoments();
+    loadRewardsNow();
   }
 
   async function handleGoalUndo() {
@@ -866,6 +967,7 @@ export default function ExploreHome() {
     }
     loadEntries();
     loadWeekMoments();
+    loadRewardsNow();
   }
 
   // The nudge actions (lib/useRnrDay.js), each followed by a moments
@@ -889,14 +991,18 @@ export default function ExploreHome() {
       await day.requestDone(p);
     }
     loadWeekMoments();
+    // A done nudge can earn a token: the rewards and balance follow.
+    loadRewardsNow();
   }
   async function nudgePickVibe(nature) {
     await day.pickVibe(nature);
     loadWeekMoments();
+    loadRewardsNow();
   }
   async function nudgeJustMarkDone() {
     await day.justMarkDone();
     loadWeekMoments();
+    loadRewardsNow();
   }
   // The Quick Note toast's Undo: the existing undoNote, then the same
   // guarded removal by placement id as the card's tick, so the note is
@@ -909,6 +1015,7 @@ export default function ExploreHome() {
     const { error } = await exploreUndoNote(day, userId, shown, lastNote);
     if (error) console.warn('ExploreHome: Quick Note undo clean-up failed', error?.code || error?.message);
     loadWeekMoments();
+    loadRewardsNow();
   }
 
   // --- Vibes ------------------------------------------------------------
@@ -988,6 +1095,9 @@ export default function ExploreHome() {
   // under the Nudges & Notes chip after the Nudges. Not in chipCounts.
   const todayNotes = dayNotes && dayNotes.date === today ? dayNotes.notes : [];
   const noteItems = buildTodayNotes({ notes: todayNotes, picks: picks || null, today });
+  // Today's switched-on Rewards (after the Notes, same chip), only while
+  // tokens are on and the list has loaded. Not in chipCounts.
+  const rewardItems = buildTodayRewards(picks || null, rewardsData.items || [], rewardsData.balance, tokensOn);
   const chipCounts = {
     nudges: todayGroups.nudges.length,
     goals: todayGroups.goals.length,
@@ -1129,7 +1239,44 @@ export default function ExploreHome() {
     );
   }
 
+  // A Reward: its icon, name and cost, and a "Use it" pill (R&R pill:
+  // 30dp, 7dp slop above and below, radius 15). Out of reach: the pill is
+  // off and the detail says how many more tokens. Every pill waits while
+  // a use is on its way.
+  function renderReward(item) {
+    const r = item.reward;
+    const costText = rewardCostText(r.cost);
+    const detail = item.affordable ? costText : rewardShortText(item.short);
+    const disabled = !item.affordable || !!rewardsData.using;
+    return (
+      <View key={item.id} style={styles.card}>
+        <CardTop
+          icon={r.icon || 'gift-outline'}
+          kind="Reward"
+          title={r.label}
+          detail={detail}
+          tick={(
+            <View style={styles.useWrap}>
+              <TouchableOpacity
+                style={[styles.usePill, disabled && styles.usePillDisabled]}
+                hitSlop={PILL_HIT_SLOP}
+                onPress={disabled ? undefined : () => confirmUseReward(item)}
+                activeOpacity={disabled ? 1 : 0.7}
+                accessibilityRole="button"
+                accessibilityState={{ disabled }}
+                accessibilityLabel={item.affordable ? `Use ${r.label}, ${costText}` : `Use ${r.label}, ${costText}, ${detail}`}
+              >
+                <Text style={styles.usePillText} maxFontSizeMultiplier={1.3} numberOfLines={1}>Use it</Text>
+              </TouchableOpacity>
+            </View>
+          )}
+        />
+      </View>
+    );
+  }
+
   function renderItem(item) {
+    if (item.type === 'reward') return renderReward(item);
     if (item.type === 'note') return renderNote(item);
     if (item.type === 'nudge') return renderNudge(item);
     if (item.type === 'goal') return renderGoal(item);
@@ -1175,8 +1322,9 @@ export default function ExploreHome() {
   }
 
   function renderTodayTab() {
-    // Nudges & Notes: the Nudges, then the switched-on Notes.
-    if (shownChip === 'nudges') return renderTodayGroup([...todayGroups.nudges, ...noteItems]);
+    // Nudges & Notes: the Nudges, then the switched-on Notes, then the
+    // switched-on Rewards.
+    if (shownChip === 'nudges') return renderTodayGroup([...todayGroups.nudges, ...noteItems, ...rewardItems]);
     return renderTodayGroup(todayGroups[shownChip]);
   }
 
@@ -1274,9 +1422,12 @@ export default function ExploreHome() {
               weekCounts={goalWeekCounts}
               picks={picks || null}
               defaultItems={defaultToday.items}
-              todayCount={todayItems.length + noteItems.length}
+              todayCount={todayItems.length + noteItems.length + rewardItems.length}
               onChangePicks={changePicks}
               notes={todayNotes}
+              rewardsOn={tokensOn}
+              rewards={rewardsData.items}
+              balance={rewardsData.balance}
             />
           )}
           {tab === 'explore' && <ExploreSenses userId={userId} scrollRef={scrollRef} onPlanIdea={planIdea} />}
@@ -1328,6 +1479,14 @@ export default function ExploreHome() {
         onUndo={quickUndo}
         onTimeout={() => setQuickToast(null)}
         style={[styles.noteToast, styles.quickLogToast, { bottom: tabBarHeight + 12 }]}
+      />
+      {/* A Reward used: "Used <name>" (or "Not enough tokens right now."),
+          no Undo (there is no refund), no Tickle it, flat. */}
+      <QuickTickleToast
+        toast={rewardToast}
+        message={rewardToast ? rewardToast.message : undefined}
+        onTimeout={() => setRewardToast(null)}
+        style={[styles.noteToast, styles.planToast, { bottom: tabBarHeight + 12 }]}
       />
 
       <QuickTicklePopover
@@ -1441,4 +1600,13 @@ const styles = StyleSheet.create({
   planToast: { minHeight: 44, paddingRight: 16, shadowOpacity: 0, elevation: 0 },
   // Tap-to-log toast: the shared toast, flat.
   quickLogToast: { shadowOpacity: 0, elevation: 0 },
+  // Reward card's "Use it": the R&R pill (30dp, radius 15, outlined), its
+  // 7dp slop above and below kept inside the card's 10dp padding.
+  useWrap: { marginLeft: 8, marginRight: 8, flexShrink: 0 },
+  usePill: {
+    minHeight: PILL_HEIGHT, paddingHorizontal: 16, borderRadius: PILL_HEIGHT / 2, borderWidth: 1,
+    borderColor: CONTROL, alignItems: 'center', justifyContent: 'center',
+  },
+  usePillDisabled: { opacity: 0.45 },
+  usePillText: { fontSize: 14, fontWeight: '700', color: CONTROL },
 });

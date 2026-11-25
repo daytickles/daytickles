@@ -14,6 +14,12 @@
 // any, a "Notes" list under the Nudges, one switch per Note (picked by the
 // Note's id). A Note counts toward nothing; it only shows on Today's.
 //
+// Rewards (the Reward List, while Tokens & Rewards is on): a "Rewards"
+// list after the Notes with the rewards affordable now plus any already
+// switched on, one switch each (picked by the reward's id). A switched-on
+// reward shows on Today's with a "Use it" button; it counts toward
+// nothing else.
+//
 // Planned "Tickle your senses" ideas (lib/exploreSensePlan.js) are nudges
 // too: one row per built-in idea (its words); all own ideas of one sense
 // share one row, "Your own <Sense> ideas" (they share one tile identity).
@@ -37,6 +43,14 @@ const TEXT = '#685F58';
 const CONTROL = '#756B63';
 const LIGHTER = '#A69A8D';
 const PILL_BG = '#F3E8D6';
+
+// "1 token" / "<n> tokens", and "<N> more tokens to go" (Rewards).
+export function rewardCostText(n) {
+  return `${n} ${n === 1 ? 'token' : 'tokens'}`;
+}
+export function rewardShortText(n) {
+  return `${n} more ${n === 1 ? 'token' : 'tokens'} to go`;
+}
 
 function trackerSubtitle(t) {
   if (t.method === 'words') return 'Words';
@@ -105,9 +119,13 @@ function PickRow({ name, subtitle, on, disabled, onToggle, a11yLabel }) {
 // picks: stored picks or null. defaultItems: Today's list built with
 // picks null. todayCount: how many items Today's shows now (Notes too).
 // notes (optional): today's Notes; absent or empty = no Notes list.
+// rewardsOn (optional, Tokens & Rewards on) + rewards (the Reward List,
+// or null before it has loaded) + balance: a "Rewards" section after the
+// Notes. Without rewardsOn there is no Rewards section at all.
 export default function ExploreMyQuests({
   placements, trackers, trackersState, goals, goalsState, weekCounts,
   picks, defaultItems, todayCount, onChangePicks, notes,
+  rewards, rewardsOn, balance,
 }) {
   // The Goals screen's own cap (lib/goalCap.js), for the limit line under
   // "+ Add a Goal". goals are the active Goals ExploreHome loaded.
@@ -125,6 +143,44 @@ export default function ExploreMyQuests({
     const isOn = list.includes(id);
     const next = { ...emptyPicks(), ...base, [kind]: isOn ? list.filter((v) => v !== id) : [...list, id] };
     onChangePicks(next);
+  }
+
+  // Rewards (Reward List): the ones affordable now, plus any already
+  // switched on (so one out of reach can still be switched off), in the
+  // list's cost order. Only while Tokens & Rewards is on; nothing until
+  // the list has loaded.
+  function renderRewards() {
+    const list = Array.isArray(rewards) ? rewards : null;
+    const have = Number.isFinite(balance) ? balance : 0;
+    const onIds = effective.rewards || [];
+    const rows = (list || []).filter((r) => r && (r.cost <= have || onIds.includes(r.id)));
+    return (
+      <>
+        <SectionHead title="Rewards">
+          <Chip label="Reward List ›" a11yLabel="Reward List. Opens your Reward List." onPress={() => router.push('/wishlist')} />
+        </SectionHead>
+        {list && list.length === 0 && (
+          <Text style={styles.none} maxFontSizeMultiplier={1.3}>No rewards yet.</Text>
+        )}
+        {list && list.length > 0 && rows.length === 0 && (
+          <Text style={styles.none} maxFontSizeMultiplier={1.3}>{`None you can use yet. Your tokens: ${have}.`}</Text>
+        )}
+        {rows.map((r) => {
+          const short = r.cost - have;
+          const subtitle = short > 0 ? rewardShortText(short) : rewardCostText(r.cost);
+          return (
+            <PickRow
+              key={r.id}
+              name={r.label}
+              subtitle={subtitle}
+              on={onIds.includes(r.id)}
+              onToggle={() => toggle('rewards', r.id)}
+              a11yLabel={`Show Reward on Today's: ${r.label}, ${subtitle}`}
+            />
+          );
+        })}
+      </>
+    );
   }
 
   return (
@@ -167,6 +223,8 @@ export default function ExploreMyQuests({
           ))}
         </>
       )}
+
+      {rewardsOn && renderRewards()}
 
       <SectionHead title="Trackers">
         <Chip label="+ New tracker" onPress={() => router.push('/tracker-new')} />
