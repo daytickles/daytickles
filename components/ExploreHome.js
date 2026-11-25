@@ -83,13 +83,14 @@ import { fetchTokenBalance, fetchWishlistItems, redeemWishlistItem } from '../li
 import { removeUntouchedQuickNote, exploreUndoNote } from '../lib/exploreNudgeUntick';
 import {
   loadPicks, savePicks, insertGoalStep, deleteGoalStep, buildTodayList, buildTodayGroups, goalActivity,
-  orderTodayGroups, joinTodayGroups, todayItemDone, buildTodayNotes, emptyPicks, nudgeIdentity, buildTodayRewards,
+  orderTodayGroups, joinTodayGroups, todayItemDone, buildTodayNotes, buildTodayRewards,
 } from '../lib/exploreHome';
 import { useRnrDay } from '../lib/useRnrDay';
 import { RNR_SLOTS, RNR_SLOT_LABELS, addPlacement, fetchMyTiles } from '../lib/rnrs';
 import {
   loadPins, savePins, pinItem, unpinItem, pinnedIdSet, pinTargetFor, placementTargetFor, findOpenPlacement,
   slotForNow, buildPinnedItems, dropPinnedNudges,
+  withoutPinnedNotes, notePinId, ownPinId, ownIdOfPin, findOpenOwnPlacement, tickNote, noteReadToday,
 } from '../lib/explorePins';
 import {
   isSensePlacement, senseLabelFor, senseNameOfPlacement, senseIdeaParamFor, senseStarterKey, isDuplicatePlan,
@@ -111,7 +112,7 @@ import VibeProgressCircles, { stateLevel } from './VibeProgressCircles';
 import ExploreMyQuests, { rewardCostText, rewardShortText } from './ExploreMyQuests';
 import ExploreTodayChips, { DEFAULT_TODAY_CHIP, todayChipOrDefault } from './ExploreTodayChips';
 import ExploreSenses from './ExploreSenses';
-import { sensesTriedOn } from '../lib/exploreSenses';
+import { sensesTriedOn, loadOwnIdeas } from '../lib/exploreSenses';
 import { fetchDayNotes, setNoteDone } from '../lib/rnrNotes';
 
 const VIBE_COLOURS = { received: '#4B5A40', given: '#425762', self: '#6B5420' };
@@ -577,6 +578,8 @@ export default function ExploreHome() {
       // Pins and the own tiles their labels come from (same reasoning).
       loadPinsNow();
       loadMyTilesNow();
+      // Own sense ideas, for pinned own ideas' words (same reasoning).
+      loadOwnIdeasNow();
       // Leaving Home: no pop-up or toast left open.
       return () => {
         dismissNote();
@@ -708,6 +711,19 @@ export default function ExploreHome() {
   const pinBusyRef = useRef(new Set());
   const pinsRef = useRef(null);
   pinsRef.current = pins;
+
+  // --- Pins, slice 2: own sense ideas ------------------------------------
+  // After every other hook, so their order is unchanged. ownIdeas: the
+  // person's own sense ideas (lib/exploreSenses.js loadOwnIdeas), null
+  // until read; a pinned own idea shows their live words. They change on
+  // the Tickle your senses tab, so they are read again whenever the tab
+  // changes (and on focus / pull to refresh).
+  const [ownIdeas, setOwnIdeas] = useState(null);
+  useEffect(() => {
+    loadOwnIdeasNow();
+    // Only a tab change or another user reads them again.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tab, userId]);
 
   // The balance and the Reward List in one go (lib/tokens.js, as R&R
   // Home and the Reward List read them). Tokens off: nothing is read. A
@@ -844,19 +860,6 @@ export default function ExploreHome() {
     setPlanToast({ id: `${Date.now()}`, label: RNR_SLOT_LABELS[slot] });
   }
 
-  // A planned idea is a "do it today": switch it ON for Today's with the
-  // same picks change My quests' switch makes (changePicks -> the stored
-  // picks). Only when picks are set (null already shows every placed
-  // nudge; undefined = not read yet); never turns anything off; nothing
-  // when it is already on. The identity is the existing tile identity
-  // (lib/exploreHome.js nudgeIdentity): 'starter:sense-see-3', or
-  // 'starter:sense-own-<sense>' for every own idea of that sense.
-  function switchOnForToday(starterKey) {
-    const id = nudgeIdentity({ starter_key: starterKey });
-    if (!picks || !id || picks.nudges.includes(id)) return;
-    changePicks({ ...emptyPicks(), ...picks, nudges: [...picks.nudges, id] });
-  }
-
   // The "Nudge" pill's slot pick (components/ExploreSenses.js onPlanIdea):
   // puts the idea on TODAY in that slot as an ordinary placement
   // (addPlacement, the same steps as useRnrDay's add, but keeping the new
@@ -864,6 +867,9 @@ export default function ExploreHome() {
   // 'sense-own-<sense>', earns_tokens false. Already there (same slot,
   // not skipped): adds nothing, same toast. An own idea's id and words go
   // in this phone's map by the new placement id (fire-and-forget).
+  // The idea is NOT switched on: it is listed in My quests' Nudges, off,
+  // until the person switches it on (or pins it); only then is it on
+  // Today's.
   // Returns 'added' | 'duplicate' | 'failed'.
   async function planIdea(idea, slot) {
     const starterKey = senseStarterKey(idea);
@@ -872,7 +878,6 @@ export default function ExploreHome() {
     try {
       const planDate = localDateString(0);
       if (isDuplicatePlan({ placements: day.placements, planMap, idea, slot, today: planDate })) {
-        switchOnForToday(starterKey);
         showPlanToast(slot);
         return 'duplicate';
       }
@@ -892,7 +897,6 @@ export default function ExploreHome() {
           console.warn('ExploreHome: planned own idea has no placement id; its words are not kept');
         }
       }
-      switchOnForToday(starterKey);
       showPlanToast(slot);
       return 'added';
     } finally {
@@ -942,8 +946,34 @@ export default function ExploreHome() {
   // --- Pins ---------------------------------------------------------------
   async function loadPinsNow() {
     if (!userId) return;
-    const next = await loadPins(userId);
+    const next = await loadPins(userId, localDateString(0));
     if (mountedRef.current) setPins(next);
+  }
+
+  // The own sense ideas (never throws; a failed read gives none, so a
+  // pinned own idea just shows no card).
+  async function loadOwnIdeasNow() {
+    if (!userId) return;
+    const list = await loadOwnIdeas(userId);
+    if (mountedRef.current) setOwnIdeas(Array.isArray(list) ? list : []);
+  }
+
+  // Slice 2: "Pin" beside a Note in My quests keeps a copy of its words.
+  function handlePinNote(note) {
+    if (!userId || !note?.id || pinsRef.current === null) return;
+    commitPin({ kind: 'note', id: notePinId(note.id), text: note.note_text || '' }, false);
+  }
+
+  // Slice 2: a pinned Note's "Read": marks it read for today on this phone
+  // only, once a day. It counts toward nothing (no moment, ring, circle,
+  // calendar, chip, token, placement or server write).
+  function handleNoteRead(pin) {
+    if (!userId || !pin?.id || pinsRef.current === null) return;
+    const todayNow = localDateString(0);
+    if (noteReadToday(pinsRef.current, pin.id, todayNow)) return;
+    const next = tickNote(pinsRef.current, pin.id, todayNow);
+    setPins(next);
+    savePins(userId, next);
   }
 
   // The user's own tiles (lib/rnrs.js, not archived). A failed read keeps
@@ -966,9 +996,12 @@ export default function ExploreHome() {
 
   // "Pin" in My quests. A nudge, while tokens are on: first ask whether
   // each use earns a token (No is the default). A sense idea never earns
-  // through its pin (Try it gives its own token).
-  function handlePin(placement) {
-    const target = pinTargetFor(placement);
+  // through its pin (Try it gives its own token). rowKey (My quests' row
+  // key): an own sense idea's row is 'own:<own idea id>', which is also
+  // its pin id.
+  function handlePin(placement, rowKey) {
+    const ownId = ownIdOfPin(rowKey);
+    const target = ownId ? { kind: 'sense', id: ownPinId(ownId) } : pinTargetFor(placement);
     if (!userId || !target || pinsRef.current === null) return;
     if (target.kind === 'nudge' && tokensOn) {
       showAlert('Earn a token each time you use it?', undefined, [
@@ -1001,6 +1034,11 @@ export default function ExploreHome() {
     pinBusyRef.current.add(pin.id);
     try {
       const todayNow = localDateString(0);
+      // Slice 2: an own sense idea (see runOwnPin).
+      if (ownIdOfPin(pin.id)) {
+        await runOwnPin(pin, todayNow);
+        return;
+      }
       let row = findOpenPlacement(day.placements, todayNow, pin.id);
       if (!row) {
         const { starterKey, tileId } = placementTargetFor(pin);
@@ -1031,12 +1069,44 @@ export default function ExploreHome() {
     }
   }
 
+  // Slice 2: a pinned own sense idea. Today's open placement for THIS own
+  // idea (plan map) is used when there is one; otherwise a new one is added
+  // the way the Nudge pill's planIdea does it: starter_key
+  // 'sense-own-<sense>', earns_tokens false, and the own idea's id and
+  // words in this phone's plan map by the new placement id. Then Try it
+  // with sensePlacement. Called inside runPin's busy guard.
+  async function runOwnPin(pin, todayNow) {
+    const ownId = ownIdOfPin(pin.id);
+    const idea = (ownIdeas || []).find((o) => o && o.id === ownId);
+    if (!idea) return;
+    let row = findOpenOwnPlacement(day.placements, todayNow, ownId, planMap);
+    if (!row) {
+      const { data, error } = await addPlacement(userId, {
+        planDate: todayNow, slot: slotForNow(new Date()), starterKey: `sense-own-${idea.sense}`, tileId: null, earnsTokens: false,
+      });
+      if (error || !data) {
+        console.warn('ExploreHome: using a pin failed', error?.code || error?.message);
+        showSaveFailed();
+        return;
+      }
+      day.setPlacements((prev) => [...prev, data]);
+      if (data.id) {
+        const entry = { ownId, sense: idea.sense, text: idea.text };
+        setPlanMap((m) => ({ ...m, [data.id]: entry }));
+        rememberSensePlan(userId, { placementId: data.id, ...entry }).catch(() => {});
+      }
+      row = data;
+    }
+    router.push({ pathname: '/quick-quest', params: { senseIdea: ownId, sensePlacement: row.id } });
+  }
+
   async function handleRefresh() {
     setRefreshing(true);
     try {
       await Promise.allSettled([
         refreshProfile(), loadEntries(), reloadDay(), loadTrackers(), loadPicksNow(), loadGoals(), loadGoalLogs(),
         loadWeekMoments(), loadTodayNotes(), loadSensePlanNow(), loadRewardsNow(), loadPinsNow(), loadMyTilesNow(),
+        loadOwnIdeasNow(),
       ]);
     } finally {
       setRefreshing(false);
@@ -1189,9 +1259,17 @@ export default function ExploreHome() {
   const loadedTrackers = trackersState === 'loaded' ? trackers : [];
   const loadedGoals = goalsState === 'loaded' ? goals : [];
   const { weekCounts: goalWeekCounts, doneToday: goalsDoneToday } = goalActivity(entries, goalLogs, weekStartDay, today);
-  const defaultToday = buildTodayList({ placements: day.placements, trackers: loadedTrackers, goals: loadedGoals, picks: null });
+  // Own sense ideas are picked per idea through the plan map; an entry whose
+  // own idea has been removed (once the own ideas are read) is left out, so
+  // that idea has no My quests row and never shows on Today's.
+  const livePlanMap = Array.isArray(ownIdeas)
+    ? Object.fromEntries(Object.entries(planMap).filter(([, e]) => ownIdeas.some((o) => o && o.id === e?.ownId)))
+    : planMap;
+  const defaultToday = buildTodayList({
+    placements: day.placements, trackers: loadedTrackers, goals: loadedGoals, picks: null, planMap: livePlanMap,
+  });
   const { emptyByChoice } = buildTodayList({
-    placements: day.placements, trackers: loadedTrackers, goals: loadedGoals, picks: picks || null,
+    placements: day.placements, trackers: loadedTrackers, goals: loadedGoals, picks: picks || null, planMap: livePlanMap,
   });
   // The same items by type, for the Nudges / Goals / Trackers chips
   // (lib/exploreHome.js buildTodayGroups, same rules as above). Inside
@@ -1204,21 +1282,27 @@ export default function ExploreHome() {
   // the ordinary Nudges (dropPinnedNudges, with picks null or set), so a
   // use never shows twice. Each pinned nudge or sense idea counts 1 in the
   // chip number however often it is used.
+  // Slice 2: pinned Notes come after the pinned nudges (buildPinnedItems
+  // puts them last), a pinned Note isn't also an ordinary Note card
+  // (withoutPinnedNotes), and a pinned own idea's placements leave the
+  // ordinary Nudges too (by the plan map). Pinned Notes are NOT in the chip
+  // number, like every other Note.
   const pinnedIds = pinnedIdSet(pins);
-  const pinnedItems = pins ? buildPinnedItems(pins, day.placements, myTiles, today) : [];
+  const pinnedItems = pins ? buildPinnedItems(pins, day.placements, myTiles, today, { ownIdeas, planMap }) : [];
+  const pinnedNudgeCount = pinnedItems.filter((item) => item.pin.kind !== 'note').length;
   const todayGroups = orderTodayGroups(dropPinnedNudges(buildTodayGroups({
-    placements: day.placements, trackers: loadedTrackers, goals: loadedGoals, picks: picks || null,
-  }), pinnedIds), isTodayItemDone);
+    placements: day.placements, trackers: loadedTrackers, goals: loadedGoals, picks: picks || null, planMap: livePlanMap,
+  }), pinnedIds, planMap), isTodayItemDone);
   const todayItems = joinTodayGroups(todayGroups);
   // Today's switched-on Notes (only the ones read for `today`), shown
   // under the Nudges & Notes chip after the Nudges. Not in chipCounts.
   const todayNotes = dayNotes && dayNotes.date === today ? dayNotes.notes : [];
-  const noteItems = buildTodayNotes({ notes: todayNotes, picks: picks || null, today });
+  const noteItems = withoutPinnedNotes(buildTodayNotes({ notes: todayNotes, picks: picks || null, today }), pinnedIds);
   // Today's switched-on Rewards (after the Notes, same chip), only while
   // tokens are on and the list has loaded. Not in chipCounts.
   const rewardItems = buildTodayRewards(picks || null, rewardsData.items || [], rewardsData.balance, tokensOn);
   const chipCounts = {
-    nudges: todayGroups.nudges.length + pinnedItems.length,
+    nudges: todayGroups.nudges.length + pinnedNudgeCount,
     goals: todayGroups.goals.length,
     trackers: todayGroups.trackers.length,
   };
@@ -1436,7 +1520,41 @@ export default function ExploreHome() {
     );
   }
 
+  // Slice 2: a pinned Note, in the Note card's dotted style: its copied
+  // words and a "Read" pill (R&R pill) that marks it read for today, once a
+  // day; then it reads "Read today" and does nothing. Counts toward nothing.
+  function renderPinnedNote(item) {
+    const { pin, label, read } = item;
+    return (
+      <View key={item.id} style={[styles.card, styles.noteCard]}>
+        <CardTop
+          icon="pin-outline"
+          kind="Pinned Note"
+          title={label}
+          tick={(
+            <View style={styles.useWrap}>
+              <TouchableOpacity
+                style={[styles.usePill, read && styles.usePillDisabled]}
+                hitSlop={PILL_HIT_SLOP}
+                onPress={read ? undefined : () => handleNoteRead(pin)}
+                activeOpacity={read ? 1 : 0.7}
+                accessibilityRole="button"
+                accessibilityState={{ disabled: !!read }}
+                accessibilityLabel={read ? `Read today: ${label}` : `Mark as read today: ${label}`}
+              >
+                <Text style={styles.usePillText} maxFontSizeMultiplier={1.3} numberOfLines={1}>
+                  {read ? 'Read today' : 'Read'}
+                </Text>
+              </TouchableOpacity>
+            </View>
+          )}
+        />
+      </View>
+    );
+  }
+
   function renderItem(item) {
+    if (item.type === 'pin' && item.pin.kind === 'note') return renderPinnedNote(item);
     if (item.type === 'pin') return renderPinned(item);
     if (item.type === 'reward') return renderReward(item);
     if (item.type === 'note') return renderNote(item);
@@ -1596,6 +1714,9 @@ export default function ExploreHome() {
               pinTargetFor={pinTargetFor}
               onPin={handlePin}
               onUnpin={handleUnpin}
+              onPinNote={handlePinNote}
+              planMap={livePlanMap}
+              ownIdeas={ownIdeas}
             />
           )}
           {tab === 'explore' && <ExploreSenses userId={userId} scrollRef={scrollRef} onPlanIdea={planIdea} />}

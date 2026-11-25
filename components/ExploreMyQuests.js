@@ -21,8 +21,12 @@
 // nothing else.
 //
 // Planned "Tickle your senses" ideas (lib/exploreSensePlan.js) are nudges
-// too: one row per built-in idea (its words); all own ideas of one sense
-// share one row, "Your own <Sense> ideas" (they share one tile identity).
+// too: one row per built-in idea (its words). Without planMap all own ideas
+// of one sense share one row, "Your own <Sense> ideas" (one tile
+// identity); with planMap (Explore Home) each own idea is its own row with
+// its words, its own switch ('own:<own idea id>') and its own Pin pill.
+// A nudged idea starts off: it is on Today's only once switched on (or
+// pinned).
 //
 // Pins (optional props, lib/explorePins.js; without them nothing here
 // changes): a "Pinned" section at the top lists every pin with an "Unpin"
@@ -42,7 +46,7 @@ import { useAuth } from '../contexts/AuthContext';
 import { useGoalCap, goalLimitMessage } from '../lib/goalCap';
 import { RNR_SLOT_LABELS } from '../lib/rnrs';
 import {
-  emptyPicks, picksFromItems, uniqueNudgeRows, nudgeIdentity,
+  emptyPicks, picksFromItems, uniqueNudgeRows,
 } from '../lib/exploreHome';
 import { myQuestsNameFor } from '../lib/exploreSensePlan';
 
@@ -162,6 +166,13 @@ function PinnedRow({ name, subtitle, right, a11yLabel }) {
   );
 }
 
+// The Pinned section's subtitle for a pin's kind.
+function pinnedSubtitle(kind) {
+  if (kind === 'sense') return 'Tickle your senses · on Today\'s every day';
+  if (kind === 'note') return 'Note · on Today\'s every day';
+  return 'On Today\'s every day';
+}
+
 // placements: today's placements (useRnrDay). trackers / goals: lists
 // (goals = active Goals). weekCounts: Map goalId -> this week's count.
 // picks: stored picks or null. defaultItems: Today's list built with
@@ -172,13 +183,16 @@ function PinnedRow({ name, subtitle, right, a11yLabel }) {
 // Notes. Without rewardsOn there is no Rewards section at all.
 // pinned (optional, Pins): Today's pinned cards' items (lib/explorePins.js
 // buildPinnedItems: { id, pin, label }); with it, pinTargetFor(placement)
-// -> { kind, id } or null, onPin(placement) and onUnpin(pinId). Without
+// -> { kind, id } or null, onPin(placement) and onUnpin(pinId); and
+// (slice 2) onPinNote(note) for a Pin pill beside each Note; planMap (own
+// sense ideas by placement id, removed ideas left out) and ownIdeas (their
+// live words) for one row per own idea. onPin(placement, rowKey). Without
 // `pinned` there are no pins here at all.
 export default function ExploreMyQuests({
   placements, trackers, trackersState, goals, goalsState, weekCounts,
   picks, defaultItems, todayCount, onChangePicks, notes,
   rewards, rewardsOn, balance,
-  pinned, pinTargetFor, onPin, onUnpin,
+  pinned, pinTargetFor, onPin, onUnpin, onPinNote, planMap, ownIdeas,
 }) {
   // The Goals screen's own cap (lib/goalCap.js), for the limit line under
   // "+ Add a Goal". goals are the active Goals ExploreHome loaded.
@@ -186,7 +200,7 @@ export default function ExploreMyQuests({
   const { cap: goalCap, ready: goalCapReady } = useGoalCap(profile);
   const effective = picks || picksFromItems(defaultItems);
 
-  const nudgeRows = uniqueNudgeRows(placements);
+  const nudgeRows = uniqueNudgeRows(placements, planMap);
   const trackerRows = trackersState === 'loaded' ? trackers : [];
   const goalRows = goals || [];
   const pinsOn = Array.isArray(pinned);
@@ -203,7 +217,7 @@ export default function ExploreMyQuests({
           <PinnedRow
             key={item.id}
             name={item.label}
-            subtitle={item.pin?.kind === 'sense' ? 'Tickle your senses · on Today\'s every day' : 'On Today\'s every day'}
+            subtitle={pinnedSubtitle(item.pin?.kind)}
             right={(
               <PinPill
                 label="Unpin"
@@ -217,18 +231,64 @@ export default function ExploreMyQuests({
     );
   }
 
+  // Slice 2: one Note row. With pins: a pinned Note ('note:<id>', see
+  // lib/explorePins.js notePinId) shows "Pinned" and no switch; with
+  // onPinNote the others get a "Pin" pill beside the row. Without pins it
+  // is exactly the row HEAD drew.
+  function renderNoteRow(n) {
+    const words = n.note_text || '';
+    const subtitle = `${RNR_SLOT_LABELS[n.slot] || ''} · on today`;
+    const row = (extra) => (
+      <PickRow
+        key={n.id}
+        name={words}
+        subtitle={subtitle}
+        on={(effective.notes || []).includes(n.id)}
+        onToggle={() => toggle('notes', n.id)}
+        a11yLabel={`Show Note on Today's: ${words}`}
+        {...(extra ? { style: extra } : {})}
+      />
+    );
+    if (!pinsOn) return row();
+    if (pinnedIds.has(`note:${n.id}`)) {
+      return <PinnedRow key={n.id} name={words} subtitle={subtitle} a11yLabel={`${words}, pinned`} />;
+    }
+    if (!onPinNote) return row();
+    return (
+      <View key={n.id} style={styles.pinWrap}>
+        {row(styles.rowInWrap)}
+        <PinPill
+          label="Pin"
+          a11yLabel={`Pin ${words}: show on Today's every day`}
+          onPress={() => onPinNote(n)}
+        />
+      </View>
+    );
+  }
+
   // One nudge row. With pins: a pinned identity shows "Pinned" and no
   // switch; a pinnable one gets a "Pin" pill beside the row.
+  // An own sense idea's row ('own:<id>', only with planMap): its live words
+  // (ownIdeas), else the words the plan map kept.
+  function ownRowName(key, placement) {
+    const ownId = key.slice('own:'.length);
+    const live = Array.isArray(ownIdeas) ? ownIdeas.find((o) => o && o.id === ownId) : null;
+    return live?.text || planMap?.[placement.id]?.text || '';
+  }
+
   function renderNudgeRow({ key, placement }) {
-    const name = myQuestsNameFor(placement) || '';
+    const ownRow = typeof key === 'string' && key.startsWith('own:');
+    const name = (ownRow ? ownRowName(key, placement) : myQuestsNameFor(placement)) || '';
     const subtitle = `${RNR_SLOT_LABELS[placement.slot] || ''} · on today`;
-    // Without an extra style the row is exactly the one HEAD rendered.
+    // Without an extra style the row is exactly the one HEAD rendered. Its
+    // switch is the row key (the tile identity, or 'own:<id>' for an own
+    // idea).
     const row = (extra) => (
       <PickRow
         key={key}
         name={name}
         subtitle={subtitle}
-        on={effective.nudges.includes(nudgeIdentity(placement))}
+        on={effective.nudges.includes(key)}
         onToggle={() => toggle('nudges', key)}
         {...(extra ? { style: extra } : {})}
       />
@@ -237,15 +297,15 @@ export default function ExploreMyQuests({
     if (pinnedIds.has(key)) {
       return <PinnedRow key={key} name={name} subtitle={subtitle} a11yLabel={`${name}, pinned`} />;
     }
-    const target = pinTargetFor ? pinTargetFor(placement) : null;
-    if (!target) return row();
+    const canPin = ownRow || !!(pinTargetFor && pinTargetFor(placement));
+    if (!canPin) return row();
     return (
       <View key={key} style={styles.pinWrap}>
         {row(styles.rowInWrap)}
         <PinPill
           label="Pin"
           a11yLabel={`Pin ${name}: show on Today's every day`}
-          onPress={() => onPin && onPin(placement)}
+          onPress={() => onPin && onPin(placement, key)}
         />
       </View>
     );
@@ -319,16 +379,7 @@ export default function ExploreMyQuests({
       {Array.isArray(notes) && notes.length > 0 && (
         <>
           <SectionHead title="Notes" />
-          {notes.map((n) => (
-            <PickRow
-              key={n.id}
-              name={n.note_text || ''}
-              subtitle={`${RNR_SLOT_LABELS[n.slot] || ''} · on today`}
-              on={(effective.notes || []).includes(n.id)}
-              onToggle={() => toggle('notes', n.id)}
-              a11yLabel={`Show Note on Today's: ${n.note_text || ''}`}
-            />
-          ))}
+          {notes.map(renderNoteRow)}
         </>
       )}
 
