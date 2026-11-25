@@ -21,8 +21,20 @@
 // Columns are 52dp wide with 6dp between them, but may shrink when the
 // row doesn't fit (a 360dp phone leaves ~200dp beside the ring); the
 // labels then shrink to fit on one line instead of being cut off.
+//
+// Tap to log (Explore Home): an item with onLog becomes a button (the
+// whole column, plus hitSlop 7 above/below and 3 at each side, which
+// fills the 6dp gap without overlapping), says logLabel ("Log a Grin")
+// with the usual spoken words as its value, and gets a small flat "+"
+// on the circle's top-right corner. fill ({ id, from }) plays one sweep
+// from the old state up to the current one (about 450ms, ease-out, core
+// Animated, no native driver), only when "from" is lower; each new id
+// plays once. Items without onLog / fill look and read exactly as before.
 
-import { View, Text, StyleSheet, Platform } from 'react-native';
+import { useEffect, useRef } from 'react';
+import {
+  View, Text, StyleSheet, Platform, TouchableOpacity, Animated, Easing,
+} from 'react-native';
 import Svg, { Path, Circle as SvgCircle } from 'react-native-svg';
 
 const CIRCLE = 42;
@@ -31,6 +43,17 @@ const ICON = 18;
 const EMPTY_FILL = '#EADFCB';
 const ICON_ON_COLOUR = '#FFF8EC';
 const LABEL = '#685F58';
+// The fill sweep and the "+" mark.
+const FILL_MS = 450;
+const INNER = CIRCLE - BORDER * 2;
+const PLUS = 16;
+const LOG_HIT_SLOP = { top: 7, bottom: 7, left: 3, right: 3 };
+const STATE_LEVEL = { empty: 0, half: 1, full: 2 };
+
+// 0 / 1 / 2 for empty / half / full (unknown = empty).
+export function stateLevel(state) {
+  return STATE_LEVEL[state] || 0;
+}
 
 const STATE_WORDS = {
   empty: 'not reached yet',
@@ -92,22 +115,81 @@ function Icon({ name, color }) {
   );
 }
 
+// One sweep from level "from" up to "to" (0 / 1 / 2 = empty / half /
+// full): a flat Vibe-colour fill rising from the bottom of the circle.
+// Mounted once per sweep id (keyed by the caller); stopped on unmount.
+function FillSweep({ color, from, to }) {
+  const anim = useRef(new Animated.Value(from)).current;
+  useEffect(() => {
+    const run = Animated.timing(anim, {
+      toValue: to, duration: FILL_MS, easing: Easing.out(Easing.cubic), useNativeDriver: false,
+    });
+    run.start();
+    return () => run.stop();
+    // One sweep per mount (the caller keys it by the sweep id).
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  const height = anim.interpolate({ inputRange: [0, 2], outputRange: [0, INNER] });
+  return <Animated.View style={[styles.fill, { backgroundColor: color, height }]} />;
+}
+
+// The small flat "+" on a loggable circle. Decoration only.
+function PlusMark({ color }) {
+  return (
+    <View
+      style={[styles.plus, { backgroundColor: color }]}
+      pointerEvents="none"
+      accessible={false}
+      importantForAccessibility="no-hide-descendants"
+      accessibilityElementsHidden
+    >
+      <Svg width={8} height={8} viewBox="0 0 8 8">
+        <Path d="M4 1v6M1 4h6" stroke={ICON_ON_COLOUR} strokeWidth={1.8} strokeLinecap="round" />
+      </Svg>
+    </View>
+  );
+}
+
 function ProgressCircle({ item }) {
   const { label, color, state, icon } = item;
   const filled = state === 'full';
   const iconColor = state === 'empty' ? color : ICON_ON_COLOUR;
+  // A sweep only when it rises (from below the state now).
+  const sweep = item.fill && stateLevel(item.fill.from) < stateLevel(state) ? item.fill : null;
+  const inner = (
+    <View style={[styles.circle, { borderColor: color, backgroundColor: filled && !sweep ? color : EMPTY_FILL }]}>
+      {sweep
+        ? <FillSweep key={sweep.id} color={color} from={stateLevel(sweep.from)} to={stateLevel(state)} />
+        : state === 'half' && <View style={[styles.half, { backgroundColor: color }]} />}
+      <Icon name={icon} color={iconColor} />
+    </View>
+  );
+  const loggable = typeof item.onLog === 'function';
+  const Column = loggable ? TouchableOpacity : View;
+  const columnProps = loggable
+    ? {
+      onPress: item.onLog,
+      activeOpacity: 0.7,
+      hitSlop: LOG_HIT_SLOP,
+      accessibilityRole: 'button',
+      accessibilityLabel: item.logLabel || `Log a ${label}`,
+      accessibilityValue: { text: spokenLabel(item) },
+    }
+    : { accessibilityLabel: spokenLabel(item) };
   return (
-    <View
+    <Column
       style={styles.column}
       accessible
-      accessibilityLabel={spokenLabel(item)}
+      {...columnProps}
     >
-      <View style={styles.shadow}>
-        <View style={[styles.circle, { borderColor: color, backgroundColor: filled ? color : EMPTY_FILL }]}>
-          {state === 'half' && <View style={[styles.half, { backgroundColor: color }]} />}
-          <Icon name={icon} color={iconColor} />
+      {loggable ? (
+        <View style={styles.shadow}>
+          {inner}
+          <PlusMark color={color} />
         </View>
-      </View>
+      ) : (
+        <View style={styles.shadow}>{inner}</View>
+      )}
       <Text
         style={styles.label}
         numberOfLines={1}
@@ -127,14 +209,16 @@ function ProgressCircle({ item }) {
           {countLine(item.countToday, item.countWeek)}
         </Text>
       )}
-    </View>
+    </Column>
   );
 }
 
 // items: [{ key, label, color, icon: 'grin'|'give'|'glow'|'wildcard',
 // state: 'empty' | 'half' | 'full', a11yLabel? (replaces the spoken
 // "<label>: <state words>", e.g. for Wildcard, which has no target),
-// countToday? + countWeek? (numbers: the "<today> · <week>" line) }]
+// countToday? + countWeek? (numbers: the "<today> · <week>" line),
+// onLog? + logLabel? (tap to log, with the "+" mark), fill? ({ id, from }:
+// one sweep up to state) }]
 // caption?: one small line under the whole row, hidden from screen
 // readers.
 export default function VibeProgressCircles({ items, style, caption }) {
@@ -183,6 +267,14 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   half: { position: 'absolute', left: 0, right: 0, bottom: 0, height: (CIRCLE - BORDER * 2) / 2 },
+  // The sweep: from the bottom, full width, height animated 0 -> INNER.
+  fill: { position: 'absolute', left: 0, right: 0, bottom: 0 },
+  // Flat "+" in the circle box's top-right corner (outside the round
+  // circle itself, inside its 42dp box), cream ring to set it apart.
+  plus: {
+    position: 'absolute', top: 0, right: 0, width: PLUS, height: PLUS, borderRadius: PLUS / 2,
+    borderWidth: 1.5, borderColor: EMPTY_FILL, alignItems: 'center', justifyContent: 'center',
+  },
   label: { marginTop: 6, fontSize: 11.5, fontWeight: '700', color: LABEL, textAlign: 'center', alignSelf: 'stretch' },
   // The count line and the caption: 11sp, 14dp lines, label colour.
   small: { marginTop: 2, fontSize: 11, lineHeight: 14, color: LABEL, textAlign: 'center', alignSelf: 'stretch' },

@@ -9,7 +9,8 @@
 //   inner -- the three Vibes (Grin, Give, Glow). Each arc fills from its
 //            start, in the Vibe colour over a track, by that Vibe's
 //            progress (lib/vibeProgress.js vibeFraction). 1 = target
-//            reached.
+//            reached. A vibe with `sweep` ({ id, from }) sweeps its arc
+//            up from `from` once (SweepVibeArc); without it, as before.
 // Centre: empty unless `variety` is given (5 booleans, VARIETY_KINDS
 // order in lib/exploreMoments.js): then five dots on a circle of radius
 // 15, clockwise from the top -- lit = filled gold, not yet = hollow.
@@ -339,6 +340,38 @@ function RemindPulse() {
 }
 
 // True until the setting is known, so nothing pulses before then.
+// A Vibe's inner arc sweeping up from `from` to `to` (fractions, 0..1)
+// after a log on Explore Home: ~450ms, ease-out, core Animated driving the
+// SVG path (no native driver), flat, one shot per mount (keyed by the
+// sweep id). Stopped on unmount; no state set after it.
+const SWEEP_MS = 450;
+function SweepVibeArc({ track, color, from, to }) {
+  const [shown, setShown] = useState(from);
+  useEffect(() => {
+    const anim = new Animated.Value(from);
+    const sub = anim.addListener(({ value }) => setShown(value));
+    const run = Animated.timing(anim, {
+      toValue: to, duration: SWEEP_MS, easing: Easing.out(Easing.cubic), useNativeDriver: false,
+    });
+    run.start();
+    return () => {
+      anim.removeListener(sub);
+      run.stop();
+    };
+    // One sweep per mount (keyed by the sweep id).
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  if (shown <= 0) return null;
+  return (
+    <Path
+      d={arcPath(track.r, track.start, track.start + (track.end - track.start) * shown)}
+      stroke={color}
+      strokeWidth={STROKE}
+      {...capProps}
+    />
+  );
+}
+
 function useReduceMotion() {
   const ref = useRef(true);
   useEffect(() => {
@@ -419,10 +452,14 @@ export default function ExploreRing({ vibes, senses: sensesProp, variety, pulse,
             }
             const v = vibes[t.index];
             const fraction = Math.max(0, Math.min(1, v?.fraction || 0));
+            // Optional sweep ({ id, from }) after a log: only upwards.
+            const sweepFrom = v?.sweep ? Math.max(0, Math.min(1, v.sweep.from || 0)) : null;
             return (
               <G key={t.key}>
                 <Path d={t.d} stroke={VIBE_TRACK} strokeWidth={STROKE} {...capProps} />
-                {fraction > 0 && (
+                {sweepFrom != null && sweepFrom < fraction ? (
+                  <SweepVibeArc key={v.sweep.id} track={t} color={v.color} from={sweepFrom} to={fraction} />
+                ) : fraction > 0 && (
                   <Path
                     d={arcPath(t.r, t.start, t.start + (t.end - t.start) * fraction)}
                     stroke={v.color}

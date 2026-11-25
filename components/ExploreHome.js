@@ -71,6 +71,7 @@ import {
   allFiveLit, celebrateNow, reminderNow, REMINDER_GAP_MS, varietyCount,
 } from '../lib/exploreMoments';
 import { listRecentGoalLogs } from '../lib/goalLogs';
+import { insertQuickTickle, forgetQuickTickle } from '../lib/quickTickle';
 import { removeUntouchedQuickNote, exploreUndoNote } from '../lib/exploreNudgeUntick';
 import {
   loadPicks, savePicks, insertGoalStep, deleteGoalStep, buildTodayList, buildTodayGroups, goalActivity,
@@ -94,7 +95,7 @@ import QuickTicklePopover from './QuickTicklePopover';
 import QuickTickleToast from './QuickTickleToast';
 import ExploreRing from './ExploreRing';
 import ExploreVarietySheet from './ExploreVarietySheet';
-import VibeProgressCircles from './VibeProgressCircles';
+import VibeProgressCircles, { stateLevel } from './VibeProgressCircles';
 import ExploreMyQuests from './ExploreMyQuests';
 import ExploreTodayChips, { DEFAULT_TODAY_CHIP, todayChipOrDefault } from './ExploreTodayChips';
 import ExploreSenses from './ExploreSenses';
@@ -495,6 +496,9 @@ export default function ExploreHome() {
       setMomentsState((prev) => (prev === 'loaded' ? 'loaded' : 'error'));
       return;
     }
+    // Which read these moments came from (tap-to-log's sweep waits for
+    // the read that follows its log; the ref is declared with that code).
+    loadedMomentsRequestRef.current = request;
     setWeekMoments(moments);
     setMomentsState('loaded');
   }, [userId, weekStartDay]);
@@ -562,6 +566,10 @@ export default function ExploreHome() {
         setGoalVibeFor(null);
         setGoalToast(null);
         setPlanToast(null);
+        // Tap to log: no toast or sweep left over on return.
+        setQuickToast(null);
+        pendingSweepRef.current = null;
+        setVibeSweep(null);
       };
     }, [loadEntries, reloadDay, loadTrackers, loadPicksNow, loadGoals, loadGoalLogs, loadWeekMoments, dismissNote])
   );
@@ -573,6 +581,7 @@ export default function ExploreHome() {
     if (day.noteToast) {
       setGoalToast(null);
       setPlanToast(null);
+      setQuickToast(null);
       lastNoteRef.current = { id: day.noteToast.id, placementId: day.noteToast.placementId };
     }
   }, [day.noteToast]);
@@ -613,6 +622,96 @@ export default function ExploreHome() {
   const planBusyRef = useRef(false);
   const [planToast, setPlanToast] = useState(null);
 
+  // --- Tap to log on Grin / Give / Glow ---------------------------------
+  // After every other hook, so their order is unchanged. A tap on a Vibe
+  // circle logs one plain Quick Tickle (lib/quickTickle.js, private, today,
+  // no text, no token); it is a moment (lib/exploreMoments.js
+  // quick_tickle), so the moments reload moves the circle and the ring.
+  // quickToast: { id, label } for "Logged to Grin" (Undo, no Tickle it),
+  // or null. quickBusyRef: a log on its way (a double tap logs once).
+  // pendingSweepRef: { key, fromState, fromFraction, request } before a
+  // log, waiting for the moments read that follows it (request).
+  // vibeSweep: { id, key, fromState, fromFraction } while a RISE from that
+  // log is shown; any later read, Undo or leaving Home clears it, so
+  // nothing else ever animates. With reduce motion no sweep is set.
+  const [quickToast, setQuickToast] = useState(null);
+  const quickBusyRef = useRef(false);
+  const pendingSweepRef = useRef(null);
+  const loadedMomentsRequestRef = useRef(0);
+  const [vibeSweep, setVibeSweep] = useState(null);
+  const mountedRef = useRef(true);
+  useEffect(() => () => {
+    mountedRef.current = false;
+  }, []);
+  useEffect(() => {
+    const pending = pendingSweepRef.current;
+    if (pending && loadedMomentsRequestRef.current < pending.request) return;
+    pendingSweepRef.current = null;
+    if (!pending) {
+      setVibeSweep(null);
+      return;
+    }
+    const entriesNow = momentsToVibeEntries(weekMoments);
+    const countsNow = vibeCounts(entriesNow, weekStartDay, localDateString(0));
+    const stateNow = vibeState(pending.key, profile, entriesNow, countsNow);
+    const rose = stateLevel(stateNow) > stateLevel(pending.fromState);
+    setVibeSweep(rose ? {
+      id: pending.request, key: pending.key, fromState: pending.fromState, fromFraction: pending.fromFraction,
+    } : null);
+    // Only a new moments answer decides.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [weekMoments]);
+
+  async function logVibe(key) {
+    if (!userId || quickBusyRef.current) return;
+    quickBusyRef.current = true;
+    // The circle and arc before this log (for the sweep's start).
+    const entriesBefore = momentsToVibeEntries(weekMoments);
+    const countsBefore = vibeCounts(entriesBefore, weekStartDay, localDateString(0));
+    const fromState = vibeState(key, profile, entriesBefore, countsBefore);
+    const fromFraction = vibeFraction(key, profile, entriesBefore, countsBefore);
+    const canSweep = momentsState === 'loaded';
+    const [{ data, error }, reduceMotion] = await Promise.all([
+      insertQuickTickle(userId, key, 'id, tickle_nature'),
+      Promise.resolve(AccessibilityInfo.isReduceMotionEnabled?.()).then((on) => !!on, () => false),
+    ]);
+    quickBusyRef.current = false;
+    if (!mountedRef.current) return;
+    if (error || !data) {
+      console.warn('ExploreHome: Quick Tickle failed', error?.code || error?.message);
+      showSaveFailed();
+      return;
+    }
+    // Only one toast at a time: this one replaces the others.
+    clearNoteToast();
+    setGoalToast(null);
+    setPlanToast(null);
+    setQuickToast({ id: data.id, label: EXPLORE_VIBE_LABELS[key] });
+    pendingSweepRef.current = canSweep && !reduceMotion
+      ? { key, fromState, fromFraction, request: momentsRequestRef.current + 1 }
+      : null;
+    loadWeekMoments();
+  }
+
+  // Undo: deletes just that row by id, as Home's Quick Tickle Undo does,
+  // and drops back with no sweep.
+  async function quickUndo() {
+    const toast = quickToast;
+    if (!toast) return;
+    setQuickToast(null);
+    pendingSweepRef.current = null;
+    setVibeSweep(null);
+    const { error } = await supabase.from('tickle_entries').delete().eq('id', toast.id);
+    if (!mountedRef.current) return;
+    if (error) {
+      showSaveFailed();
+    } else {
+      AccessibilityInfo.announceForAccessibility('Removed');
+      forgetQuickTickle(toast.id);
+    }
+    loadWeekMoments();
+  }
+
   async function loadSensePlanNow() {
     if (!userId) return;
     setPlanMap(await loadSensePlan(userId));
@@ -622,6 +721,7 @@ export default function ExploreHome() {
   function showPlanToast(slot) {
     clearNoteToast();
     setGoalToast(null);
+    setQuickToast(null);
     setPlanToast({ id: `${Date.now()}`, label: RNR_SLOT_LABELS[slot] });
   }
 
@@ -748,6 +848,7 @@ export default function ExploreHome() {
     }
     clearNoteToast();
     setPlanToast(null);
+    setQuickToast(null);
     setGoalToast({ id: data.id, label: EXPLORE_VIBE_LABELS[nature] });
     loadEntries();
     loadWeekMoments();
@@ -817,6 +918,8 @@ export default function ExploreHome() {
   const counts = vibeCounts(vibeEntries, profile?.week_start_day ?? DEFAULT_WEEK_START_DAY, today);
   const ringVibes = VIBE_KEYS.map((key) => ({
     key, color: VIBE_COLOURS[key], fraction: vibeFraction(key, profile, vibeEntries, counts),
+    // Tap to log: the arc sweeps up with its circle (a rise only).
+    ...(vibeSweep?.key === key ? { sweep: { id: vibeSweep.id, from: vibeSweep.fromFraction } } : {}),
   }));
   const wildcard = wildcardState(weekMoments, today);
   // Sense arcs: the senses with a Try it TODAY (lib/exploreSenses.js
@@ -837,6 +940,10 @@ export default function ExploreHome() {
       color: VIBE_COLOURS[key],
       icon: VIBE_ICONS[key],
       state: vibeState(key, profile, vibeEntries, counts),
+      // Tap to log one Quick Tickle in this Vibe (Wildcard has none).
+      onLog: () => logVibe(key),
+      logLabel: `Log a ${EXPLORE_VIBE_LABELS[key]}`,
+      ...(vibeSweep?.key === key ? { fill: { id: vibeSweep.id, from: vibeSweep.fromState } } : {}),
     })),
     {
       key: 'wildcard',
@@ -1214,6 +1321,14 @@ export default function ExploreHome() {
         onTimeout={() => setPlanToast(null)}
         style={[styles.noteToast, styles.planToast, { bottom: tabBarHeight + 12 }]}
       />
+      {/* A Vibe circle tapped: "Logged to Grin" with Undo, no Tickle it,
+          flat. */}
+      <QuickTickleToast
+        toast={quickToast}
+        onUndo={quickUndo}
+        onTimeout={() => setQuickToast(null)}
+        style={[styles.noteToast, styles.quickLogToast, { bottom: tabBarHeight + 12 }]}
+      />
 
       <QuickTicklePopover
         visible={!!goalVibeFor}
@@ -1324,4 +1439,6 @@ const styles = StyleSheet.create({
   // The Nudge toast has no button: 44dp tall all the same, even padding,
   // and flat (no shadow or elevation).
   planToast: { minHeight: 44, paddingRight: 16, shadowOpacity: 0, elevation: 0 },
+  // Tap-to-log toast: the shared toast, flat.
+  quickLogToast: { shadowOpacity: 0, elevation: 0 },
 });
