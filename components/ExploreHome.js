@@ -86,7 +86,11 @@ import {
   orderTodayGroups, joinTodayGroups, todayItemDone, buildTodayNotes, emptyPicks, nudgeIdentity, buildTodayRewards,
 } from '../lib/exploreHome';
 import { useRnrDay } from '../lib/useRnrDay';
-import { RNR_SLOTS, RNR_SLOT_LABELS, addPlacement } from '../lib/rnrs';
+import { RNR_SLOTS, RNR_SLOT_LABELS, addPlacement, fetchMyTiles } from '../lib/rnrs';
+import {
+  loadPins, savePins, pinItem, unpinItem, pinnedIdSet, pinTargetFor, placementTargetFor, findOpenPlacement,
+  slotForNow, buildPinnedItems, dropPinnedNudges,
+} from '../lib/explorePins';
 import {
   isSensePlacement, senseLabelFor, senseNameOfPlacement, senseIdeaParamFor, senseStarterKey, isDuplicatePlan,
   loadSensePlan, rememberSensePlan,
@@ -570,6 +574,9 @@ export default function ExploreHome() {
       loadSensePlanNow();
       // Rewards and the balance (same reasoning; tokens off reads nothing).
       loadRewardsNow();
+      // Pins and the own tiles their labels come from (same reasoning).
+      loadPinsNow();
+      loadMyTilesNow();
       // Leaving Home: no pop-up or toast left open.
       return () => {
         dismissNote();
@@ -688,6 +695,19 @@ export default function ExploreHome() {
   const rewardRef = useRef({ busy: false, request: 0, tokensOn: true });
   const [rewardToast, setRewardToast] = useState(null);
   rewardRef.current.tokensOn = tokensOn;
+
+  // --- Pins (lib/explorePins.js), on this phone --------------------------
+  // After every other hook, so their order is unchanged. pins: null until
+  // read, then { items }. myTiles: the user's own tiles after a good read
+  // (labels follow a rename; an archived tile's pin drops), null before
+  // one or after a failed read (nothing is dropped then). pinBusyRef: pin
+  // ids with a use on its way (two quick taps make one placement).
+  // pinsRef: the latest pins, for the earn alert's buttons.
+  const [pins, setPins] = useState(null);
+  const [myTiles, setMyTiles] = useState(null);
+  const pinBusyRef = useRef(new Set());
+  const pinsRef = useRef(null);
+  pinsRef.current = pins;
 
   // The balance and the Reward List in one go (lib/tokens.js, as R&R
   // Home and the Reward List read them). Tokens off: nothing is read. A
@@ -919,12 +939,104 @@ export default function ExploreHome() {
       : cur));
   }
 
+  // --- Pins ---------------------------------------------------------------
+  async function loadPinsNow() {
+    if (!userId) return;
+    const next = await loadPins(userId);
+    if (mountedRef.current) setPins(next);
+  }
+
+  // The user's own tiles (lib/rnrs.js, not archived). A failed read keeps
+  // what was there, so no pin is dropped because of it.
+  async function loadMyTilesNow() {
+    if (!userId) return;
+    try {
+      const { data, error } = await fetchMyTiles(userId);
+      if (!error && Array.isArray(data) && mountedRef.current) setMyTiles(data);
+    } catch {
+      // Keep what was there.
+    }
+  }
+
+  function commitPin(target, earns) {
+    const next = pinItem(pinsRef.current, { ...target, earns });
+    setPins(next);
+    savePins(userId, next);
+  }
+
+  // "Pin" in My quests. A nudge, while tokens are on: first ask whether
+  // each use earns a token (No is the default). A sense idea never earns
+  // through its pin (Try it gives its own token).
+  function handlePin(placement) {
+    const target = pinTargetFor(placement);
+    if (!userId || !target || pinsRef.current === null) return;
+    if (target.kind === 'nudge' && tokensOn) {
+      showAlert('Earn a token each time you use it?', undefined, [
+        { text: 'No', style: 'cancel', onPress: () => commitPin(target, false) },
+        { text: 'Yes', onPress: () => commitPin(target, true) },
+      ]);
+      return;
+    }
+    commitPin(target, false);
+  }
+
+  // "Unpin": only this phone's list changes; nothing on the server.
+  function handleUnpin(pinId) {
+    if (!userId || pinsRef.current === null) return;
+    const next = unpinItem(pinsRef.current, pinId);
+    setPins(next);
+    savePins(userId, next);
+  }
+
+  // A pinned card's "Done" / "Again". Today is read at the tap. Today's
+  // open placement for this pin is used when there is one; otherwise a new
+  // one is added for today in the slot for the time of day (a nudge earns
+  // only when tokens are on and the pin was set to earn; a sense idea
+  // never). Then the existing steps: a nudge opens the Vibe pop-up
+  // (lib/useRnrDay.js requestDone, unchanged); a sense idea opens Try it
+  // with sensePlacement, as the planned idea's tick does. Not planIdea /
+  // isDuplicatePlan: a done sense idea must not block the next use.
+  async function runPin(pin) {
+    if (!userId || !pin?.id || pinBusyRef.current.has(pin.id)) return;
+    pinBusyRef.current.add(pin.id);
+    try {
+      const todayNow = localDateString(0);
+      let row = findOpenPlacement(day.placements, todayNow, pin.id);
+      if (!row) {
+        const { starterKey, tileId } = placementTargetFor(pin);
+        const earnsTokens = pin.kind === 'nudge' && tokensOn && pin.earns === true;
+        const { data, error } = await addPlacement(userId, {
+          planDate: todayNow, slot: slotForNow(new Date()), starterKey, tileId, earnsTokens,
+        });
+        if (error || !data) {
+          console.warn('ExploreHome: using a pin failed', error?.code || error?.message);
+          showSaveFailed();
+          return;
+        }
+        day.setPlacements((prev) => [...prev, data]);
+        row = data;
+      }
+      if (pin.kind === 'sense') {
+        router.push({
+          pathname: '/quick-quest',
+          params: { senseIdea: senseIdeaParamFor(row, planMap), sensePlacement: row.id },
+        });
+        return;
+      }
+      await day.requestDone(row);
+      loadWeekMoments();
+      loadRewardsNow();
+    } finally {
+      pinBusyRef.current.delete(pin.id);
+    }
+  }
+
   async function handleRefresh() {
     setRefreshing(true);
     try {
       await Promise.allSettled([
         refreshProfile(), loadEntries(), reloadDay(), loadTrackers(), loadPicksNow(), loadGoals(), loadGoalLogs(),
-        loadWeekMoments(), loadTodayNotes(), loadSensePlanNow(), loadRewardsNow(),
+        loadWeekMoments(), loadTodayNotes(), loadSensePlanNow(), loadRewardsNow(), loadPinsNow(), loadMyTilesNow(),
       ]);
     } finally {
       setRefreshing(false);
@@ -1087,9 +1199,16 @@ export default function ExploreHome() {
   // the same done flag each card shows). todayItems (the groups joined)
   // is My quests' "on today" count.
   const isTodayItemDone = (item) => todayItemDone(item, { goalsDoneToday, trackerValues });
-  const todayGroups = orderTodayGroups(buildTodayGroups({
+  // Pins: their cards (lib/explorePins.js buildPinnedItems) go at the top
+  // of Nudges & Notes, and a pinned identity's placements are taken out of
+  // the ordinary Nudges (dropPinnedNudges, with picks null or set), so a
+  // use never shows twice. Each pinned nudge or sense idea counts 1 in the
+  // chip number however often it is used.
+  const pinnedIds = pinnedIdSet(pins);
+  const pinnedItems = pins ? buildPinnedItems(pins, day.placements, myTiles, today) : [];
+  const todayGroups = orderTodayGroups(dropPinnedNudges(buildTodayGroups({
     placements: day.placements, trackers: loadedTrackers, goals: loadedGoals, picks: picks || null,
-  }), isTodayItemDone);
+  }), pinnedIds), isTodayItemDone);
   const todayItems = joinTodayGroups(todayGroups);
   // Today's switched-on Notes (only the ones read for `today`), shown
   // under the Nudges & Notes chip after the Nudges. Not in chipCounts.
@@ -1099,7 +1218,7 @@ export default function ExploreHome() {
   // tokens are on and the list has loaded. Not in chipCounts.
   const rewardItems = buildTodayRewards(picks || null, rewardsData.items || [], rewardsData.balance, tokensOn);
   const chipCounts = {
-    nudges: todayGroups.nudges.length,
+    nudges: todayGroups.nudges.length + pinnedItems.length,
     goals: todayGroups.goals.length,
     trackers: todayGroups.trackers.length,
   };
@@ -1275,7 +1394,50 @@ export default function ExploreHome() {
     );
   }
 
+  // A pinned nudge or sense idea: its words, "Any time" (and "<n> today"
+  // once used), a small filled tick once used today, and a "Done" pill
+  // that reads "Again" after the first use (R&R pill: 30dp, 7dp slop
+  // above and below, radius 15).
+  function renderPinned(item) {
+    const { pin, label, uses, detail } = item;
+    const again = uses > 0;
+    return (
+      <View key={item.id} style={styles.card}>
+        <CardTop
+          icon="pin-outline"
+          kind={pin.kind === 'sense' ? 'Pinned · Tickle your senses' : 'Pinned nudge'}
+          title={label}
+          detail={detail}
+          tick={(
+            <View style={styles.pinUseRow}>
+              {again && (
+                <View style={styles.pinDoneMark} accessible={false} importantForAccessibility="no-hide-descendants">
+                  <Ionicons name="checkmark" size={12} color={C.card} />
+                </View>
+              )}
+              <View style={styles.useWrap}>
+                <TouchableOpacity
+                  style={styles.usePill}
+                  hitSlop={PILL_HIT_SLOP}
+                  onPress={() => runPin(pin)}
+                  activeOpacity={0.7}
+                  accessibilityRole="button"
+                  accessibilityLabel={again ? `Use ${label} again` : `Use ${label}`}
+                >
+                  <Text style={styles.usePillText} maxFontSizeMultiplier={1.3} numberOfLines={1}>
+                    {again ? 'Again' : 'Done'}
+                  </Text>
+                </TouchableOpacity>
+              </View>
+            </View>
+          )}
+        />
+      </View>
+    );
+  }
+
   function renderItem(item) {
+    if (item.type === 'pin') return renderPinned(item);
     if (item.type === 'reward') return renderReward(item);
     if (item.type === 'note') return renderNote(item);
     if (item.type === 'nudge') return renderNudge(item);
@@ -1295,7 +1457,7 @@ export default function ExploreHome() {
       return (
         <View style={styles.chipEmpty}>
           <Text style={styles.quiet}>
-            {emptyByChoice
+            {emptyByChoice && pinnedItems.length === 0
               ? 'Nothing picked for Today. Choose what shows in My quests.'
               : 'Nothing here for today. Choose what shows in My quests.'}
           </Text>
@@ -1322,9 +1484,11 @@ export default function ExploreHome() {
   }
 
   function renderTodayTab() {
-    // Nudges & Notes: the Nudges, then the switched-on Notes, then the
-    // switched-on Rewards.
-    if (shownChip === 'nudges') return renderTodayGroup([...todayGroups.nudges, ...noteItems, ...rewardItems]);
+    // Nudges & Notes: the pinned cards, the Nudges, then the switched-on
+    // Notes, then the switched-on Rewards.
+    if (shownChip === 'nudges') {
+      return renderTodayGroup([...pinnedItems, ...todayGroups.nudges, ...noteItems, ...rewardItems]);
+    }
     return renderTodayGroup(todayGroups[shownChip]);
   }
 
@@ -1422,12 +1586,16 @@ export default function ExploreHome() {
               weekCounts={goalWeekCounts}
               picks={picks || null}
               defaultItems={defaultToday.items}
-              todayCount={todayItems.length + noteItems.length + rewardItems.length}
+              todayCount={todayItems.length + noteItems.length + rewardItems.length + pinnedItems.length}
               onChangePicks={changePicks}
               notes={todayNotes}
               rewardsOn={tokensOn}
               rewards={rewardsData.items}
               balance={rewardsData.balance}
+              pinned={pins ? pinnedItems : undefined}
+              pinTargetFor={pinTargetFor}
+              onPin={handlePin}
+              onUnpin={handleUnpin}
             />
           )}
           {tab === 'explore' && <ExploreSenses userId={userId} scrollRef={scrollRef} onPlanIdea={planIdea} />}
@@ -1609,4 +1777,9 @@ const styles = StyleSheet.create({
   },
   usePillDisabled: { opacity: 0.45 },
   usePillText: { fontSize: 14, fontWeight: '700', color: CONTROL },
+  // Pins: the small filled tick (used today) beside the Done / Again pill.
+  pinUseRow: { flexDirection: 'row', alignItems: 'center', flexShrink: 0 },
+  pinDoneMark: {
+    width: 18, height: 18, borderRadius: 9, backgroundColor: CONTROL, alignItems: 'center', justifyContent: 'center',
+  },
 });
