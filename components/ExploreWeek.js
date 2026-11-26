@@ -1,0 +1,410 @@
+// components/ExploreWeek.js
+//
+// TEMPORARY (closed testing) -- Explore "Your Week" as a radial week
+// timeline (slices S1 + S2). Shown by app/(tabs)/weekly-summary.js only for
+// testers in Explore mode (lib/modeChoice.js useExploreMode); everyone else
+// keeps that screen.
+//
+// Read only. One moments read, the same as Explore Home's ring
+// (components/ExploreHome.js loadWeekMoments): loadMomentsRange(userId,
+// currentWeekStartDate(weekStartDay), today), on focus and pull to
+// refresh. lib/exploreWeekRing.js turns the moments into 21 slices (seven
+// days x morning / afternoon / evening, the week's first day at the top,
+// clockwise) of ten bands (outer to inner: See, Hear, Smell, Taste, Touch,
+// Quests, Quick Tickles, Nudges, Trackers, Goal steps). Each moment lights
+// one band of one slice, so the centre total equals Home's ring count and
+// the Calendar's for the same days.
+//
+// A lit cell is one flat arc: a sense band in that sense's own colour (as on
+// Home's ring, ExploreRing EXPLORE_SENSES), any other band in its most
+// frequent Vibe (grey for none); a thin cream notch per extra moment (up to
+// 3). A Try it row names its sense in the subtitle. Days still to come
+// have no outline; past and current empty slots a faint one. Tapping a
+// wedge (anywhere in it, worked out from the tap's angle and radius)
+// outlines it in gold and lists its moments below the ring; tapping it
+// again, or the centre, clears it. A legend, and a written slice list for
+// screen readers (the ring itself is one element with a summary). Flat: no
+// shadow, no glow, no animation.
+
+import { useCallback, useMemo, useRef, useState } from 'react';
+import {
+  View, Text, StyleSheet, ScrollView, RefreshControl, ActivityIndicator, Pressable, TouchableOpacity,
+  useWindowDimensions,
+} from 'react-native';
+import Svg, { Path } from 'react-native-svg';
+import { Ionicons } from '@expo/vector-icons';
+import { useFocusEffect } from 'expo-router';
+import { useBottomTabBarHeight } from '@react-navigation/bottom-tabs';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { C } from '../lib/theme';
+import { currentWeekStartDate, localDateString, DEFAULT_WEEK_START_DAY } from '../lib/week';
+import { loadMomentsRange } from '../lib/exploreCalendarData';
+import { EXPLORE_VIBE_LABELS, VIBE_KEYS } from '../lib/vibeProgress';
+import {
+  SLOTS, RING_MAX, buildWeekRing, sliceDetail, ringSummary, sliceList, ringLayout,
+  wedgeAngles, dayAngle, dayLetter, cellPath, radialPath, hitTest, DAYS, SLICES, isSenseBand,
+} from '../lib/exploreWeekRing';
+import { senseLabel } from '../lib/exploreSenseIdeas';
+import { EXPLORE_SENSES } from './ExploreRing';
+import CornerNav from './CornerNav';
+import WallpaperBackground from './WallpaperBackground';
+import { weekRangeLabel } from './ExploreCalendar';
+import {
+  VIBE_COLOURS, NO_VIBE_ICON, EMPTY_OUTLINE, DOT_OFF, LIGHT_RAMP, TEXT, CONTROL, TAP,
+} from './exploreCalendarStyle';
+
+const CONTENT_MAX_WIDTH = 600;
+const SIDE_PADDING = 16;
+// Room around the ring for the day letters (each side).
+const LETTER_MARGIN = 14;
+// The gold selected outline: the Calendar's brightest light.
+const SELECTED = LIGHT_RAMP[LIGHT_RAMP.length - 1];
+const MAX_NOTCHES = 3;
+
+// Explore Calendar's Day view icons (components/ExploreCalendarDay.js
+// KIND_ICONS) plus one for a Quick Tickle.
+const KIND_ICONS = {
+  nudge: 'notifications',
+  goal_step: 'flag',
+  goal_log: 'flag',
+  tracker: 'stats-chart',
+  quest: 'dice',
+  polaroid: 'image',
+  quick_tickle: 'sparkles',
+};
+
+export const LOAD_ERROR_LINE = "Couldn't load your week. Pull down to try again.";
+export const TAP_HINT_LINE = 'Tap a slice of the ring to see what was in it.';
+export const EMPTY_SLICE_LINE = 'Nothing here.';
+export const BAND_ORDER_LINE = 'Rings from the outside in: the five senses, then Quests, Quick Tickles, Nudges, Trackers and Goal steps.';
+export const VIBE_NOTE_LINE = 'The inner rings use the Vibe colours.';
+
+// Each sense's own colour, as on Home's ring and the senses list
+// (components/ExploreRing.js EXPLORE_SENSES), by key.
+const SENSE_COLOURS = Object.fromEntries(EXPLORE_SENSES.map((s) => [s.key, s.color]));
+
+// A lit cell's fill: a sense band in its sense's colour (whatever the
+// Vibe); any other band in its Vibe colour, grey with no Vibe.
+export function cellFill(band, vibe) {
+  if (isSenseBand(band)) return SENSE_COLOURS[band] || NO_VIBE_ICON;
+  return (vibe && VIBE_COLOURS[vibe]) || NO_VIBE_ICON;
+}
+
+// A row's subtitle: for a quest with a sense (a Try it), the sense's name
+// (lib/exploreSenseIdeas.js senseLabel, as the Senses tab shows it) in
+// place of the quest type, e.g. "Quick Quest · See · Grin"; every other
+// moment's subtitle exactly as lib/exploreMoments.js built it.
+export function rowSubtitle(m) {
+  const name = m?.kind === 'quest' ? senseLabel(m.sense) : null;
+  if (!name || typeof m.subtitle !== 'string') return m?.subtitle;
+  const parts = m.subtitle.split(' · ');
+  if (parts[0] !== 'Quick Quest') return m.subtitle;
+  const vibeNames = Object.values(EXPLORE_VIBE_LABELS);
+  if (parts.length > 1 && parts[1] !== 'Kept' && !vibeNames.includes(parts[1])) parts[1] = name;
+  else parts.splice(1, 0, name);
+  return parts.join(' · ');
+}
+
+// The device's short time ("7:40 am"), or '' with no time
+// (ExploreCalendarDay.js timeLabel).
+function timeLabel(iso) {
+  if (!iso) return '';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '';
+  return d.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
+}
+
+// The paths of one ring: per band a faint track of its past / current
+// slots, the lit cells, the notches and the day separators.
+export function ringPaths(ring, size) {
+  const layout = ringLayout(size);
+  const c = size / 2;
+  const tracks = [];
+  const cells = [];
+  let notches = '';
+  for (const band of layout.bands) {
+    let track = '';
+    for (const slice of ring.slices) {
+      const [a1, a2] = wedgeAngles(slice.index);
+      const cell = slice.cells[band.key];
+      if (cell && cell.count > 0) {
+        cells.push({
+          key: `${slice.index}-${band.key}`,
+          d: cellPath(band.r1, band.r2, a1, a2, c, c),
+          fill: cellFill(band.key, cell.vibe),
+        });
+        const extra = Math.min(MAX_NOTCHES, cell.count - 1);
+        for (let k = 1; k <= extra; k++) {
+          notches += radialPath(band.r1, band.r2, a1 + ((a2 - a1) * k) / (extra + 1), c, c);
+        }
+      } else if (!slice.future) {
+        track += cellPath(band.r1, band.r2, a1, a2, c, c);
+      }
+    }
+    if (track) tracks.push({ key: band.key, d: track });
+  }
+  let separators = '';
+  for (let day = 0; day < DAYS; day++) {
+    separators += radialPath(layout.hole, layout.outer, day * (360 / DAYS), c, c);
+  }
+  return { layout, tracks, cells, notches, separators };
+}
+
+function MomentRow({ m }) {
+  const time = timeLabel(m.at);
+  const subtitle = rowSubtitle(m);
+  return (
+    <View style={styles.row} accessible accessibilityLabel={[time, m.title, subtitle].filter(Boolean).join(', ')}>
+      <Text style={styles.time} maxFontSizeMultiplier={1.3} numberOfLines={1}>{time}</Text>
+      <View style={[styles.icon, { backgroundColor: (m.vibe && VIBE_COLOURS[m.vibe]) || NO_VIBE_ICON }]}>
+        <Ionicons name={KIND_ICONS[m.kind] || 'ellipse'} size={14} color="#FFFFFF" />
+      </View>
+      <View style={styles.card}>
+        <Text style={styles.cardTitle} maxFontSizeMultiplier={1.3}>{m.title}</Text>
+        {!!subtitle && <Text style={styles.cardSubtitle} maxFontSizeMultiplier={1.3}>{subtitle}</Text>}
+      </View>
+    </View>
+  );
+}
+
+// userId: the signed-in user. weekStartDay: profiles.week_start_day (0-6).
+export default function ExploreWeek({ userId, weekStartDay = DEFAULT_WEEK_START_DAY }) {
+  const insets = useSafeAreaInsets();
+  const tabBarHeight = useBottomTabBarHeight();
+  const { width } = useWindowDimensions();
+  // { status: 'loading' | 'loaded' | 'error', start, today, moments }
+  const [week, setWeek] = useState({ status: 'loading', start: null, today: null, moments: [] });
+  const [refreshing, setRefreshing] = useState(false);
+  // The selected slice: { dayIndex, slot } or null (kept across refresh).
+  const [selected, setSelected] = useState(null);
+  // A late answer from an older read is dropped.
+  const requestRef = useRef(0);
+
+  const load = useCallback(async () => {
+    if (!userId) return;
+    const request = ++requestRef.current;
+    const start = currentWeekStartDate(weekStartDay);
+    const today = localDateString(0);
+    const { moments, error } = await loadMomentsRange(userId, start, today);
+    if (request !== requestRef.current) return;
+    if (error) setWeek((w) => ({ ...w, status: 'error', start, today }));
+    else setWeek({ status: 'loaded', start, today, moments: moments || [] });
+  }, [userId, weekStartDay]);
+
+  useFocusEffect(
+    useCallback(() => {
+      load();
+    }, [load])
+  );
+
+  async function handleRefresh() {
+    setRefreshing(true);
+    try {
+      await load();
+    } finally {
+      setRefreshing(false);
+    }
+  }
+
+  const start = week.start || currentWeekStartDate(weekStartDay);
+  const today = week.today || localDateString(0);
+  const loaded = week.status === 'loaded';
+  const ring = useMemo(() => buildWeekRing(loaded ? week.moments : [], start, today), [loaded, week.moments, start, today]);
+  const contentWidth = Math.min(CONTENT_MAX_WIDTH, width - 2 * SIDE_PADDING);
+  const size = Math.max(160, Math.min(contentWidth - 2 * LETTER_MARGIN, RING_MAX));
+  const paths = useMemo(() => ringPaths(ring, size), [ring, size]);
+
+  const selectedIndex = selected ? selected.dayIndex * SLOTS.length + SLOTS.indexOf(selected.slot) : -1;
+  const detail = selected ? sliceDetail(ring, selected.dayIndex, selected.slot) : null;
+  const year = new Date().getFullYear();
+
+  function selectIndex(index) {
+    const next = { dayIndex: Math.floor(index / SLOTS.length), slot: SLOTS[index % SLOTS.length] };
+    setSelected((cur) => (cur && cur.dayIndex === next.dayIndex && cur.slot === next.slot ? null : next));
+  }
+
+  function handleRingPress(e) {
+    const hit = hitTest(e.nativeEvent.locationX, e.nativeEvent.locationY, size);
+    if (!hit) return;
+    if (hit.centre) {
+      setSelected(null);
+      return;
+    }
+    if (hit.sliceIndex >= 0 && hit.sliceIndex < SLICES) selectIndex(hit.sliceIndex);
+  }
+
+  const c = size / 2;
+  const box = size + 2 * LETTER_MARGIN;
+  let selectedPath = null;
+  if (selectedIndex >= 0) {
+    const [a1, a2] = wedgeAngles(selectedIndex);
+    selectedPath = cellPath(paths.layout.hole, paths.layout.outer - 1, a1, a2, c, c);
+  }
+
+  return (
+    <WallpaperBackground>
+      <ScrollView
+        style={styles.container}
+        contentContainerStyle={[styles.content, { paddingTop: insets.top + 12, paddingBottom: 40 + tabBarHeight }]}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={handleRefresh} tintColor={C.rust} colors={[C.rust]} />}
+      >
+        <View style={styles.contentInner}>
+          <View style={styles.titleRow}>
+            <Text style={styles.title} numberOfLines={1} accessibilityRole="header">Your Week</Text>
+            <CornerNav style={styles.cornerNavInline} />
+          </View>
+          <Text
+            style={styles.range}
+            maxFontSizeMultiplier={1.3}
+            numberOfLines={2}
+            accessibilityLabel={weekRangeLabel(start, year, true)}
+          >
+            {weekRangeLabel(start, year)}
+          </Text>
+
+          {week.status === 'loading' && <ActivityIndicator color={C.rust} style={styles.loader} />}
+          {week.status === 'error' && <Text style={styles.quiet} maxFontSizeMultiplier={1.3}>{LOAD_ERROR_LINE}</Text>}
+
+          {loaded && (
+            <>
+              <View style={[styles.ringBox, { width: box, height: box }]}>
+                {ring.dates.map((date, i) => {
+                  const a = (dayAngle(i) * Math.PI) / 180;
+                  const r = c + LETTER_MARGIN / 2;
+                  return (
+                    <Text
+                      key={date}
+                      style={[styles.letter, { left: box / 2 + r * Math.sin(a) - 8, top: box / 2 - r * Math.cos(a) - 9 }]}
+                      maxFontSizeMultiplier={1.3}
+                      accessibilityElementsHidden
+                      importantForAccessibility="no-hide-descendants"
+                    >
+                      {dayLetter(date)}
+                    </Text>
+                  );
+                })}
+                <Pressable
+                  onPress={handleRingPress}
+                  style={[styles.ring, { width: size, height: size, left: LETTER_MARGIN, top: LETTER_MARGIN }]}
+                  accessible
+                  accessibilityRole="image"
+                  accessibilityLabel={ringSummary(ring)}
+                >
+                  <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" pointerEvents="none">
+                    <Svg width={size} height={size}>
+                      {paths.tracks.map((t) => (
+                        <Path key={`t-${t.key}`} d={t.d} fill={DOT_OFF} stroke={EMPTY_OUTLINE} strokeWidth={0.5} />
+                      ))}
+                      {paths.cells.map((cell) => <Path key={cell.key} d={cell.d} fill={cell.fill} />)}
+                      {!!paths.notches && <Path d={paths.notches} stroke={C.card} strokeWidth={1} />}
+                      <Path d={paths.separators} stroke={EMPTY_OUTLINE} strokeWidth={1} />
+                      {!!selectedPath && <Path d={selectedPath} fill="none" stroke={SELECTED} strokeWidth={2} />}
+                    </Svg>
+                  </View>
+                  <View style={[styles.centre, { width: paths.layout.hole * 2, height: paths.layout.hole * 2, left: c - paths.layout.hole, top: c - paths.layout.hole }]} pointerEvents="none">
+                    <Text style={styles.total} maxFontSizeMultiplier={1.3}>{ring.total}</Text>
+                    <Text style={styles.totalLabel} maxFontSizeMultiplier={1.3}>{ring.total === 1 ? 'light' : 'lights'}</Text>
+                  </View>
+                </Pressable>
+              </View>
+
+              <View style={styles.legend} accessible accessibilityLabel={`Senses: ${EXPLORE_SENSES.map((s) => s.label).join(', ')}, each in its own colour. Vibes: ${VIBE_KEYS.map((k) => EXPLORE_VIBE_LABELS[k]).join(', ')}, and grey for no Vibe. ${BAND_ORDER_LINE} ${VIBE_NOTE_LINE}`}>
+                <View style={styles.legendRow}>
+                  {EXPLORE_SENSES.map((s) => (
+                    <View key={s.key} style={styles.legendItem}>
+                      <View style={[styles.swatch, { backgroundColor: s.color }]} />
+                      <Text style={styles.legendText} maxFontSizeMultiplier={1.3}>{s.label}</Text>
+                    </View>
+                  ))}
+                </View>
+                <View style={styles.legendRow}>
+                  {VIBE_KEYS.map((k) => (
+                    <View key={k} style={styles.legendItem}>
+                      <View style={[styles.swatch, { backgroundColor: VIBE_COLOURS[k] }]} />
+                      <Text style={styles.legendText} maxFontSizeMultiplier={1.3}>{EXPLORE_VIBE_LABELS[k]}</Text>
+                    </View>
+                  ))}
+                  <View style={styles.legendItem}>
+                    <View style={[styles.swatch, { backgroundColor: NO_VIBE_ICON }]} />
+                    <Text style={styles.legendText} maxFontSizeMultiplier={1.3}>No Vibe</Text>
+                  </View>
+                </View>
+                <Text style={styles.legendText} maxFontSizeMultiplier={1.3}>{`${BAND_ORDER_LINE} ${VIBE_NOTE_LINE}`}</Text>
+              </View>
+
+              <View style={styles.detail}>
+                {detail ? (
+                  <>
+                    <Text style={styles.detailHeading} accessibilityLiveRegion="polite" maxFontSizeMultiplier={1.3}>{detail.heading}</Text>
+                    {detail.moments.length === 0 ? (
+                      <Text style={styles.quietLeft} maxFontSizeMultiplier={1.3}>{EMPTY_SLICE_LINE}</Text>
+                    ) : detail.moments.map((m) => <MomentRow key={m.id} m={m} />)}
+                  </>
+                ) : (
+                  <Text style={styles.quietLeft} maxFontSizeMultiplier={1.3}>{TAP_HINT_LINE}</Text>
+                )}
+              </View>
+
+              <View style={styles.list}>
+                {sliceList(ring).map((item) => (item.type === 'slice' ? (
+                  <TouchableOpacity
+                    key={item.key}
+                    style={styles.listButton}
+                    onPress={() => selectIndex(item.dayIndex * SLOTS.length + SLOTS.indexOf(item.slot))}
+                    activeOpacity={0.7}
+                    accessibilityRole="button"
+                    accessibilityLabel={item.text}
+                    accessibilityHint="Shows it above"
+                  >
+                    <Text style={styles.listText} maxFontSizeMultiplier={1.3}>{item.text}</Text>
+                  </TouchableOpacity>
+                ) : (
+                  <Text key={item.key} style={styles.listEmpty} maxFontSizeMultiplier={1.3}>{item.text}</Text>
+                )))}
+              </View>
+            </>
+          )}
+        </View>
+      </ScrollView>
+    </WallpaperBackground>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: { flex: 1 },
+  content: { padding: SIDE_PADDING, alignItems: 'center' },
+  contentInner: { width: '100%', maxWidth: CONTENT_MAX_WIDTH },
+  // Same as Explore Home's / the Calendar's title row.
+  titleRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 },
+  cornerNavInline: { marginBottom: 0 },
+  title: { fontSize: 20, fontWeight: 'bold', color: TEXT, flexShrink: 1 },
+  // The Week tab's range text (ExploreCalendar.js monthName), no arrows.
+  range: { fontSize: 16, fontWeight: '700', color: TEXT, textAlign: 'center', marginTop: 4 },
+  ringBox: { alignSelf: 'center', marginTop: 12 },
+  ring: { position: 'absolute' },
+  letter: { position: 'absolute', width: 16, textAlign: 'center', fontSize: 12, fontWeight: '700', color: CONTROL },
+  centre: { position: 'absolute', alignItems: 'center', justifyContent: 'center' },
+  total: { fontSize: 22, fontWeight: 'bold', color: TEXT },
+  totalLabel: { fontSize: 12, color: CONTROL },
+  legend: { marginTop: 12, gap: 6 },
+  legendRow: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 14, rowGap: 6 },
+  legendItem: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  swatch: { width: 10, height: 10, borderRadius: 2 },
+  legendText: { fontSize: 12, color: CONTROL },
+  detail: { marginTop: 16 },
+  detailHeading: { fontSize: 16, fontWeight: '700', color: TEXT, marginBottom: 8 },
+  // ExploreCalendarDay's row look (time, Vibe icon, title / subtitle).
+  row: { flexDirection: 'row', alignItems: 'flex-start', minHeight: TAP, marginBottom: 8 },
+  time: { width: 64, fontSize: 13, color: CONTROL, paddingTop: 6 },
+  icon: { width: 28, height: 28, borderRadius: 14, alignItems: 'center', justifyContent: 'center', marginRight: 10 },
+  card: { flex: 1 },
+  cardTitle: { fontSize: 15, fontWeight: '600', color: TEXT },
+  cardSubtitle: { fontSize: 13, color: CONTROL, marginTop: 2 },
+  list: { marginTop: 16 },
+  listButton: { minHeight: TAP, justifyContent: 'center' },
+  listText: { fontSize: 14, color: TEXT, textDecorationLine: 'underline' },
+  listEmpty: { fontSize: 14, color: CONTROL, minHeight: TAP, textAlignVertical: 'center', paddingVertical: 12 },
+  quiet: { fontSize: 14, color: TEXT, textAlign: 'center', marginTop: 16 },
+  quietLeft: { fontSize: 14, color: TEXT },
+  loader: { marginTop: 24 },
+});

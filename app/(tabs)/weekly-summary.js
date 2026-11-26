@@ -16,6 +16,8 @@ import { EXPLORE_VIBE_LABELS } from '../../lib/vibeProgress';
 import { flagEmoji } from '../../lib/country';
 import WallpaperBackground from '../../components/WallpaperBackground';
 import CornerNav from '../../components/CornerNav';
+// TEMP Explore "Your Week" (testers in Explore mode only) - remove before production.
+import ExploreWeek from '../../components/ExploreWeek';
 import NatureIcon from '../../components/NatureIcon';
 import GoalTargetCircle from '../../components/GoalTargetCircle';
 import AwardBadges from '../../components/AwardBadges';
@@ -333,6 +335,22 @@ export default function WeeklySummary() {
       loadSummary();
     }, [loadSummary])
   );
+
+  // TEMP Explore "Your Week" - remove before production. After every hook
+  // above, so the hook order never changes (as app/(tabs)/calendar.js does).
+  // 'unknown': a spinner while the choice is read; 'explore': the Explore
+  // page (components/ExploreWeek.js); anything else carries on to the
+  // screen below, unchanged.
+  if (exploreMode === 'unknown') {
+    return (
+      <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center' }}>
+        <ActivityIndicator size="large" />
+      </View>
+    );
+  }
+  if (exploreMode === 'explore') {
+    return <ExploreWeek userId={session?.user?.id} weekStartDay={weekStartDay} />;
+  }
 
   const weeklyTickles = weekEntries.length;
 
