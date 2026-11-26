@@ -18,7 +18,9 @@
 // A lit cell is one flat arc: a sense band in that sense's own colour (as on
 // Home's ring, ExploreRing EXPLORE_SENSES), any other band in its most
 // frequent Vibe (grey for none); a thin cream notch per extra moment (up to
-// 3). A Try it row names its sense in the subtitle. Days still to come
+// 3). Each detail row starts with a 10dp colour dot (components/ExploreDot.js,
+// the same colour rule as the cells); a Try it row names its sense and a
+// tracker row starts "Tracker ·" (ExploreDot rowSubtitle). Days still to come
 // have no outline; past and current empty slots a faint one. Tapping a
 // wedge (anywhere in it, worked out from the tap's angle and radius)
 // outlines it in gold and lists its moments below the ring; tapping it
@@ -32,7 +34,6 @@ import {
   useWindowDimensions,
 } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
-import { Ionicons } from '@expo/vector-icons';
 import { useFocusEffect } from 'expo-router';
 import { useBottomTabBarHeight } from '@react-navigation/bottom-tabs';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -44,8 +45,8 @@ import {
   SLOTS, RING_MAX, buildWeekRing, sliceDetail, ringSummary, sliceList, ringLayout,
   wedgeAngles, dayAngle, dayLetter, cellPath, radialPath, hitTest, DAYS, SLICES, isSenseBand,
 } from '../lib/exploreWeekRing';
-import { senseLabel } from '../lib/exploreSenseIdeas';
 import { EXPLORE_SENSES } from './ExploreRing';
+import ExploreDot, { senseColour, vibeColour, rowSubtitle } from './ExploreDot';
 import CornerNav from './CornerNav';
 import WallpaperBackground from './WallpaperBackground';
 import { weekRangeLabel } from './ExploreCalendar';
@@ -61,48 +62,20 @@ const LETTER_MARGIN = 14;
 const SELECTED = LIGHT_RAMP[LIGHT_RAMP.length - 1];
 const MAX_NOTCHES = 3;
 
-// Explore Calendar's Day view icons (components/ExploreCalendarDay.js
-// KIND_ICONS) plus one for a Quick Tickle.
-const KIND_ICONS = {
-  nudge: 'notifications',
-  goal_step: 'flag',
-  goal_log: 'flag',
-  tracker: 'stats-chart',
-  quest: 'dice',
-  polaroid: 'image',
-  quick_tickle: 'sparkles',
-};
-
 export const LOAD_ERROR_LINE = "Couldn't load your week. Pull down to try again.";
 export const TAP_HINT_LINE = 'Tap a slice of the ring to see what was in it.';
 export const EMPTY_SLICE_LINE = 'Nothing here.';
 export const BAND_ORDER_LINE = 'Rings from the outside in: the five senses, then Quests, Quick Tickles, Nudges, Trackers and Goal steps.';
 export const VIBE_NOTE_LINE = 'The inner rings use the Vibe colours.';
 
-// Each sense's own colour, as on Home's ring and the senses list
-// (components/ExploreRing.js EXPLORE_SENSES), by key.
-const SENSE_COLOURS = Object.fromEntries(EXPLORE_SENSES.map((s) => [s.key, s.color]));
-
-// A lit cell's fill: a sense band in its sense's colour (whatever the
-// Vibe); any other band in its Vibe colour, grey with no Vibe.
+// A lit cell's fill: a sense band in its sense's own colour, whatever the
+// Vibe (components/ExploreRing.js EXPLORE_SENSES, as on Home's ring); any
+// other band in its Vibe colour, grey with no Vibe. The same lookups as
+// the row dots (components/ExploreDot.js dotColour), so ring and rows
+// cannot drift.
 export function cellFill(band, vibe) {
-  if (isSenseBand(band)) return SENSE_COLOURS[band] || NO_VIBE_ICON;
-  return (vibe && VIBE_COLOURS[vibe]) || NO_VIBE_ICON;
-}
-
-// A row's subtitle: for a quest with a sense (a Try it), the sense's name
-// (lib/exploreSenseIdeas.js senseLabel, as the Senses tab shows it) in
-// place of the quest type, e.g. "Quick Quest · See · Grin"; every other
-// moment's subtitle exactly as lib/exploreMoments.js built it.
-export function rowSubtitle(m) {
-  const name = m?.kind === 'quest' ? senseLabel(m.sense) : null;
-  if (!name || typeof m.subtitle !== 'string') return m?.subtitle;
-  const parts = m.subtitle.split(' · ');
-  if (parts[0] !== 'Quick Quest') return m.subtitle;
-  const vibeNames = Object.values(EXPLORE_VIBE_LABELS);
-  if (parts.length > 1 && parts[1] !== 'Kept' && !vibeNames.includes(parts[1])) parts[1] = name;
-  else parts.splice(1, 0, name);
-  return parts.join(' · ');
+  if (isSenseBand(band)) return senseColour(band) || NO_VIBE_ICON;
+  return vibeColour(vibe);
 }
 
 // The device's short time ("7:40 am"), or '' with no time
@@ -156,9 +129,7 @@ function MomentRow({ m }) {
   return (
     <View style={styles.row} accessible accessibilityLabel={[time, m.title, subtitle].filter(Boolean).join(', ')}>
       <Text style={styles.time} maxFontSizeMultiplier={1.3} numberOfLines={1}>{time}</Text>
-      <View style={[styles.icon, { backgroundColor: (m.vibe && VIBE_COLOURS[m.vibe]) || NO_VIBE_ICON }]}>
-        <Ionicons name={KIND_ICONS[m.kind] || 'ellipse'} size={14} color="#FFFFFF" />
-      </View>
+      <ExploreDot moment={m} style={styles.dot} />
       <View style={styles.card}>
         <Text style={styles.cardTitle} maxFontSizeMultiplier={1.3}>{m.title}</Text>
         {!!subtitle && <Text style={styles.cardSubtitle} maxFontSizeMultiplier={1.3}>{subtitle}</Text>}
@@ -396,7 +367,8 @@ const styles = StyleSheet.create({
   // ExploreCalendarDay's row look (time, Vibe icon, title / subtitle).
   row: { flexDirection: 'row', alignItems: 'flex-start', minHeight: TAP, marginBottom: 8 },
   time: { width: 64, fontSize: 13, color: CONTROL, paddingTop: 6 },
-  icon: { width: 28, height: 28, borderRadius: 14, alignItems: 'center', justifyContent: 'center', marginRight: 10 },
+  // The 10dp dot on the title's first line, 10dp before the text (My quests' gap).
+  dot: { marginTop: 5, marginRight: 10 },
   card: { flex: 1 },
   cardTitle: { fontSize: 15, fontWeight: '600', color: TEXT },
   cardSubtitle: { fontSize: 13, color: CONTROL, marginTop: 2 },

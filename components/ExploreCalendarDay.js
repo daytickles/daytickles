@@ -21,23 +21,18 @@ import { C } from '../lib/theme';
 import { parseLocalDateString } from '../lib/week';
 import { brightnessLevel, dayMoodWord } from '../lib/exploreMoments';
 import {
-  VIBE_COLOURS, LIGHT_RAMP, DAY_TEXT, EMPTY_OUTLINE, NO_VIBE_ICON, TEXT, CONTROL, TAP,
+  LIGHT_RAMP, DAY_TEXT, EMPTY_OUTLINE, TEXT, CONTROL, TAP,
 } from './exploreCalendarStyle';
+import ExploreDot, { rowSubtitle } from './ExploreDot';
 
 const SUMMARY_CIRCLE = 56;
+// The rail keeps the old 28dp icon's width (+16), so the time column and
+// the card do not move; the 10dp dot (components/ExploreDot.js) sits 17dp
+// down, centred where the icon was (22dp, the card title's first line).
 const ICON_CIRCLE = 28;
+const DOT_TOP = 17;
 const TIME_WIDTH = 64;
 const LINE = '#D9CDB9';
-
-// Ionicons, as the rest of the app uses. quest = the Quick Quest dice.
-const KIND_ICONS = {
-  nudge: 'notifications',
-  goal_step: 'flag',
-  goal_log: 'flag',
-  tracker: 'stats-chart',
-  quest: 'dice',
-  polaroid: 'image',
-};
 
 // The device's short time ("7:40 am" / "07:40"), or '' with no time.
 function timeLabel(iso) {
@@ -101,24 +96,23 @@ export default function ExploreCalendarDay({ dateStr, day, tokens = null, showYe
             const time = timeLabel(m.at);
             const first = i === 0;
             const last = i === moments.length - 1;
+            const subtitle = rowSubtitle(m);
             return (
               <View
                 key={m.id}
                 style={styles.row}
                 accessible
-                accessibilityLabel={[time, m.title, m.subtitle].filter(Boolean).join(', ')}
+                accessibilityLabel={[time, m.title, subtitle].filter(Boolean).join(', ')}
               >
                 <Text style={styles.time} maxFontSizeMultiplier={1.3} numberOfLines={1}>{time}</Text>
                 <View style={styles.rail}>
-                  <View style={[styles.railLine, first && styles.railLineHidden]} />
-                  <View style={[styles.icon, { backgroundColor: (m.vibe && VIBE_COLOURS[m.vibe]) || NO_VIBE_ICON }]}>
-                    <Ionicons name={KIND_ICONS[m.kind] || 'ellipse'} size={14} color="#FFFFFF" />
-                  </View>
+                  <View style={[styles.railLine, styles.railLineTop, first && styles.railLineHidden]} />
+                  <ExploreDot moment={m} />
                   <View style={[styles.railLine, styles.railLineGrow, last && styles.railLineHidden]} />
                 </View>
                 <View style={styles.card}>
                   <Text style={styles.cardTitle} maxFontSizeMultiplier={1.3}>{m.title}</Text>
-                  {!!m.subtitle && <Text style={styles.cardSubtitle} maxFontSizeMultiplier={1.3}>{m.subtitle}</Text>}
+                  {!!subtitle && <Text style={styles.cardSubtitle} maxFontSizeMultiplier={1.3}>{subtitle}</Text>}
                 </View>
               </View>
             );
@@ -148,15 +142,12 @@ const styles = StyleSheet.create({
   timeline: {},
   row: { flexDirection: 'row', alignItems: 'stretch' },
   time: { width: TIME_WIDTH, fontSize: 12, color: CONTROL, textAlign: 'right', paddingTop: 13 },
-  // The icon on a thin line that joins it to the rows above and below.
+  // The dot on a thin line that joins it to the rows above and below.
   rail: { width: ICON_CIRCLE + 16, alignItems: 'center' },
   railLine: { width: 2, height: 8, backgroundColor: LINE },
+  railLineTop: { height: DOT_TOP },
   railLineGrow: { flex: 1, minHeight: 8 },
   railLineHidden: { backgroundColor: 'transparent' },
-  icon: {
-    width: ICON_CIRCLE, height: ICON_CIRCLE, borderRadius: ICON_CIRCLE / 2,
-    alignItems: 'center', justifyContent: 'center',
-  },
   card: {
     flex: 1, marginBottom: 10, paddingVertical: 10, paddingHorizontal: 12,
     backgroundColor: C.card, borderRadius: 14, borderWidth: 1, borderColor: C.border,
