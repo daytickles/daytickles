@@ -16,9 +16,16 @@
 // same push as EntryCard's Edit); every other row is view only. Each row
 // starts with the 10dp colour dot (components/ExploreDot.js). Flat: no
 // shadow, no glow, no animation (so nothing for Reduce motion to cut).
+//
+// Photos (local only, lib/exploreStashPhotos.js): after the two reads, the
+// Tickles' photo links on this phone are read, so a row whose photo file is
+// here has its 56dp box from its first frame (right of the text); the small
+// thumbnails then fill in one at a time, newest first. The box is its own
+// "Open photo" button: the full local file in components/PhotoEnlargeModal.js
+// (shown only while open). A row with no photo is drawn exactly as before.
 
-import { useCallback, useMemo, useRef, useState } from 'react';
-import { View, Text, StyleSheet, ScrollView, RefreshControl, ActivityIndicator, TouchableOpacity } from 'react-native';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { View, Text, StyleSheet, ScrollView, RefreshControl, ActivityIndicator, TouchableOpacity, Image } from 'react-native';
 import { router, useFocusEffect } from 'expo-router';
 import { useBottomTabBarHeight } from '@react-navigation/bottom-tabs';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -27,12 +34,14 @@ import { localDateString } from '../lib/week';
 import { loadMomentsRange } from '../lib/exploreCalendarData';
 import { loadOwnEntries } from '../lib/stashEntries';
 import {
-  STASH_FILTERS, filterLabel, momentRange, buildRows, filterRows, groupByDay, rowLabel,
+  STASH_FILTERS, filterLabel, momentRange, buildRows, filterRows, groupByDay, rowLabel, photoOrder,
 } from '../lib/exploreStash';
+import { resolveStashPhotos, fillThumbs } from '../lib/exploreStashPhotos';
 import ExploreDot, { rowSubtitle } from './ExploreDot';
 import CornerNav from './CornerNav';
 import WallpaperBackground from './WallpaperBackground';
-import { VIBE_COLOURS, TEXT, CONTROL, TAP } from './exploreCalendarStyle';
+import PhotoEnlargeModal from './PhotoEnlargeModal';
+import { VIBE_COLOURS, TEXT, CONTROL, TAP, DOT_OFF } from './exploreCalendarStyle';
 
 const CONTENT_MAX_WIDTH = 600;
 const SIDE_PADDING = 16;
@@ -42,16 +51,19 @@ const SIDE_PADDING = 16;
 const CHIP_FILL = '#FFFDF7';
 const CHIP_TEXT_ON = '#FFF8EC';
 const CHIP_COLOURS = { all: TEXT, ...VIBE_COLOURS };
+export const THUMB = 56;
 
 export const TITLE = 'Tickle Stash';
 export const EMPTY_LINE = 'Nothing here.';
 export const LOAD_ERROR_LINE = "Couldn't load your Stash. Pull down to try again.";
+export const OPEN_PHOTO_LABEL = 'Open photo';
 
 function openEntry(entryId) {
   router.push({ pathname: '/create', params: { entryId } });
 }
 
-function Row({ row }) {
+// photo: { filePath, thumbUri } when this row's photo file is on the phone.
+function Row({ row, photo, onOpenPhoto }) {
   const body = (
     <>
       <ExploreDot moment={row.dot} style={styles.dot} />
@@ -61,6 +73,7 @@ function Row({ row }) {
       </View>
     </>
   );
+  if (photo) return <PhotoRow row={row} photo={photo} body={body} onOpenPhoto={onOpenPhoto} />;
   if (row.kind === 'note') {
     return (
       <TouchableOpacity
@@ -82,6 +95,42 @@ function Row({ row }) {
   );
 }
 
+// A row with its photo: the text part (a note's still opens it; a photo
+// Tickle's does nothing) and, to its right, the 56dp thumbnail button.
+// Siblings, not nested, so each is its own target.
+function PhotoRow({ row, photo, body, onOpenPhoto }) {
+  const text = row.kind === 'note' ? (
+    <TouchableOpacity
+      style={[styles.row, styles.rowText]}
+      onPress={() => openEntry(row.entryId)}
+      activeOpacity={0.7}
+      accessibilityRole="button"
+      accessibilityLabel={rowLabel(row)}
+      accessibilityHint="Opens it to edit"
+    >
+      {body}
+    </TouchableOpacity>
+  ) : (
+    <View style={[styles.row, styles.rowText]} accessible accessibilityLabel={rowLabel(row)}>
+      {body}
+    </View>
+  );
+  return (
+    <View style={styles.photoRow}>
+      {text}
+      <TouchableOpacity
+        style={styles.thumbButton}
+        onPress={() => onOpenPhoto(photo.filePath)}
+        activeOpacity={0.7}
+        accessibilityRole="button"
+        accessibilityLabel={OPEN_PHOTO_LABEL}
+      >
+        {!!photo.thumbUri && <Image source={{ uri: photo.thumbUri }} style={styles.thumb} resizeMode="cover" resizeMethod="resize" />}
+      </TouchableOpacity>
+    </View>
+  );
+}
+
 // userId: the signed-in user.
 export default function ExploreStash({ userId }) {
   const insets = useSafeAreaInsets();
@@ -90,8 +139,16 @@ export default function ExploreStash({ userId }) {
   const [stash, setStash] = useState({ status: 'loading', entries: [], moments: [], today: null });
   const [filter, setFilter] = useState('all');
   const [refreshing, setRefreshing] = useState(false);
+  // Map<entryId, { photoId, filePath, thumbUri }> (lib/exploreStashPhotos.js).
+  const [photos, setPhotos] = useState(() => new Map());
+  // The full local file shown in the viewer, or null.
+  const [enlargeUri, setEnlargeUri] = useState(null);
   // A late answer from an older read is dropped.
   const requestRef = useRef(0);
+  // Leaving the screen for good stops the thumbnail queue.
+  useEffect(() => () => {
+    requestRef.current += 1;
+  }, []);
 
   const load = useCallback(async () => {
     if (!userId) return;
@@ -100,8 +157,31 @@ export default function ExploreStash({ userId }) {
     const { from, to } = momentRange(today);
     const [own, moments] = await Promise.all([loadOwnEntries(userId), loadMomentsRange(userId, from, to)]);
     if (request !== requestRef.current) return;
-    if (own.error || moments.error) setStash((s) => ({ ...s, status: 'error', today }));
-    else setStash({ status: 'loaded', entries: own.entries || [], moments: moments.moments || [], today });
+    if (own.error || moments.error) {
+      setStash((s) => ({ ...s, status: 'error', today }));
+      return;
+    }
+    const entries = own.entries || [];
+    const order = photoOrder(buildRows(entries, []));
+    const found = await resolveStashPhotos(userId, order);
+    if (request !== requestRef.current) return;
+    setPhotos(found);
+    setStash({ status: 'loaded', entries, moments: moments.moments || [], today });
+    // Not awaited: the list (and a pull-to-refresh spinner) does not wait for
+    // thumbnails. fillThumbs never throws.
+    fillThumbs({
+      userId,
+      order,
+      photos: found,
+      cancelled: () => request !== requestRef.current,
+      onThumb: (id, uri) => setPhotos((prev) => {
+        const p = prev.get(id);
+        if (!p) return prev;
+        const next = new Map(prev);
+        next.set(id, { ...p, thumbUri: uri });
+        return next;
+      }),
+    });
   }, [userId]);
 
   useFocusEffect(
@@ -166,11 +246,12 @@ export default function ExploreStash({ userId }) {
           ) : groups.map((g) => (
             <View key={g.date} style={styles.group}>
               <Text style={styles.dayHeading} accessibilityRole="header" maxFontSizeMultiplier={1.3}>{g.heading}</Text>
-              {g.rows.map((r) => <Row key={r.key} row={r} />)}
+              {g.rows.map((r) => <Row key={r.key} row={r} photo={r.photoEntryId != null ? photos.get(r.photoEntryId) : undefined} onOpenPhoto={setEnlargeUri} />)}
             </View>
           )))}
         </View>
       </ScrollView>
+      {!!enlargeUri && <PhotoEnlargeModal uri={enlargeUri} onDismiss={() => setEnlargeUri(null)} />}
     </WallpaperBackground>
   );
 }
@@ -196,6 +277,12 @@ const styles = StyleSheet.create({
   card: { flex: 1 },
   cardTitle: { fontSize: 15, fontWeight: '600', color: TEXT },
   cardSubtitle: { fontSize: 13, color: CONTROL, marginTop: 2 },
+  // A row with a photo: the text part (the row look, flexible) and the
+  // 56dp thumbnail button to its right. Flat: no shadow, no tilt.
+  photoRow: { flexDirection: 'row', alignItems: 'flex-start', marginBottom: 8 },
+  rowText: { flex: 1, marginBottom: 0 },
+  thumbButton: { width: THUMB, height: THUMB, borderRadius: 4, marginLeft: 10, overflow: 'hidden', backgroundColor: DOT_OFF },
+  thumb: { width: THUMB, height: THUMB, borderRadius: 4 },
   quiet: { fontSize: 14, color: TEXT, textAlign: 'center', marginTop: 16 },
   loader: { marginTop: 24 },
 });
