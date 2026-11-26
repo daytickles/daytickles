@@ -9,7 +9,8 @@
 // 10 x 10, radius 5). Colour: the Your Week ring's rule, so a row looks
 // like the band it lights -- a quest with a sense (a Try it) in that
 // sense's own colour (components/ExploreRing.js EXPLORE_SENSES, as on
-// Home's ring), every other entry in its Vibe colour
+// Home's ring), a Polaroid in the Polaroid red (lib/exploreVibeColours.js
+// EXPLORE_POLAROID_COLOUR, its Rhythm band), every other entry in its Vibe colour
 // (components/exploreCalendarStyle.js VIBE_COLOURS), grey (NO_VIBE_ICON)
 // with no Vibe. Decorative: the row's text carries kind, sense and Vibe.
 
@@ -18,6 +19,7 @@ import { EXPLORE_VIBE_LABELS } from '../lib/vibeProgress';
 import { senseLabel } from '../lib/exploreSenseIdeas';
 import { EXPLORE_SENSES } from './ExploreRing';
 import { VIBE_COLOURS, NO_VIBE_ICON } from './exploreCalendarStyle';
+import { EXPLORE_POLAROID_COLOUR } from '../lib/exploreVibeColours';
 
 export const EXPLORE_DOT = 10;
 
@@ -33,9 +35,11 @@ export function vibeColour(vibe) {
   return (vibe && VIBE_COLOURS[vibe]) || NO_VIBE_ICON;
 }
 
-// An entry's dot colour: its sense's colour for a quest with a known
-// sense, otherwise its Vibe colour (grey with none).
+// An entry's dot colour: the Polaroid red for a Polaroid; its sense's
+// colour for a quest with a known sense; otherwise its Vibe colour (grey
+// with none).
 export function dotColour(m) {
+  if (m?.kind === 'polaroid') return EXPLORE_POLAROID_COLOUR;
   if (m?.kind === 'quest') {
     const c = senseColour(m.sense);
     if (c) return c;

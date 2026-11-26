@@ -1,6 +1,6 @@
 // components/ExploreWeek.js
 //
-// TEMPORARY (closed testing) -- Explore "Your Week" as a radial week
+// TEMPORARY (closed testing) -- Explore "Rhythm" as a radial week
 // timeline (slices S1 + S2). Shown by app/(tabs)/weekly-summary.js only for
 // testers in Explore mode (lib/modeChoice.js useExploreMode); everyone else
 // keeps that screen.
@@ -10,12 +10,13 @@
 // currentWeekStartDate(weekStartDay), today), on focus and pull to
 // refresh. lib/exploreWeekRing.js turns the moments into 21 slices (seven
 // days x morning / afternoon / evening, the week's first day at the top,
-// clockwise) of ten bands (outer to inner: See, Hear, Smell, Taste, Touch,
-// Quests, Quick Tickles, Nudges, Trackers, Goal steps). Each moment lights
+// clockwise) of eleven bands (outer to inner: Polaroids, See, Hear, Smell,
+// Taste, Touch, Quests, Quick Tickles, Nudges, Trackers, Goal steps). Each moment lights
 // one band of one slice, so the centre total equals Home's ring count and
 // the Calendar's for the same days.
 //
-// A lit cell is one flat arc: a sense band in that sense's own colour (as on
+// A lit cell is one flat arc: the Polaroid band in the Polaroid red
+// (lib/exploreVibeColours.js EXPLORE_POLAROID_COLOUR), a sense band in that sense's own colour (as on
 // Home's ring, ExploreRing EXPLORE_SENSES), any other band in its most
 // frequent Vibe (grey for none); a thin cream notch per extra moment (up to
 // 3). Each detail row starts with a 10dp colour dot (components/ExploreDot.js,
@@ -53,6 +54,7 @@ import { weekRangeLabel } from './ExploreCalendar';
 import {
   VIBE_COLOURS, NO_VIBE_ICON, EMPTY_OUTLINE, DOT_OFF, LIGHT_RAMP, TEXT, CONTROL, TAP,
 } from './exploreCalendarStyle';
+import { EXPLORE_POLAROID_COLOUR } from '../lib/exploreVibeColours';
 
 const CONTENT_MAX_WIDTH = 600;
 const SIDE_PADDING = 16;
@@ -62,18 +64,19 @@ const LETTER_MARGIN = 14;
 const SELECTED = LIGHT_RAMP[LIGHT_RAMP.length - 1];
 const MAX_NOTCHES = 3;
 
-export const LOAD_ERROR_LINE = "Couldn't load your week. Pull down to try again.";
+export const LOAD_ERROR_LINE = "Couldn't load your rhythm. Pull down to try again.";
 export const TAP_HINT_LINE = 'Tap a slice of the ring to see what was in it.';
 export const EMPTY_SLICE_LINE = 'Nothing here.';
-export const BAND_ORDER_LINE = 'Rings from the outside in: the five senses, then Quests, Quick Tickles, Nudges, Trackers and Goal steps.';
+export const BAND_ORDER_LINE = 'Rings from the outside in: Polaroids, the five senses, then Quests, Quick Tickles, Nudges, Trackers and Goal steps.';
 export const VIBE_NOTE_LINE = 'The inner rings use the Vibe colours.';
 
-// A lit cell's fill: a sense band in its sense's own colour, whatever the
+// A lit cell's fill: the Polaroid band in the Polaroid red; a sense band in its sense's own colour, whatever the
 // Vibe (components/ExploreRing.js EXPLORE_SENSES, as on Home's ring); any
 // other band in its Vibe colour, grey with no Vibe. The same lookups as
 // the row dots (components/ExploreDot.js dotColour), so ring and rows
 // cannot drift.
 export function cellFill(band, vibe) {
+  if (band === 'polaroid') return EXPLORE_POLAROID_COLOUR;
   if (isSenseBand(band)) return senseColour(band) || NO_VIBE_ICON;
   return vibeColour(vibe);
 }
@@ -221,7 +224,7 @@ export default function ExploreWeek({ userId, weekStartDay = DEFAULT_WEEK_START_
       >
         <View style={styles.contentInner}>
           <View style={styles.titleRow}>
-            <Text style={styles.title} numberOfLines={1} accessibilityRole="header">Your Week</Text>
+            <Text style={styles.title} numberOfLines={1} accessibilityRole="header">Rhythm</Text>
             <CornerNav style={styles.cornerNavInline} />
           </View>
           <Text
@@ -279,8 +282,12 @@ export default function ExploreWeek({ userId, weekStartDay = DEFAULT_WEEK_START_
                 </Pressable>
               </View>
 
-              <View style={styles.legend} accessible accessibilityLabel={`Senses: ${EXPLORE_SENSES.map((s) => s.label).join(', ')}, each in its own colour. Vibes: ${VIBE_KEYS.map((k) => EXPLORE_VIBE_LABELS[k]).join(', ')}, and grey for no Vibe. ${BAND_ORDER_LINE} ${VIBE_NOTE_LINE}`}>
+              <View style={styles.legend} accessible accessibilityLabel={`Polaroid. Senses: ${EXPLORE_SENSES.map((s) => s.label).join(', ')}, each in its own colour. Vibes: ${VIBE_KEYS.map((k) => EXPLORE_VIBE_LABELS[k]).join(', ')}, and grey for no Vibe. ${BAND_ORDER_LINE} ${VIBE_NOTE_LINE}`}>
                 <View style={styles.legendRow}>
+                  <View style={styles.legendItem}>
+                    <View style={[styles.swatch, { backgroundColor: EXPLORE_POLAROID_COLOUR }]} />
+                    <Text style={styles.legendText} maxFontSizeMultiplier={1.3}>Polaroid</Text>
+                  </View>
                   {EXPLORE_SENSES.map((s) => (
                     <View key={s.key} style={styles.legendItem}>
                       <View style={[styles.swatch, { backgroundColor: s.color }]} />
@@ -358,8 +365,8 @@ const styles = StyleSheet.create({
   total: { fontSize: 22, fontWeight: 'bold', color: TEXT },
   totalLabel: { fontSize: 12, color: CONTROL },
   legend: { marginTop: 12, gap: 6 },
-  legendRow: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 14, rowGap: 6 },
-  legendItem: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  legendRow: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 8, rowGap: 6 },
+  legendItem: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   swatch: { width: 10, height: 10, borderRadius: 2 },
   legendText: { fontSize: 12, color: CONTROL },
   detail: { marginTop: 16 },

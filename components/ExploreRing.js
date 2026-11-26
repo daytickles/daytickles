@@ -50,6 +50,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { View, StyleSheet, TouchableOpacity, Animated, Easing, AccessibilityInfo } from 'react-native';
 import Svg, { G, Path, Circle } from 'react-native-svg';
+import { vibeNames } from '../lib/exploreWeekRing';
 
 export const EXPLORE_SENSES = [
   { key: 'see', label: 'See', color: '#5E8FB0' },
@@ -398,6 +399,8 @@ function useReduceMotion() {
 export default function ExploreRing({ vibes, senses: sensesProp, variety, pulse, joined = false, onCentrePress, centreLabel }) {
   const senses = sensesProp || {};
   const reached = vibes.filter((v) => v.fraction >= 1).length;
+  // The Vibes whose target is reached, by name (Grin, Give, Glow order).
+  const reachedNames = vibeNames(vibes.filter((v) => v.fraction >= 1).map((v) => v.key));
   const sensesTried = EXPLORE_SENSES.filter((s) => senses[s.key]).length;
   const sensesLabel = sensesProp ? `. ${sensesTried} of ${EXPLORE_SENSES.length} senses tried today` : '';
   const reduceMotionRef = useReduceMotion();
@@ -434,7 +437,7 @@ export default function ExploreRing({ vibes, senses: sensesProp, variety, pulse,
         style={StyleSheet.absoluteFill}
         accessible
         accessibilityRole="image"
-        accessibilityLabel={`Vibes this week: ${reached} of ${vibes.length} targets reached${sensesLabel}`}
+        accessibilityLabel={`Vibes this week: ${reached} of ${vibes.length} targets reached${reachedNames ? `: ${reachedNames}` : ''}${sensesLabel}`}
       >
         <Svg width={SIZE} height={SIZE}>
           {TRACKS.map((t) => {
