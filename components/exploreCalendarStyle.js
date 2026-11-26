@@ -4,10 +4,12 @@
 // views share (components/ExploreCalendar.js, ExploreCalendarDay.js,
 // ExploreCalendarResults.js), kept in one place so they can't drift.
 
-import { C, VIBE_CARD_PALETTES } from '../lib/theme';
+import { C } from '../lib/theme';
+import { EXPLORE_VIBE_COLOURS } from '../lib/exploreVibeColours';
 
-// The same muted Vibe colours as Explore Home's ring and circles.
-export const VIBE_COLOURS = VIBE_CARD_PALETTES.muted.colors;
+// Explore's own Vibe colours ("D", lib/exploreVibeColours.js), the same as
+// Explore Home's ring and circles.
+export const VIBE_COLOURS = EXPLORE_VIBE_COLOURS;
 // Brightness levels 1-5, dim to bright.
 export const LIGHT_RAMP = ['#F1E4C6', '#F0DC9E', '#EBC96A', '#E4B43C', '#D99A12'];
 // Day numbers and today's ring: the Calendar title's dark brown, which

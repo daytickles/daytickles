@@ -114,8 +114,10 @@ import ExploreTodayChips, { DEFAULT_TODAY_CHIP, todayChipOrDefault } from './Exp
 import ExploreSenses from './ExploreSenses';
 import { sensesTriedOn, loadOwnIdeas } from '../lib/exploreSenses';
 import { fetchDayNotes, setNoteDone } from '../lib/rnrNotes';
+import { EXPLORE_VIBE_COLOURS } from '../lib/exploreVibeColours';
 
-const VIBE_COLOURS = { received: '#4B5A40', given: '#425762', self: '#6B5420' };
+// Explore's own Vibe colours ("D"), shared with the Calendar and Your Week.
+const VIBE_COLOURS = EXPLORE_VIBE_COLOURS;
 const VIBE_ICONS = { received: 'grin', given: 'give', self: 'glow' };
 const WILDCARD_COLOUR = '#7A4A5C';
 const TEXT = '#685F58';
