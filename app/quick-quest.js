@@ -64,6 +64,7 @@ import WallpaperBackground from '../components/WallpaperBackground';
 // TEMP Explore wording - remove before production.
 import { useExploreMode } from '../lib/modeChoice';
 import { EXPLORE_VIBE_LABELS } from '../lib/vibeProgress';
+import { EXPLORE_VIBE_COLOURS } from '../lib/exploreVibeColours';
 import { ideaByKey, senseLabel, SENSE_KEYS } from '../lib/exploreSenseIdeas';
 import { loadOwnIdeas, rememberSenseQuestText } from '../lib/exploreSenses';
 import { loadSensePlan, SENSE_FALLBACK_TITLE } from '../lib/exploreSensePlan';
@@ -236,6 +237,7 @@ export default function QuickQuest() {
   // TEMP Explore wording: Grin / Give / Glow for testers in Explore only;
   // NATURE_LABELS otherwise, including while the mode is 'unknown'.
   const exploreMode = useExploreMode(userId);
+  const vibeFill = exploreMode === 'explore' ? EXPLORE_VIBE_COLOURS : VIBE_FILL;
   const vibeLabels = exploreMode === 'explore' ? EXPLORE_VIBE_LABELS : NATURE_LABELS;
   const params = useLocalSearchParams();
   const changeParam = Array.isArray(params.change) ? params.change[0] : params.change;
@@ -816,7 +818,7 @@ export default function QuickQuest() {
         <View style={styles.vibeRow}>
           {NATURE_ORDER.map((key) => {
             const selected = vibe === key;
-            const color = VIBE_FILL[key];
+            const color = vibeFill[key];
             return (
               <TouchableOpacity
                 key={key}

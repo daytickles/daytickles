@@ -50,6 +50,7 @@ export default function QuickTicklePopover({
   tokenPill = false,
   extraRow = null,
   vibeLabels = NATURE_LABELS,
+  vibeColours,
 }) {
   const insets = useSafeAreaInsets();
   const { vibe } = useHomePalette();
@@ -139,7 +140,7 @@ export default function QuickTicklePopover({
           </View>
           <View style={styles.rows}>
             {NATURE_ORDER.map((key) => {
-              const color = vibe[key];
+              const color = vibeColours ? vibeColours[key] : vibe[key];
               return (
                 <TouchableOpacity
                   key={key}

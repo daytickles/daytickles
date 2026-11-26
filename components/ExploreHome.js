@@ -1746,6 +1746,7 @@ export default function ExploreHome() {
         tokenPill={noteTokenPill}
         extraRow={{ label: 'Just mark done', onPress: nudgeJustMarkDone }}
         vibeLabels={EXPLORE_VIBE_LABELS}
+        vibeColours={VIBE_COLOURS}
       />
 
       {/* Goal step: pick a Vibe to log it. No token pill, no extra row. */}
@@ -1790,6 +1791,7 @@ export default function ExploreHome() {
         helper="Pick a Vibe to log this step. No writing needed."
         closeLabel="Close"
         vibeLabels={EXPLORE_VIBE_LABELS}
+        vibeColours={VIBE_COLOURS}
       />
 
       <ExploreVarietySheet
