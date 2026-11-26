@@ -36,6 +36,9 @@ import { getLastOpened, setLastOpened } from '../../lib/feedLastOpened';
 import { forgetQuickTickle } from '../../lib/quickTickle';
 import { BUTTON_HEIGHT, BUTTON_TAP_HEIGHT, BUTTON_HIT_SLOP, BUTTON_RADIUS } from '../../lib/buttonSize';
 import { makePhotoTicklePublic, makePhotoTicklePrivate, deletePhotoTickleMedia } from '../../lib/photoTickleStorage';
+import { ENTRY_SELECT } from '../../lib/stashEntries';
+import { useExploreMode } from '../../lib/modeChoice';
+import ExploreStash from '../../components/ExploreStash';
 
 // Tab pills (Task 3 S1): dusk blue with cream text when active, warm
 // white with a sand border otherwise. Fixed colours, not the accent theme.
@@ -94,9 +97,6 @@ function getEmptyText(tab, natureFilter, taleFilter) {
   }
   return EMPTY_TEXT[tab];
 }
-
-const ENTRY_SELECT =
-  'id, entry_date, text_content, like_count, tickle_nature, goal_id, tale_id, visibility, is_edited, created_at, user_id, entry_kind, local_photo_filename, media_url, quick_note, profiles!tickle_entries_user_id_fkey(username, avatar_emoji, accent_theme, country, founding_member_number)';
 
 // Mine shows entries fully untruncated (deliberate — people should be
 // able to read the complete text), so real cards range from one line to
@@ -1246,6 +1246,24 @@ export default function Feed() {
   const shareTargetEntry = entries.find((e) => e.id === shareEntryId) || null;
   const shareStat = useShareStatus(profile, !!shareTargetEntry);
   const shareBlocked = !!shareStat && !shareStat.unlimited && shareStat.remaining <= 0;
+
+  // TEMP Explore "Tickle Stash" - remove before production. The last hook,
+  // after every other one, so the hook order never changes; the branch
+  // right after it (as app/(tabs)/weekly-summary.js). 'unknown': a spinner
+  // while the choice is read; 'explore': the Explore Stash
+  // (components/ExploreStash.js); anything else carries on to the screen
+  // below, unchanged.
+  const exploreMode = useExploreMode(session?.user?.id);
+  if (exploreMode === 'unknown') {
+    return (
+      <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center' }}>
+        <ActivityIndicator size="large" />
+      </View>
+    );
+  }
+  if (exploreMode === 'explore') {
+    return <ExploreStash userId={session?.user?.id} />;
+  }
 
   return (
     <>
