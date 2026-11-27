@@ -8,6 +8,10 @@
 // private: no sharing, Multickle, goal or photo here. Rules and writes:
 // lib/exploreNote.js (the same rules as app/create.js).
 //
+// From Tickle Pics ({ pinnedPhotoId }, a new Note only): when that photo
+// is on this phone, a small flat thumbnail and "Linking your Tickle Pic"
+// show above the text box and the Note is linked to it after saving.
+//
 // An entry that isn't the user's own written, private Tickle is never shown:
 // the screen goes back at once and writes nothing. Back (the button or
 // Android's) leaves at once and drops the text, as app/create.js does.
@@ -15,14 +19,14 @@
 
 import { useEffect, useRef, useState } from 'react';
 import {
-  View, Text, TextInput, TouchableOpacity, StyleSheet, ActivityIndicator, KeyboardAvoidingView, ScrollView, Platform, Keyboard,
+  View, Text, TextInput, TouchableOpacity, StyleSheet, ActivityIndicator, KeyboardAvoidingView, ScrollView, Platform, Keyboard, Image,
 } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAuth } from '../contexts/AuthContext';
 import { C } from '../lib/theme';
 import { EXPLORE_VIBE_LABELS, VIBE_KEYS } from '../lib/vibeProgress';
-import { NOTE_MAX_LEN, clip, pickVibe, pickedChip, loadNote, saveNote } from '../lib/exploreNote';
+import { NOTE_MAX_LEN, clip, pickVibe, pickedChip, loadNote, saveNote, findPinnedPhoto } from '../lib/exploreNote';
 import WallpaperBackground from '../components/WallpaperBackground';
 import { VIBE_COLOURS, TEXT, CONTROL, TAP } from '../components/exploreCalendarStyle';
 
@@ -39,12 +43,15 @@ export default function ExploreNote() {
   const userId = session?.user?.id || null;
   const params = useLocalSearchParams();
   const entryId = (Array.isArray(params.entryId) ? params.entryId[0] : params.entryId) || null;
+  const pinnedPhotoId = (Array.isArray(params.pinnedPhotoId) ? params.pinnedPhotoId[0] : params.pinnedPhotoId) || null;
   const insets = useSafeAreaInsets();
   const [text, setText] = useState('');
   const [nature, setNature] = useState(null);
   const [loading, setLoading] = useState(!!entryId);
   const [saving, setSaving] = useState(false);
   const [status, setStatus] = useState('');
+  // The Tickle Pics photo to link (a new Note only), when it's on this phone.
+  const [linkedPhoto, setLinkedPhoto] = useState(null);
   const alive = useRef(true);
   useEffect(() => () => {
     alive.current = false;
@@ -67,11 +74,19 @@ export default function ExploreNote() {
     })();
   }, [entryId, userId]);
 
+  useEffect(() => {
+    if (entryId || !pinnedPhotoId) return;
+    (async () => {
+      const photo = await findPinnedPhoto(userId, pinnedPhotoId);
+      if (alive.current) setLinkedPhoto(photo);
+    })();
+  }, [entryId, pinnedPhotoId, userId]);
+
   async function handleSave() {
     if (saving) return;
     setSaving(true);
     setStatus('');
-    const result = await saveNote({ userId, entryId, text, nature });
+    const result = await saveNote({ userId, entryId, text, nature, pinnedPhotoId: !entryId && linkedPhoto ? linkedPhoto.id : null });
     if (!alive.current) return;
     setSaving(false);
     if (!result.ok) {
@@ -101,6 +116,12 @@ export default function ExploreNote() {
         >
           <View style={styles.inner}>
             <Text style={styles.title} accessibilityRole="header" numberOfLines={1}>{TITLE}</Text>
+            {!!linkedPhoto && (
+              <View style={styles.linkRow}>
+                <Image source={{ uri: linkedPhoto.filePath }} style={styles.linkThumb} resizeMethod="resize" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" />
+                <Text style={styles.linkText} maxFontSizeMultiplier={1.3}>Linking your Tickle Pic</Text>
+              </View>
+            )}
             <TextInput
               style={styles.input}
               value={text}
@@ -177,6 +198,10 @@ const styles = StyleSheet.create({
     borderWidth: 1, borderColor: LINE, borderRadius: 14, padding: 12, minHeight: 160, fontSize: 16, backgroundColor: CARD, color: TEXT,
   },
   counter: { alignSelf: 'flex-end', color: CONTROL, fontSize: 12, marginTop: 4 },
+  // The linked Tickle Pic: a flat 56dp thumbnail and its line.
+  linkRow: { flexDirection: 'row', alignItems: 'center', marginBottom: 12 },
+  linkThumb: { width: 56, height: 56, borderRadius: 4, backgroundColor: LINE },
+  linkText: { fontSize: 14, color: TEXT, marginLeft: 10, flexShrink: 1 },
   // The Explore Stash's chip look: picked = filled, others outlined and lighter.
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 12 },
   chip: { minHeight: TAP, minWidth: TAP, paddingHorizontal: 14, borderRadius: TAP / 2, borderWidth: 1.5, alignItems: 'center', justifyContent: 'center' },

@@ -30,6 +30,8 @@ import { hasSeenPhotoTickleDisclosure, markPhotoTickleDisclosureSeen } from '../
 import { useShareCard } from '../../lib/useShareCard';
 import { deletePhotoTickleMedia, removeSharedPhotoCopy } from '../../lib/photoTickleStorage';
 import WallpaperBackground from '../../components/WallpaperBackground';
+import { useExploreMode } from '../../lib/modeChoice';
+import ExploreTicklePics from '../../components/ExploreTicklePics';
 
 export default function PinBoard() {
   const { session, profile } = useAuth();
@@ -310,6 +312,56 @@ export default function PinBoard() {
 
   const shareStat = useShareStatus(profile, !!sharePhotoTarget);
   const shareBlocked = !!shareStat && !shareStat.unlimited && shareStat.remaining <= 0;
+
+  // TEMP Explore Tickle Pics - remove before production. The last hook,
+  // after every other one, so the hook order never changes; the branch
+  // right after it (as app/(tabs)/feed.js). 'unknown': a spinner while the
+  // choice is read; 'explore': components/ExploreTicklePics.js, drawn with
+  // this screen's own state and handlers (and its share-card host);
+  // anything else carries on to the screen below, unchanged.
+  const exploreMode = useExploreMode(session?.user?.id);
+  if (exploreMode === 'unknown') {
+    return (
+      <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center' }}>
+        <ActivityIndicator size="large" />
+      </View>
+    );
+  }
+  if (exploreMode === 'explore') {
+    return (
+      <ExploreTicklePics
+        photos={photos}
+        tickledIds={tickledIds}
+        loading={loading}
+        adding={adding}
+        status={status}
+        showNote={showNote}
+        onDismissNote={handleDismissNote}
+        onAddPhoto={handleAddPhoto}
+        showAddPhoto={showAddPhoto}
+        onTakePhoto={handleTakePhoto}
+        onChooseFromLibrary={handleChooseFromLibrary}
+        onDismissAddPhoto={() => setShowAddPhoto(false)}
+        enlargeUri={enlargeUri}
+        onOpenPhoto={(photo) => setEnlargeUri(photo.file_path)}
+        onDismissEnlarge={() => setEnlargeUri(null)}
+        onShare={(photo) => setSharePhotoTarget(photo)}
+        sharePhotoTarget={sharePhotoTarget}
+        shareBlocked={shareBlocked}
+        shareCap={shareStat?.cap}
+        profile={profile}
+        onConfirmShare={(captionId) => handleSharePhoto(sharePhotoTarget, captionId)}
+        onDismissShare={() => setSharePhotoTarget(null)}
+        onSaveToLibrary={handleSaveToLibrary}
+        onRequestDelete={handleRequestDelete}
+        deleteVisible={!!deleteInfo}
+        deleteScenario={deleteInfo?.scenario}
+        onConfirmDelete={handleConfirmDelete}
+        onCancelDelete={handleCancelDelete}
+        hiddenCard={hiddenCard}
+      />
+    );
+  }
 
   return (
     <WallpaperBackground>
