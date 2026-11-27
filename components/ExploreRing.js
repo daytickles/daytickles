@@ -11,6 +11,9 @@
 //            progress (lib/vibeProgress.js vibeFraction). 1 = target
 //            reached. A vibe with `sweep` ({ id, from }) sweeps its arc
 //            up from `from` once (SweepVibeArc); without it, as before.
+//            A vibe with `noTarget` (no daily or weekly target) is drawn
+//            the same way from its fraction (Explore Home: 1 once logged
+//            this week) but is left out of the targets in the label.
 // Centre: empty unless `variety` is given (5 booleans, VARIETY_KINDS
 // order in lib/exploreMoments.js): then five dots on a circle of radius
 // 15, clockwise from the top -- lit = filled gold, not yet = hollow.
@@ -38,8 +41,9 @@
 // sending a pulse with no flags).
 //
 // Screen readers: the arcs are one element ("Vibes this week: 1 of 3
-// targets reached", plus ". 2 of 5 senses tried today" only when
-// `senses` is given) on an arcs-only wrapper; the centre button is a
+// targets reached", counting only Vibes with a target; "Vibes this
+// week: no targets set" when none has one; plus ". 2 of 5 senses tried
+// today" only when `senses` is given) on an arcs-only wrapper; the centre button is a
 // sibling above it with its own label, so both can be reached. Dots,
 // pulses, the joining ring and its draw-on are hidden.
 //
@@ -389,7 +393,7 @@ function useReduceMotion() {
   return ref;
 }
 
-// vibes: [{ key, color, fraction (0..1) }] in Grin, Give, Glow order.
+// vibes: [{ key, color, fraction (0..1), noTarget? }] in Grin, Give, Glow order.
 // senses (optional): { see: bool, ... } -- the sense arcs to light; absent
 // = all unlit and no senses part in the label.
 // variety: 5 booleans or absent; pulse: { id, indices } (single pulses)
@@ -398,9 +402,15 @@ function useReduceMotion() {
 // centre button.
 export default function ExploreRing({ vibes, senses: sensesProp, variety, pulse, joined = false, onCentrePress, centreLabel }) {
   const senses = sensesProp || {};
-  const reached = vibes.filter((v) => v.fraction >= 1).length;
+  // Only Vibes with a target count here: a noTarget arc is "logged this
+  // week", never "target reached".
+  const withTarget = vibes.filter((v) => !v.noTarget);
+  const reached = withTarget.filter((v) => v.fraction >= 1).length;
   // The Vibes whose target is reached, by name (Grin, Give, Glow order).
-  const reachedNames = vibeNames(vibes.filter((v) => v.fraction >= 1).map((v) => v.key));
+  const reachedNames = vibeNames(withTarget.filter((v) => v.fraction >= 1).map((v) => v.key));
+  const vibesLabel = withTarget.length
+    ? `Vibes this week: ${reached} of ${withTarget.length} targets reached${reachedNames ? `: ${reachedNames}` : ''}`
+    : 'Vibes this week: no targets set';
   const sensesTried = EXPLORE_SENSES.filter((s) => senses[s.key]).length;
   const sensesLabel = sensesProp ? `. ${sensesTried} of ${EXPLORE_SENSES.length} senses tried today` : '';
   const reduceMotionRef = useReduceMotion();
@@ -437,7 +447,7 @@ export default function ExploreRing({ vibes, senses: sensesProp, variety, pulse,
         style={StyleSheet.absoluteFill}
         accessible
         accessibilityRole="image"
-        accessibilityLabel={`Vibes this week: ${reached} of ${vibes.length} targets reached${reachedNames ? `: ${reachedNames}` : ''}${sensesLabel}`}
+        accessibilityLabel={`${vibesLabel}${sensesLabel}`}
       >
         <Svg width={SIZE} height={SIZE}>
           {TRACKS.map((t) => {

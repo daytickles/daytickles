@@ -1209,6 +1209,11 @@ export default function ExploreHome() {
   const counts = vibeCounts(vibeEntries, profile?.week_start_day ?? DEFAULT_WEEK_START_DAY, today);
   const ringVibes = VIBE_KEYS.map((key) => ({
     key, color: VIBE_COLOURS[key], fraction: vibeFraction(key, profile, vibeEntries, counts),
+    // A Vibe with no target (daily and weekly both Off) still shows what was
+    // logged: its whole arc once it has a moment this week, else the track.
+    // noTarget keeps it out of the ring's "targets reached" label. Its
+    // circle stays empty (vibeState: nothing to reach).
+    ...(profile && hasNoTarget(key, profile) ? { fraction: counts.week[key] > 0 ? 1 : 0, noTarget: true } : {}),
     // Tap to log: the arc sweeps up with its circle (a rise only).
     ...(vibeSweep?.key === key ? { sweep: { id: vibeSweep.id, from: vibeSweep.fromFraction } } : {}),
   }));
