@@ -25,6 +25,9 @@
 // thumbnails then fill in one at a time, newest first. The box is its own
 // "Open photo" button: the full local file in components/PhotoEnlargeModal.js
 // (shown only while open). A row with no photo is drawn exactly as before.
+// A Polaroid row gets the same box when the photo it sent is still here
+// (lib/exploreStashPhotos.js resolvePolaroidPhotos; shares made before the
+// link was kept have none).
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { View, Text, StyleSheet, ScrollView, RefreshControl, ActivityIndicator, TouchableOpacity, Image } from 'react-native';
@@ -37,8 +40,9 @@ import { loadMomentsRange } from '../lib/exploreCalendarData';
 import { loadOwnEntries } from '../lib/stashEntries';
 import {
   STASH_FILTERS, filterLabel, momentRange, buildRows, filterRows, groupByDay, rowLabel, photoOrder,
+  polaroidEventIds, polaroidRowKey, photoKey, photoKeys,
 } from '../lib/exploreStash';
-import { resolveStashPhotos, fillThumbs } from '../lib/exploreStashPhotos';
+import { resolveStashPhotos, resolvePolaroidPhotos, fillThumbs } from '../lib/exploreStashPhotos';
 import ExploreDot, { rowSubtitle } from './ExploreDot';
 import CornerNav from './CornerNav';
 import WallpaperBackground from './WallpaperBackground';
@@ -171,13 +175,21 @@ export default function ExploreStash({ userId }) {
     const order = photoOrder(buildRows(entries, []));
     const found = await resolveStashPhotos(userId, order);
     if (request !== requestRef.current) return;
+    // Polaroid rows: the photo each one sent, when it is still on the phone.
+    // None found -> the photo map and the thumbnail order are as before.
+    const allRows = buildRows(entries, moments.moments || []);
+    const eventIds = polaroidEventIds(allRows);
+    const sent = eventIds.length ? await resolvePolaroidPhotos(userId, eventIds) : new Map();
+    if (request !== requestRef.current) return;
+    for (const [eventId, p] of sent) found.set(polaroidRowKey(eventId), p);
+    const thumbOrder = sent.size ? photoKeys(allRows) : order;
     setPhotos(found);
     setStash({ status: 'loaded', entries, moments: moments.moments || [], today });
     // Not awaited: the list (and a pull-to-refresh spinner) does not wait for
     // thumbnails. fillThumbs never throws.
     fillThumbs({
       userId,
-      order,
+      order: thumbOrder,
       photos: found,
       cancelled: () => request !== requestRef.current,
       onThumb: (id, uri) => setPhotos((prev) => {
@@ -262,7 +274,7 @@ export default function ExploreStash({ userId }) {
           ) : groups.map((g) => (
             <View key={g.date} style={styles.group}>
               <Text style={styles.dayHeading} accessibilityRole="header" maxFontSizeMultiplier={1.3}>{g.heading}</Text>
-              {g.rows.map((r) => <Row key={r.key} row={r} photo={r.photoEntryId != null ? photos.get(r.photoEntryId) : undefined} onOpenPhoto={setEnlargeUri} />)}
+              {g.rows.map((r) => <Row key={r.key} row={r} photo={photoKey(r) != null ? photos.get(photoKey(r)) : undefined} onOpenPhoto={setEnlargeUri} />)}
             </View>
           )))}
         </View>
