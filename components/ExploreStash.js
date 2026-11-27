@@ -12,8 +12,10 @@
 // of which only quests and Polaroids are listed. lib/exploreStash.js
 // builds, filters and groups the rows.
 //
-// A written Tickle opens the edit screen (/create with its entryId, the
-// same push as EntryCard's Edit); every other row is view only. Each row
+// "Add Note" (under the chips) opens Explore's Note screen (app/explore-note.js)
+// for a new private Note; a written, private Tickle's row opens it with its
+// entryId. Every other row is view only (Quick Tickles, Quick Notes, goal
+// steps, photo-only and public Tickles, quests, Polaroids). Each row
 // starts with the 10dp colour dot (components/ExploreDot.js). Flat: no
 // shadow, no glow, no animation (so nothing for Reduce motion to cut).
 //
@@ -59,7 +61,11 @@ export const LOAD_ERROR_LINE = "Couldn't load your Stash. Pull down to try again
 export const OPEN_PHOTO_LABEL = 'Open photo';
 
 function openEntry(entryId) {
-  router.push({ pathname: '/create', params: { entryId } });
+  router.push({ pathname: '/explore-note', params: { entryId } });
+}
+
+function addNote() {
+  router.push('/explore-note');
 }
 
 // photo: { filePath, thumbUri } when this row's photo file is on the phone.
@@ -74,7 +80,7 @@ function Row({ row, photo, onOpenPhoto }) {
     </>
   );
   if (photo) return <PhotoRow row={row} photo={photo} body={body} onOpenPhoto={onOpenPhoto} />;
-  if (row.kind === 'note') {
+  if (row.kind === 'note' && row.editable) {
     return (
       <TouchableOpacity
         style={styles.row}
@@ -95,11 +101,11 @@ function Row({ row, photo, onOpenPhoto }) {
   );
 }
 
-// A row with its photo: the text part (a note's still opens it; a photo
-// Tickle's does nothing) and, to its right, the 56dp thumbnail button.
+// A row with its photo: the text part (an editable Note's still opens it;
+// any other row's does nothing) and, to its right, the 56dp thumbnail button.
 // Siblings, not nested, so each is its own target.
 function PhotoRow({ row, photo, body, onOpenPhoto }) {
-  const text = row.kind === 'note' ? (
+  const text = row.kind === 'note' && row.editable ? (
     <TouchableOpacity
       style={[styles.row, styles.rowText]}
       onPress={() => openEntry(row.entryId)}
@@ -238,6 +244,16 @@ export default function ExploreStash({ userId }) {
             })}
           </View>
 
+          <TouchableOpacity
+            style={styles.addNote}
+            onPress={addNote}
+            activeOpacity={0.7}
+            accessibilityRole="button"
+            accessibilityLabel="Add Note"
+          >
+            <Text style={styles.addNoteText} maxFontSizeMultiplier={1.3}>Add Note</Text>
+          </TouchableOpacity>
+
           {stash.status === 'loading' && <ActivityIndicator color={C.rust} style={styles.loader} />}
           {stash.status === 'error' && <Text style={styles.quiet} maxFontSizeMultiplier={1.3}>{LOAD_ERROR_LINE}</Text>}
 
@@ -268,6 +284,9 @@ const styles = StyleSheet.create({
   chip: { minHeight: TAP, minWidth: TAP, paddingHorizontal: 14, borderRadius: TAP / 2, borderWidth: 1.5, alignItems: 'center', justifyContent: 'center' },
   chipText: { fontSize: 14, fontWeight: '500' },
   chipTextOn: { fontWeight: '700' },
+  // "Add Note": full width, flat, filled in the title colour.
+  addNote: { minHeight: TAP, borderRadius: TAP / 2, backgroundColor: TEXT, alignItems: 'center', justifyContent: 'center', marginTop: 12, paddingHorizontal: 16 },
+  addNoteText: { fontSize: 16, fontWeight: '700', color: CHIP_TEXT_ON },
   group: { marginTop: 16 },
   dayHeading: { fontSize: 16, fontWeight: '700', color: TEXT, marginBottom: 8 },
   // Rhythm's row look (dot, title / subtitle), without the time.
