@@ -40,6 +40,15 @@
 // its sense and still saves 'sense-own-<sense>'. Without sensePlacement
 // nothing here changes.
 //
+// TEMP Explore Pssst! (testers in Explore mode only): a tick on the doing
+// screens (sense, prompt, count, three, and the time-up done screen until
+// the quest is saved) above the done button(s): "I did this after an
+// Awareness cue" (components/ExplorePssstChip.js). It is kept across the
+// steps of one quest, cleared by resetQuestState ("Another one", a new
+// quest), and sent to saveQuickQuest as pssst: true only when ticked. Every
+// other mode, including 'unknown', renders nothing new and saves exactly
+// as before.
+//
 // The countdown works from an end timestamp, re-read every 250 ms and
 // when the app comes back to the foreground, so it stays right after the
 // phone sleeps. The clock's spoken label changes about every 10 seconds;
@@ -65,6 +74,7 @@ import WallpaperBackground from '../components/WallpaperBackground';
 import { useExploreMode } from '../lib/modeChoice';
 import { EXPLORE_VIBE_LABELS } from '../lib/vibeProgress';
 import { EXPLORE_VIBE_COLOURS } from '../lib/exploreVibeColours';
+import ExplorePssstChip from '../components/ExplorePssstChip';
 import { ideaByKey, senseLabel, SENSE_KEYS } from '../lib/exploreSenseIdeas';
 import { loadOwnIdeas, rememberSenseQuestText } from '../lib/exploreSenses';
 import { loadSensePlan, SENSE_FALLBACK_TITLE } from '../lib/exploreSensePlan';
@@ -272,6 +282,9 @@ export default function QuickQuest() {
   const [confirmText, setConfirmText] = useState('');
   const [note, setNote] = useState('');
   const [vibe, setVibe] = useState(null);
+  // TEMP Explore Pssst!: the tick (always declared, so the hook order is the
+  // same in every mode; only Explore can set it).
+  const [pssst, setPssst] = useState(false);
 
   const seenRef = useRef([]);
   const confirmTimer = useRef(null);
@@ -292,6 +305,7 @@ export default function QuickQuest() {
     setQuestId(null);
     setNote('');
     setMessage('');
+    setPssst(false);
   }
 
   function showQuest(nextPrompt, nextKind) {
@@ -473,6 +487,7 @@ export default function QuickQuest() {
       kind: questKind,
       minutes: prompt?.minutes ?? null,
       promptKey: questKind === NOTICE_THREE_KIND ? null : prompt?.key ?? null,
+      ...(exploreMode === 'explore' && pssst === true ? { pssst: true } : {}),
     });
     if (error || !data?.id) {
       console.warn('quick-quest: save failed', error?.code || error?.message || error);
@@ -607,6 +622,13 @@ export default function QuickQuest() {
     );
   }
 
+  // TEMP Explore Pssst!: the tick above the done button(s); nothing in any
+  // other mode. Not changeable while saving.
+  function renderPssst() {
+    if (exploreMode !== 'explore') return null;
+    return <ExplorePssstChip checked={pssst} onToggle={() => setPssst((v) => !v)} disabled={busy} />;
+  }
+
   function renderPick() {
     return (
       <>
@@ -682,6 +704,7 @@ export default function QuickQuest() {
         <Tag text={`${questKindLabel(questKind)} · about ${minutes} min`} />
         <Text style={styles.promptText}>{prompt?.text}</Text>
         <Text style={styles.lead}>Take your time. You can start the countdown, or just do it and come back.</Text>
+        {renderPssst()}
         <View style={styles.buttons}>
           <PrimaryButton title={`Start ${minutes} minute countdown`} onPress={() => { startCountdown(minutes); setStep('count'); }} />
           <OutlineButton title="Another one" onPress={handleAnother} />
@@ -698,6 +721,7 @@ export default function QuickQuest() {
       <>
         {renderClock()}
         <Text style={styles.promptText}>{prompt?.text}</Text>
+        {renderPssst()}
         <View style={styles.buttons}>
           <PrimaryButton title="I'm done" onPress={handleDone} />
           <OutlineButton title="Another one" onPress={handleAnother} />
@@ -744,6 +768,7 @@ export default function QuickQuest() {
         {counting && (
           <Text style={styles.quietLine}>Nothing rings. When the time is up you will see a quiet message here.</Text>
         )}
+        {renderPssst()}
         {/* At the bottom: the main button while the countdown runs,
             outlined beside "Start ... countdown" before it does. */}
         <View style={styles.buttons}>
@@ -769,6 +794,7 @@ export default function QuickQuest() {
         {exploreMode === 'explore' && timeUp && (
           <Text style={styles.lead}>Save it if you did it, or leave it for now.</Text>
         )}
+        {timeUp && !questId ? renderPssst() : null}
         {renderMessage()}
         {renderConfirm()}
         <View style={styles.buttons}>
@@ -866,6 +892,7 @@ export default function QuickQuest() {
         <Tag text={`${senseLabel(prompt.sense) || 'Senses'} · Tickle your senses`} />
         <Text style={styles.promptText}>{prompt.text}</Text>
         <Text style={styles.lead}>Take your time. Come back when you&apos;ve tried it.</Text>
+        {renderPssst()}
         {renderMessage()}
         {renderConfirm()}
         <View style={styles.buttons}>
