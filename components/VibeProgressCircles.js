@@ -8,6 +8,8 @@
 //   half  -- lower half in the Vibe colour (today's target reached)
 //   full  -- all in the Vibe colour (this week's target reached)
 // Wildcard has no target: empty or full only (always empty in slice 1).
+// TEMP Explore Pssst!: Explore Home now shows a "Pssst!" circle in that
+// fourth place (icon 'pssst', a flat "!"), also empty or full only.
 // Not tappable. Each circle is one element for screen readers, e.g.
 // "Grin: today's target reached".
 //
@@ -109,6 +111,13 @@ function Icon({ name, color }) {
         <>
           <Path d="M11 4l1.6 4.4L17 10l-4.4 1.6L11 16l-1.6-4.4L5 10l4.4-1.6z" {...s} />
           <Path d="M18 15v4M16 17h4" {...s} />
+        </>
+      )}
+      {/* TEMP Explore Pssst!: a flat "!" -- a short rounded bar over a dot. */}
+      {name === 'pssst' && (
+        <>
+          <Path d="M12 5v8.5" {...s} />
+          <SvgCircle cx={12} cy={18.2} r={0.9} {...s} fill={color} />
         </>
       )}
     </Svg>
@@ -213,7 +222,7 @@ function ProgressCircle({ item }) {
   );
 }
 
-// items: [{ key, label, color, icon: 'grin'|'give'|'glow'|'wildcard',
+// items: [{ key, label, color, icon: 'grin'|'give'|'glow'|'wildcard'|'pssst',
 // state: 'empty' | 'half' | 'full', a11yLabel? (replaces the spoken
 // "<label>: <state words>", e.g. for Wildcard, which has no target),
 // countToday? + countWeek? (numbers: the "<today> · <week>" line),

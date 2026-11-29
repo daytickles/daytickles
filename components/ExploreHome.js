@@ -24,13 +24,15 @@
 // (orderTodayGroups).
 //
 // The dice at the right end of the Today's / My quests / Explore row
-// rolls the Wildcard: it opens a Quick Quest (app/quick-quest.js).
+// opens a Quick Quest (app/quick-quest.js).
 //
 // Step 3: the ring and the four circles count this week's MOMENTS
 // (lib/exploreCalendarData.js loadMomentsRange, the same moments as the
 // Explore Calendar), not Tickles. Only moments with a Vibe fill a Vibe
-// (lib/exploreMoments.js momentsToVibeEntries); the Wildcard circle is
-// full once a Quick Quest is saved today (wildcardState). The goal cards
+// (lib/exploreMoments.js momentsToVibeEntries); the fourth circle, Pssst!
+// (TEMP Explore), is full once a moment tagged Pssst! is saved today
+// (pssstState); a Quick Quest or Try it without the tick fills no circle
+// (it still counts as a light). The goal cards
 // still use the user's entries + Nailed it! taps (loadEntries).
 // No numbers or captions under the ring or the circles: the Vibe counts
 // (today and this week, from the same vibeCounts) and the week's variety
@@ -74,7 +76,7 @@ import { showSaveFailed, showAlert } from '../lib/themedAlert';
 import { localDateString, currentWeekStartISO, currentWeekStartDate, DEFAULT_WEEK_START_DAY } from '../lib/week';
 import { loadMomentsRange } from '../lib/exploreCalendarData';
 import {
-  momentsToVibeEntries, wildcardState, VARIETY_KINDS, varietyLit, varietyLitForDay, dayPulseIndices, varietyCentreLabel,
+  momentsToVibeEntries, pssstState, VARIETY_KINDS, varietyLit, varietyLitForDay, dayPulseIndices, varietyCentreLabel,
   allFiveLit, celebrateNow, reminderNow, REMINDER_GAP_MS, varietyCount,
 } from '../lib/exploreMoments';
 import { listRecentGoalLogs } from '../lib/goalLogs';
@@ -114,11 +116,13 @@ import ExploreTodayChips, { DEFAULT_TODAY_CHIP, todayChipOrDefault } from './Exp
 import ExploreSenses from './ExploreSenses';
 import { sensesTriedOn, loadOwnIdeas } from '../lib/exploreSenses';
 import { fetchDayNotes, setNoteDone } from '../lib/rnrNotes';
-import { EXPLORE_VIBE_COLOURS } from '../lib/exploreVibeColours';
+import { EXPLORE_VIBE_COLOURS, EXPLORE_PSSST_COLOUR } from '../lib/exploreVibeColours';
 
 // Explore's own Vibe colours ("D"), shared with the Calendar and Your Week.
 const VIBE_COLOURS = EXPLORE_VIBE_COLOURS;
 const VIBE_ICONS = { received: 'grin', given: 'give', self: 'glow' };
+// The old Wildcard circle's colour; the fourth circle is now Pssst!
+// (EXPLORE_PSSST_COLOUR). Kept, unused, with the other Wildcard names.
 const WILDCARD_COLOUR = '#7A4A5C';
 const TEXT = '#685F58';
 const TAB_TEXT = '#5F5B52';
@@ -1217,7 +1221,9 @@ export default function ExploreHome() {
     // Tap to log: the arc sweeps up with its circle (a rise only).
     ...(vibeSweep?.key === key ? { sweep: { id: vibeSweep.id, from: vibeSweep.fromFraction } } : {}),
   }));
-  const wildcard = wildcardState(weekMoments, today);
+  // TEMP Explore Pssst!: the fourth circle, full when a moment tagged Pssst!
+  // is saved today (the same `today` as the Vibe circles).
+  const pssst = pssstState(weekMoments, today);
   // Sense arcs: the senses with a Try it TODAY (lib/exploreSenses.js
   // sensesTriedOn on this week's moments, the same `today`), so they reset
   // at midnight; all unlit until the moments have loaded. The focus
@@ -1236,18 +1242,18 @@ export default function ExploreHome() {
       color: VIBE_COLOURS[key],
       icon: VIBE_ICONS[key],
       state: vibeState(key, profile, vibeEntries, counts),
-      // Tap to log one Quick Tickle in this Vibe (Wildcard has none).
+      // Tap to log one Quick Tickle in this Vibe (Pssst! has none).
       onLog: () => logVibe(key),
       logLabel: `Log a ${EXPLORE_VIBE_LABELS[key]}`,
       ...(vibeSweep?.key === key ? { fill: { id: vibeSweep.id, from: vibeSweep.fromState } } : {}),
     })),
     {
       key: 'wildcard',
-      label: 'Wildcard',
-      color: WILDCARD_COLOUR,
-      icon: 'wildcard',
-      state: wildcard,
-      a11yLabel: wildcard === 'full' ? 'Wildcard: a Quick Quest today' : 'Wildcard: no Quick Quest yet today',
+      label: 'Pssst!',
+      color: EXPLORE_PSSST_COLOUR,
+      icon: 'pssst',
+      state: pssst,
+      a11yLabel: pssst === 'full' ? 'Pssst!: marked today' : 'Pssst!: none marked yet today',
     },
   ];
   const showTargetLink = !!profile && VIBE_KEYS.some((key) => hasNoTarget(key, profile));
@@ -1678,13 +1684,13 @@ export default function ExploreHome() {
 
           <View style={styles.tabRow}>
             <TabBar tab={tab} onChange={setTab} />
-            {/* The Wildcard: roll a Quick Quest. */}
+            {/* The dice: a Quick Quest. */}
             <TouchableOpacity
               style={styles.dice}
               onPress={() => router.push('/quick-quest')}
               activeOpacity={0.7}
               accessibilityRole="button"
-              accessibilityLabel="Wildcard: roll a Quick Quest"
+              accessibilityLabel="Quick Quest: a small thing to try"
             >
               {/* R&R's 30dp round dice as a flat outline circle, in a
                   44 x 44 touch area. */}
