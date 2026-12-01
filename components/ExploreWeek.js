@@ -10,10 +10,12 @@
 // currentWeekStartDate(weekStartDay), today), on focus and pull to
 // refresh. lib/exploreWeekRing.js turns the moments into 21 slices (seven
 // days x morning / afternoon / evening, the week's first day at the top,
-// clockwise) of eleven bands (outer to inner: Polaroids, See, Hear, Smell,
-// Taste, Touch, Quests, Quick Tickles, Nudges, Trackers, Goal steps). Each moment lights
+// clockwise) of twelve bands (outer to inner: Polaroids, See, Hear, Smell,
+// Taste, Touch, Quests, Pssst!, Quick Tickles, Nudges, Trackers, Goal steps). Each moment lights
 // one band of one slice, so the centre total equals Home's ring count and
-// the Calendar's for the same days.
+// the Calendar's for the same days. TEMP Explore Pssst!: a moment tagged
+// Pssst! also lights the thin Pssst! band of its slice, flat
+// EXPLORE_PSSST_COLOUR; that band adds no light.
 //
 // A lit cell is one flat arc: the Polaroid band in the Polaroid red
 // (lib/exploreVibeColours.js EXPLORE_POLAROID_COLOUR), a sense band in that sense's own colour (as on
@@ -54,7 +56,7 @@ import { weekRangeLabel } from './ExploreCalendar';
 import {
   VIBE_COLOURS, NO_VIBE_ICON, EMPTY_OUTLINE, DOT_OFF, LIGHT_RAMP, TEXT, CONTROL, TAP,
 } from './exploreCalendarStyle';
-import { EXPLORE_POLAROID_COLOUR } from '../lib/exploreVibeColours';
+import { EXPLORE_POLAROID_COLOUR, EXPLORE_PSSST_COLOUR } from '../lib/exploreVibeColours';
 
 const CONTENT_MAX_WIDTH = 600;
 const SIDE_PADDING = 16;
@@ -67,7 +69,9 @@ const MAX_NOTCHES = 3;
 export const LOAD_ERROR_LINE = "Couldn't load your rhythm. Pull down to try again.";
 export const TAP_HINT_LINE = 'Tap a slice of the ring to see what was in it.';
 export const EMPTY_SLICE_LINE = 'Nothing here.';
-export const BAND_ORDER_LINE = 'Rings from the outside in: Polaroids, the five senses, then Quests, Quick Tickles, Nudges, Trackers and Goal steps.';
+export const BAND_ORDER_LINE = 'Rings from the outside in: Polaroids, the five senses, then Quests, Pssst!, Quick Tickles, Nudges, Trackers and Goal steps. The Pssst! ring lights when you tick Pssst! It adds no light.';
+// TEMP Explore Pssst!: the legend's spoken words for the Pssst! swatch.
+export const PSSST_LEGEND_A11Y = 'Pssst!: a ring that lights when you tick Pssst!.';
 export const VIBE_NOTE_LINE = 'The inner rings use the Vibe colours.';
 
 // A lit cell's fill: the Polaroid band in the Polaroid red; a sense band in its sense's own colour, whatever the
@@ -77,6 +81,8 @@ export const VIBE_NOTE_LINE = 'The inner rings use the Vibe colours.';
 // cannot drift.
 export function cellFill(band, vibe) {
   if (band === 'polaroid') return EXPLORE_POLAROID_COLOUR;
+  // TEMP Explore Pssst!: flat Pssst! red, whatever the Vibe.
+  if (band === 'pssst') return EXPLORE_PSSST_COLOUR;
   if (isSenseBand(band)) return senseColour(band) || NO_VIBE_ICON;
   return vibeColour(vibe);
 }
@@ -282,7 +288,7 @@ export default function ExploreWeek({ userId, weekStartDay = DEFAULT_WEEK_START_
                 </Pressable>
               </View>
 
-              <View style={styles.legend} accessible accessibilityLabel={`Polaroid. Senses: ${EXPLORE_SENSES.map((s) => s.label).join(', ')}, each in its own colour. Vibes: ${VIBE_KEYS.map((k) => EXPLORE_VIBE_LABELS[k]).join(', ')}, and grey for no Vibe. ${BAND_ORDER_LINE} ${VIBE_NOTE_LINE}`}>
+              <View style={styles.legend} accessible accessibilityLabel={`Polaroid. Senses: ${EXPLORE_SENSES.map((s) => s.label).join(', ')}, each in its own colour. Vibes: ${VIBE_KEYS.map((k) => EXPLORE_VIBE_LABELS[k]).join(', ')}, and grey for no Vibe. ${PSSST_LEGEND_A11Y} ${BAND_ORDER_LINE} ${VIBE_NOTE_LINE}`}>
                 <View style={styles.legendRow}>
                   <View style={styles.legendItem}>
                     <View style={[styles.swatch, { backgroundColor: EXPLORE_POLAROID_COLOUR }]} />
@@ -305,6 +311,10 @@ export default function ExploreWeek({ userId, weekStartDay = DEFAULT_WEEK_START_
                   <View style={styles.legendItem}>
                     <View style={[styles.swatch, { backgroundColor: NO_VIBE_ICON }]} />
                     <Text style={styles.legendText} maxFontSizeMultiplier={1.3}>No Vibe</Text>
+                  </View>
+                  <View style={styles.legendItem}>
+                    <View style={[styles.swatch, { backgroundColor: EXPLORE_PSSST_COLOUR }]} />
+                    <Text style={styles.legendText} maxFontSizeMultiplier={1.3}>Pssst!</Text>
                   </View>
                 </View>
                 <Text style={styles.legendText} maxFontSizeMultiplier={1.3}>{`${BAND_ORDER_LINE} ${VIBE_NOTE_LINE}`}</Text>
