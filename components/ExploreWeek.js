@@ -21,7 +21,8 @@
 // (lib/exploreVibeColours.js EXPLORE_POLAROID_COLOUR), a sense band in that sense's own colour (as on
 // Home's ring, ExploreRing EXPLORE_SENSES), any other band in its most
 // frequent Vibe (grey for none); a thin cream notch per extra moment (up to
-// 3). Each detail row starts with a 10dp colour dot (components/ExploreDot.js,
+// 3). TEMP: in those Vibe bands each segment between the notches takes its
+// own moment's Vibe (or its group's, past 4 moments; segmentVibes). Each detail row starts with a 10dp colour dot (components/ExploreDot.js,
 // the same colour rule as the cells); a Try it row names its sense and a
 // tracker row starts "Tracker ·" (ExploreDot rowSubtitle). Days still to come
 // have no outline; past and current empty slots a faint one. Tapping a
@@ -46,7 +47,7 @@ import { loadMomentsRange } from '../lib/exploreCalendarData';
 import { EXPLORE_VIBE_LABELS, VIBE_KEYS } from '../lib/vibeProgress';
 import {
   SLOTS, RING_MAX, buildWeekRing, sliceDetail, ringSummary, sliceList, ringLayout,
-  wedgeAngles, dayAngle, dayLetter, cellPath, radialPath, hitTest, DAYS, SLICES, isSenseBand,
+  wedgeAngles, dayAngle, dayLetter, cellPath, radialPath, hitTest, DAYS, SLICES, isSenseBand, segmentVibes,
 } from '../lib/exploreWeekRing';
 import { EXPLORE_SENSES } from './ExploreRing';
 import ExploreDot, { senseColour, vibeColour, rowSubtitle } from './ExploreDot';
@@ -110,12 +111,26 @@ export function ringPaths(ring, size) {
       const [a1, a2] = wedgeAngles(slice.index);
       const cell = slice.cells[band.key];
       if (cell && cell.count > 0) {
-        cells.push({
-          key: `${slice.index}-${band.key}`,
-          d: cellPath(band.r1, band.r2, a1, a2, c, c),
-          fill: cellFill(band.key, cell.vibe),
-        });
         const extra = Math.min(MAX_NOTCHES, cell.count - 1);
+        // TEMP Explore Rhythm: each segment (between the notches) in its own
+        // moments' Vibe (lib/exploreWeekRing.js segmentVibes). One colour for
+        // the whole cell -> the single cell path as before.
+        const fills = segmentVibes(cell.moments, extra + 1).map((v) => cellFill(band.key, v));
+        if (fills.every((x) => x === fills[0])) {
+          cells.push({
+            key: `${slice.index}-${band.key}`,
+            d: cellPath(band.r1, band.r2, a1, a2, c, c),
+            fill: fills[0],
+          });
+        } else {
+          fills.forEach((fill, k) => {
+            cells.push({
+              key: `${slice.index}-${band.key}-${k}`,
+              d: cellPath(band.r1, band.r2, a1 + ((a2 - a1) * k) / (extra + 1), a1 + ((a2 - a1) * (k + 1)) / (extra + 1), c, c),
+              fill,
+            });
+          });
+        }
         for (let k = 1; k <= extra; k++) {
           notches += radialPath(band.r1, band.r2, a1 + ((a2 - a1) * k) / (extra + 1), c, c);
         }
