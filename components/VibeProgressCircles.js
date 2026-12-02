@@ -9,7 +9,9 @@
 //   full  -- all in the Vibe colour (this week's target reached)
 // Wildcard has no target: empty or full only (always empty in slice 1).
 // TEMP Explore Pssst!: Explore Home now shows a "Pssst!" circle in that
-// fourth place (icon 'pssst', a flat "!"), also empty or full only.
+// fourth place. TEMP Explore Pssst! steps: it now shows a digit 0 to 2
+// in a ring of the step colour on a flat tint (centreText), not the icon,
+// and a tick at 3 or more (centreTick).
 // Not tappable. Each circle is one element for screen readers, e.g.
 // "Grin: today's target reached".
 //
@@ -49,6 +51,8 @@ const LABEL = '#685F58';
 const FILL_MS = 450;
 const INNER = CIRCLE - BORDER * 2;
 const PLUS = 16;
+// TEMP Explore Pssst! steps: the tick at the target.
+const TICK = 20;
 const LOG_HIT_SLOP = { top: 7, bottom: 7, left: 3, right: 3 };
 const STATE_LEVEL = { empty: 0, half: 1, full: 2 };
 
@@ -159,13 +163,37 @@ function PlusMark({ color }) {
   );
 }
 
+// TEMP Explore Pssst! steps: a circle with centreText (one digit) shows a
+// ring in its colour around a flat tint, with the digit in centreColour
+// instead of an icon. No fill, no sweep. With centreTick, a flat check
+// mark (20dp, round caps, in centreColour) takes the digit's place.
+function SteppedInner({ item }) {
+  return (
+    <View style={[styles.circle, { borderColor: item.color, backgroundColor: item.tint || EMPTY_FILL }]}>
+      {item.centreTick === true ? (
+        <Svg width={TICK} height={TICK} viewBox="0 0 24 24">
+          <Path d="M5 12.5l4.5 4.5L19 7.5" {...stroke} strokeWidth={2.6} stroke={item.centreColour || LABEL} />
+        </Svg>
+      ) : (
+        <Text
+          style={[styles.centre, item.centreColour ? { color: item.centreColour } : null]}
+          numberOfLines={1}
+          maxFontSizeMultiplier={1.3}
+        >
+          {item.centreText}
+        </Text>
+      )}
+    </View>
+  );
+}
+
 function ProgressCircle({ item }) {
   const { label, color, state, icon } = item;
   const filled = state === 'full';
   const iconColor = state === 'empty' ? color : ICON_ON_COLOUR;
   // A sweep only when it rises (from below the state now).
   const sweep = item.fill && stateLevel(item.fill.from) < stateLevel(state) ? item.fill : null;
-  const inner = (
+  const inner = typeof item.centreText === 'string' || item.centreTick === true ? <SteppedInner item={item} /> : (
     <View style={[styles.circle, { borderColor: color, backgroundColor: filled && !sweep ? color : EMPTY_FILL }]}>
       {sweep
         ? <FillSweep key={sweep.id} color={color} from={stateLevel(sweep.from)} to={stateLevel(state)} />
@@ -227,7 +255,10 @@ function ProgressCircle({ item }) {
 // "<label>: <state words>", e.g. for Wildcard, which has no target),
 // countToday? + countWeek? (numbers: the "<today> · <week>" line),
 // onLog? + logLabel? (tap to log, with the "+" mark), fill? ({ id, from }:
-// one sweep up to state) }]
+// one sweep up to state), centreText? + tint? + centreColour? (TEMP Explore
+// Pssst! steps: one digit inside a ring of colour on a flat tint, in place
+// of the icon; items without centreText look and read exactly as before),
+// centreTick? (true: a flat tick in centreColour instead of the digit) }]
 // caption?: one small line under the whole row, hidden from screen
 // readers.
 export default function VibeProgressCircles({ items, style, caption }) {
@@ -288,4 +319,6 @@ const styles = StyleSheet.create({
   // The count line and the caption: 11sp, 14dp lines, label colour.
   small: { marginTop: 2, fontSize: 11, lineHeight: 14, color: LABEL, textAlign: 'center', alignSelf: 'stretch' },
   caption: { marginTop: 4 },
+  // TEMP Explore Pssst! steps: one bold digit, centred in the 38dp inside.
+  centre: { fontSize: 18, fontWeight: '700', color: LABEL, textAlign: 'center', includeFontPadding: false },
 });

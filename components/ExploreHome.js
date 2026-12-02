@@ -30,9 +30,10 @@
 // (lib/exploreCalendarData.js loadMomentsRange, the same moments as the
 // Explore Calendar), not Tickles. Only moments with a Vibe fill a Vibe
 // (lib/exploreMoments.js momentsToVibeEntries); the fourth circle, Pssst!
-// (TEMP Explore), is full once a moment tagged Pssst! is saved today
-// (pssstState); a Quick Quest or Try it without the tick fills no circle
-// (it still counts as a light). The goal cards
+// (TEMP Explore), shows 0 to 2: how many moments tagged Pssst! are saved
+// today (pssstLevel), stepping red, orange, yellow, then a green tick at 3
+// or more (pssstToday, uncapped, is spoken); a Quick Quest or
+// Try it without the tick does not count there (it still counts as a light). The goal cards
 // still use the user's entries + Nailed it! taps (loadEntries).
 // No numbers or captions under the ring or the circles: the Vibe counts
 // (today and this week, from the same vibeCounts) and the week's variety
@@ -76,7 +77,7 @@ import { showSaveFailed, showAlert } from '../lib/themedAlert';
 import { localDateString, currentWeekStartISO, currentWeekStartDate, DEFAULT_WEEK_START_DAY } from '../lib/week';
 import { loadMomentsRange } from '../lib/exploreCalendarData';
 import {
-  momentsToVibeEntries, pssstState, VARIETY_KINDS, varietyLit, varietyLitForDay, dayPulseIndices, varietyCentreLabel,
+  momentsToVibeEntries, pssstLevel, pssstToday, VARIETY_KINDS, varietyLit, varietyLitForDay, dayPulseIndices, varietyCentreLabel,
   allFiveLit, celebrateNow, reminderNow, REMINDER_GAP_MS, varietyCount,
 } from '../lib/exploreMoments';
 import { listRecentGoalLogs } from '../lib/goalLogs';
@@ -116,14 +117,16 @@ import ExploreTodayChips, { DEFAULT_TODAY_CHIP, todayChipOrDefault } from './Exp
 import ExploreSenses from './ExploreSenses';
 import { sensesTriedOn, loadOwnIdeas } from '../lib/exploreSenses';
 import { fetchDayNotes, setNoteDone } from '../lib/rnrNotes';
-import { EXPLORE_VIBE_COLOURS, EXPLORE_PSSST_COLOUR } from '../lib/exploreVibeColours';
+import { EXPLORE_VIBE_COLOURS, EXPLORE_PSSST_STEP_COLOURS, EXPLORE_PSSST_STEP_TINTS } from '../lib/exploreVibeColours';
 
 // Explore's own Vibe colours ("D"), shared with the Calendar and Your Week.
 const VIBE_COLOURS = EXPLORE_VIBE_COLOURS;
 const VIBE_ICONS = { received: 'grin', given: 'give', self: 'glow' };
 // The old Wildcard circle's colour; the fourth circle is now Pssst!
-// (EXPLORE_PSSST_COLOUR). Kept, unused, with the other Wildcard names.
+// (EXPLORE_PSSST_STEP_COLOURS). Kept, unused, with the other Wildcard names.
 const WILDCARD_COLOUR = '#7A4A5C';
+// TEMP Explore Pssst! steps: the dark number on the Pssst! circle.
+const PSSST_NUMBER = '#3D3630';
 const TEXT = '#685F58';
 const TAB_TEXT = '#5F5B52';
 const TAB_SELECTED_TEXT = '#FFF8EC';
@@ -1221,9 +1224,12 @@ export default function ExploreHome() {
     // Tap to log: the arc sweeps up with its circle (a rise only).
     ...(vibeSweep?.key === key ? { sweep: { id: vibeSweep.id, from: vibeSweep.fromFraction } } : {}),
   }));
-  // TEMP Explore Pssst!: the fourth circle, full when a moment tagged Pssst!
-  // is saved today (the same `today` as the Vibe circles).
-  const pssst = pssstState(weekMoments, today);
+  // TEMP Explore Pssst! steps: the fourth circle shows 0 to 3, the moments
+  // tagged Pssst! saved today (the same `today` as the Vibe circles, so it
+  // resets at local midnight with them). Fixed target 3. pssstN is the
+  // uncapped count (spoken); the level (colour, tint) stays at 3 above it.
+  const pssstN = pssstToday(weekMoments, today);
+  const pssst = pssstLevel(weekMoments, today);
   // Sense arcs: the senses with a Try it TODAY (lib/exploreSenses.js
   // sensesTriedOn on this week's moments, the same `today`), so they reset
   // at midnight; all unlit until the moments have loaded. The focus
@@ -1250,10 +1256,14 @@ export default function ExploreHome() {
     {
       key: 'wildcard',
       label: 'Pssst!',
-      color: EXPLORE_PSSST_COLOUR,
+      color: EXPLORE_PSSST_STEP_COLOURS[pssst],
       icon: 'pssst',
-      state: pssst,
-      a11yLabel: pssst === 'full' ? 'Pssst!: marked today' : 'Pssst!: none marked yet today',
+      state: 'empty',
+      // A tick at the target (3 or more), the digit below it.
+      ...(pssst === 3 ? { centreTick: true } : { centreText: String(pssst) }),
+      tint: EXPLORE_PSSST_STEP_TINTS[pssst],
+      centreColour: PSSST_NUMBER,
+      a11yLabel: pssstN < 3 ? `Pssst!: ${pssstN} of 3 today` : `Pssst!: ${pssstN} today, target reached`,
     },
   ];
   const showTargetLink = !!profile && VIBE_KEYS.some((key) => hasNoTarget(key, profile));
