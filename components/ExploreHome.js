@@ -146,7 +146,8 @@ const CONTENT_BOTTOM_EXTRA = 8;
 const TABS = [
   { key: 'today', label: "Today's" },
   { key: 'quests', label: 'My quests' },
-  { key: 'explore', label: 'Explore' },
+  // Shown as "Sense" (the key stays 'explore').
+  { key: 'explore', label: 'Sense' },
 ];
 
 // R&R's pill height (lib/buttonSize.js BUTTON_HEIGHT, copied so the
@@ -1683,7 +1684,7 @@ export default function ExploreHome() {
       >
         <View style={styles.contentInner}>
           <View style={styles.titleRow}>
-            <Text style={styles.title} numberOfLines={1}>3GQ</Text>
+            <Text style={styles.title} numberOfLines={1}>DayTickles</Text>
             <CornerNav style={styles.cornerNavInline} />
           </View>
 
@@ -1744,7 +1745,11 @@ export default function ExploreHome() {
           </View>
 
           {tab === 'today' && (
-            <ExploreTodayChips selected={shownChip} onSelect={setTodayChip} counts={chipCounts} />
+            <>
+              {/* The same heading as My quests' "Tickle your Zest" and Sense's "Tickle your senses". */}
+              <Text style={styles.todayHeading} accessibilityRole="header" maxFontSizeMultiplier={1.3}>Tickle your day</Text>
+              <ExploreTodayChips selected={shownChip} onSelect={setTodayChip} counts={chipCounts} />
+            </>
           )}
 
           <TesterFeedbackPill scrollRef={scrollRef} renderRow={NO_ROW} />
@@ -1882,6 +1887,11 @@ const styles = StyleSheet.create({
   // The tabs' pill fills the row; the dice (44 x 44 touch, 30dp circle)
   // sits at its right end.
   tabRow: { flexDirection: 'row', alignItems: 'center', marginTop: 12, marginBottom: 12, gap: 4 },
+  // ExploreMyQuests / ExploreSenses heading look: uppercase, 13, bold.
+  // The chips row starts with 14dp of touch room above its chips
+  // (ExploreTodayChips SLOP_ABOVE); -10 leaves the same 4dp the other two
+  // tabs have between their heading and what follows.
+  todayHeading: { fontSize: 13, fontWeight: '700', color: CONTROL, textTransform: 'uppercase', letterSpacing: 0.6, marginTop: 12, marginBottom: -10 },
   dice: { width: TAP, height: TAP, alignItems: 'center', justifyContent: 'center', flexShrink: 0 },
   diceCircle: {
     width: PILL_HEIGHT, height: PILL_HEIGHT, borderRadius: PILL_HEIGHT / 2,
