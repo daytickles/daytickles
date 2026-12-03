@@ -38,6 +38,13 @@
 // day still to come; Next is off on the current week and "Back to this
 // week" jumps there. Nothing is stored: every week is rebuilt from the
 // same reads, so a past week shows what exists now.
+//
+// TEMP Explore Rhythm weeks strip: under the ring, a row of STRIP_WEEKS small
+// rings (the block of weeks holding the shown one, lib/exploreWeekRing.js
+// stripOffsets), each the same drawing scaled down (scaledRingLayout), with
+// its first day under it. Tapping one shows that week above; the shown one
+// has a gold outline. One read for the whole block. No numbers and no
+// up / down marks between weeks: the weeks are compared by their shape.
 
 import { useCallback, useMemo, useRef, useState } from 'react';
 import {
@@ -56,7 +63,7 @@ import { EXPLORE_VIBE_LABELS, VIBE_KEYS } from '../lib/vibeProgress';
 import {
   SLOTS, RING_MAX, buildWeekRing, sliceDetail, ringSummary, sliceList, ringLayout,
   wedgeAngles, dayAngle, dayLetter, cellPath, radialPath, hitTest, DAYS, SLICES, isSenseBand, segmentVibes,
-  weekEnd, weekWhen,
+  weekEnd, weekWhen, scaledRingLayout, stripOffsets, weekShortLabel, lightsText, STRIP_WEEKS,
 } from '../lib/exploreWeekRing';
 import { EXPLORE_SENSES } from './ExploreRing';
 import ExploreDot, { senseColour, vibeColour, rowSubtitle } from './ExploreDot';
@@ -84,6 +91,10 @@ export const BAND_ORDER_LINE = 'Rings from the outside in: Polaroids, the five s
 export const PSSST_LEGEND_A11Y = 'Pssst!: a ring that lights when you tick Pssst!.';
 export const VIBE_NOTE_LINE = 'The inner rings use the Vibe colours.';
 export const BACK_TO_THIS_WEEK = 'Back to this week';
+export const STRIP_HEADING = 'Recent weeks';
+// Gap between the strip's small rings.
+const STRIP_GAP = 8;
+const STRIP_MAX = 56;
 
 // A lit cell's fill: the Polaroid band in the Polaroid red; a sense band in its sense's own colour, whatever the
 // Vibe (components/ExploreRing.js EXPLORE_SENSES, as on Home's ring); any
@@ -109,8 +120,9 @@ function timeLabel(iso) {
 
 // The paths of one ring: per band a faint track of its past / current
 // slots, the lit cells, the notches and the day separators.
-export function ringPaths(ring, size) {
-  const layout = ringLayout(size);
+// layoutFn: ringLayout (the big ring) or scaledRingLayout (the strip).
+export function ringPaths(ring, size, layoutFn = ringLayout) {
+  const layout = layoutFn(size);
   const c = size / 2;
   const tracks = [];
   const cells = [];
@@ -172,6 +184,19 @@ function MomentRow({ m }) {
   );
 }
 
+// TEMP Explore Rhythm weeks strip: one small ring, the big ring's drawing
+// scaled down (no notches, thinner lines).
+function MiniRing({ ring, size }) {
+  const p = ringPaths(ring, size, scaledRingLayout);
+  return (
+    <Svg width={size} height={size}>
+      {p.tracks.map((t) => <Path key={`t-${t.key}`} d={t.d} fill={DOT_OFF} />)}
+      {p.cells.map((cell) => <Path key={cell.key} d={cell.d} fill={cell.fill} />)}
+      <Path d={p.separators} stroke={EMPTY_OUTLINE} strokeWidth={0.5} />
+    </Svg>
+  );
+}
+
 // userId: the signed-in user. weekStartDay: profiles.week_start_day (0-6).
 export default function ExploreWeek({ userId, weekStartDay = DEFAULT_WEEK_START_DAY }) {
   const insets = useSafeAreaInsets();
@@ -200,6 +225,25 @@ export default function ExploreWeek({ userId, weekStartDay = DEFAULT_WEEK_START_
     else setWeek({ status: 'loaded', start, today, moments: moments || [] });
   }, [userId, weekStartDay, offset]);
 
+  // The strip: its oldest week (an offset); the block changes only when the
+  // shown week leaves it. { status, first, today, moments } for that block.
+  const stripFirst = stripOffsets(offset)[0];
+  const [strip, setStrip] = useState({ status: 'loading', first: null, today: null, moments: [] });
+  const stripRequestRef = useRef(0);
+
+  const loadStrip = useCallback(async () => {
+    if (!userId) return;
+    const request = ++stripRequestRef.current;
+    const current = currentWeekStartDate(weekStartDay);
+    const today = localDateString(0);
+    const last = stripFirst + STRIP_WEEKS - 1;
+    const from = shiftWeek(current, stripFirst);
+    const to = last === 0 ? today : weekEnd(shiftWeek(current, last));
+    const { moments, error } = await loadMomentsRange(userId, from, to);
+    if (request !== stripRequestRef.current) return;
+    setStrip({ status: error ? 'error' : 'loaded', first: stripFirst, today, moments: error ? [] : moments || [] });
+  }, [userId, weekStartDay, stripFirst]);
+
   // Step a week back (-1) or forward (+1), never past this week; to = 0 jumps
   // back to this week. The old week's ring and selection go at once.
   function goToWeek(next) {
@@ -216,11 +260,17 @@ export default function ExploreWeek({ userId, weekStartDay = DEFAULT_WEEK_START_
       load();
     }, [load])
   );
+  // Its own effect, so stepping within the strip's block doesn't read it again.
+  useFocusEffect(
+    useCallback(() => {
+      loadStrip();
+    }, [loadStrip])
+  );
 
   async function handleRefresh() {
     setRefreshing(true);
     try {
-      await load();
+      await Promise.all([load(), loadStrip()]);
     } finally {
       setRefreshing(false);
     }
@@ -233,6 +283,19 @@ export default function ExploreWeek({ userId, weekStartDay = DEFAULT_WEEK_START_
   const contentWidth = Math.min(CONTENT_MAX_WIDTH, width - 2 * SIDE_PADDING);
   const size = Math.max(160, Math.min(contentWidth - 2 * LETTER_MARGIN, RING_MAX));
   const paths = useMemo(() => ringPaths(ring, size), [ring, size]);
+
+  // The strip's rings, oldest first (null until its block is read).
+  const currentStart = currentWeekStartDate(weekStartDay);
+  const stripWeeks = useMemo(() => {
+    if (strip.status !== 'loaded' || strip.first !== stripFirst) return null;
+    return stripOffsets(offset).map((o) => {
+      const s = shiftWeek(currentStart, o);
+      return { offset: o, start: s, ring: buildWeekRing(strip.moments, s, strip.today) };
+    });
+  }, [strip, stripFirst, offset, currentStart]);
+  const stripCell = (contentWidth - (STRIP_WEEKS - 1) * STRIP_GAP) / STRIP_WEEKS;
+  // Room for the 2dp outline on each side.
+  const miniSize = Math.max(24, Math.floor(Math.min(STRIP_MAX, stripCell - 6)));
 
   const selectedIndex = selected ? selected.dayIndex * SLOTS.length + SLOTS.indexOf(selected.slot) : -1;
   const detail = selected ? sliceDetail(ring, selected.dayIndex, selected.slot) : null;
@@ -360,6 +423,43 @@ export default function ExploreWeek({ userId, weekStartDay = DEFAULT_WEEK_START_
                 </Pressable>
               </View>
 
+              {strip.status !== 'error' && (
+                <View style={styles.strip}>
+                  <Text style={styles.stripHeading} maxFontSizeMultiplier={1.3}>{STRIP_HEADING}</Text>
+                  {stripWeeks ? (
+                    <View style={[styles.stripRow, { gap: STRIP_GAP }]}>
+                      {stripWeeks.map((w) => {
+                        const shown = w.offset === offset;
+                        return (
+                          <TouchableOpacity
+                            key={w.start}
+                            style={[styles.stripItem, { width: stripCell }]}
+                            onPress={() => goToWeek(w.offset)}
+                            activeOpacity={0.7}
+                            accessibilityRole="button"
+                            accessibilityState={{ selected: shown }}
+                            accessibilityLabel={`${w.offset === 0 ? 'This week' : 'Week of'} ${weekRangeLabel(w.start, year, true)}, ${lightsText(w.ring.total)}`}
+                          >
+                            <View
+                              style={[styles.miniBox, { width: miniSize + 4, height: miniSize + 4, borderRadius: (miniSize + 4) / 2 }, shown && styles.miniShown]}
+                              accessibilityElementsHidden
+                              importantForAccessibility="no-hide-descendants"
+                            >
+                              <MiniRing ring={w.ring} size={miniSize} />
+                            </View>
+                            <Text style={[styles.stripLabel, shown && styles.stripLabelShown]} maxFontSizeMultiplier={1.3} numberOfLines={1}>
+                              {weekShortLabel(w.start)}
+                            </Text>
+                          </TouchableOpacity>
+                        );
+                      })}
+                    </View>
+                  ) : (
+                    <ActivityIndicator color={C.rust} style={styles.stripLoader} />
+                  )}
+                </View>
+              )}
+
               <View style={styles.legend} accessible accessibilityLabel={`Polaroid. Senses: ${EXPLORE_SENSES.map((s) => s.label).join(', ')}, each in its own colour. Vibes: ${VIBE_KEYS.map((k) => EXPLORE_VIBE_LABELS[k]).join(', ')}, and grey for no Vibe. ${PSSST_LEGEND_A11Y} ${BAND_ORDER_LINE} ${VIBE_NOTE_LINE}`}>
                 <View style={styles.legendRow}>
                   <View style={styles.legendItem}>
@@ -447,6 +547,16 @@ const styles = StyleSheet.create({
   backLink: { alignSelf: 'center', minHeight: TAP, justifyContent: 'center', paddingHorizontal: 8 },
   backLinkText: { fontSize: 14, color: TEXT, textDecorationLine: 'underline' },
   ringBox: { alignSelf: 'center', marginTop: 12 },
+  // TEMP Explore Rhythm weeks strip. Flat: a gold outline on the shown week only.
+  strip: { marginTop: 16 },
+  stripHeading: { fontSize: 13, fontWeight: '700', color: CONTROL, marginBottom: 6 },
+  stripRow: { flexDirection: 'row', justifyContent: 'center' },
+  stripItem: { alignItems: 'center', minHeight: TAP },
+  miniBox: { alignItems: 'center', justifyContent: 'center', borderWidth: 2, borderColor: 'transparent' },
+  miniShown: { borderColor: SELECTED },
+  stripLabel: { fontSize: 11, color: CONTROL, marginTop: 2 },
+  stripLabelShown: { color: TEXT, fontWeight: '700' },
+  stripLoader: { marginVertical: 12 },
   ring: { position: 'absolute' },
   letter: { position: 'absolute', width: 16, textAlign: 'center', fontSize: 12, fontWeight: '700', color: CONTROL },
   centre: { position: 'absolute', alignItems: 'center', justifyContent: 'center' },
