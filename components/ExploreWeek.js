@@ -63,9 +63,8 @@ import { EXPLORE_VIBE_LABELS, VIBE_KEYS } from '../lib/vibeProgress';
 import {
   SLOTS, RING_MAX, buildWeekRing, sliceDetail, ringSummary, sliceList, ringLayout,
   wedgeAngles, dayAngle, dayLetter, cellPath, radialPath, hitTest, DAYS, SLICES, isSenseBand, segmentVibes,
-  weekEnd, weekWhen, scaledRingLayout, stripOffsets, weekShortLabel, lightsText, STRIP_WEEKS,
+  weekEnd, weekWhen, scaledRingLayout, stripOffsets, weekShortLabel, lightsText, STRIP_WEEKS, BANDS,
 } from '../lib/exploreWeekRing';
-import { EXPLORE_SENSES } from './ExploreRing';
 import ExploreDot, { senseColour, vibeColour, rowSubtitle } from './ExploreDot';
 import CornerNav from './CornerNav';
 import WallpaperBackground from './WallpaperBackground';
@@ -86,10 +85,46 @@ const MAX_NOTCHES = 3;
 export const LOAD_ERROR_LINE = "Couldn't load your rhythm. Pull down to try again.";
 export const TAP_HINT_LINE = 'Tap a slice of the ring to see what was in it.';
 export const EMPTY_SLICE_LINE = 'Nothing here.';
-export const BAND_ORDER_LINE = 'Rings from the outside in: Polaroids, the five senses, then Quests, Pssst!, Quick Tickles, Nudges, Trackers and Goal steps. The Pssst! ring lights when you tick Pssst! It adds no light.';
-// TEMP Explore Pssst!: the legend's spoken words for the Pssst! swatch.
-export const PSSST_LEGEND_A11Y = 'Pssst!: a ring that lights when you tick Pssst!.';
-export const VIBE_NOTE_LINE = 'The inner rings use the Vibe colours.';
+export const BAND_ORDER_LINE = 'The rings in the order above, from the outside in. The Pssst! ring lights when you tick Pssst! It adds no light.';
+// The legend names every ring, in ring order (lib/exploreWeekRing.js BANDS).
+export const LEGEND_LABELS = {
+  polaroid: 'Polaroid', see: 'See', hear: 'Hear', smell: 'Smell', taste: 'Taste', touch: 'Touch',
+  quests: 'Quick Quest', pssst: 'Pssst!', quick: 'Quick Tickle', nudges: 'Nudge', trackers: 'Tracker', goals: 'Goal',
+};
+// Rows of 6, 3 and 3, so no ring sits alone on a line.
+export const LEGEND_ROWS = [BANDS.slice(0, 6), BANDS.slice(6, 9), BANDS.slice(9)];
+// The key under the rings for the striped (Vibe-coloured) ones.
+export const VIBE_KEY_LABEL = 'Vibe colours:';
+
+// A ring's own colour, or null for a ring in the Vibe colours.
+function ringColour(band) {
+  if (band === 'polaroid') return EXPLORE_POLAROID_COLOUR;
+  if (band === 'pssst') return EXPLORE_PSSST_COLOUR;
+  if (isSenseBand(band)) return senseColour(band) || NO_VIBE_ICON;
+  return null;
+}
+
+// Grin, Give and Glow side by side: a ring that takes the Vibe colours.
+function StripedSwatch() {
+  return (
+    <View style={[styles.swatch, styles.swatchStriped]}>
+      {VIBE_KEYS.map((k) => <View key={k} style={[styles.stripe, { backgroundColor: VIBE_COLOURS[k] }]} />)}
+    </View>
+  );
+}
+
+function legendSwatch(band) {
+  const colour = ringColour(band);
+  return colour ? <View style={[styles.swatch, { backgroundColor: colour }]} /> : <StripedSwatch />;
+}
+
+// The legend's one spoken label, in the same order.
+export function legendA11y() {
+  const names = BANDS.map((b) => LEGEND_LABELS[b]);
+  const vibeRings = BANDS.filter((b) => !ringColour(b)).map((b) => LEGEND_LABELS[b]);
+  const vibes = `${VIBE_KEYS.map((k) => EXPLORE_VIBE_LABELS[k]).join(', ')}, and grey for no Vibe`;
+  return `Rings from the outside in: ${names.join(', ')}. ${vibeRings.join(', ')} use the Vibe colours: ${vibes}; the others have their own colour. The Pssst! ring lights when you tick Pssst! It adds no light.`;
+}
 export const BACK_TO_THIS_WEEK = 'Back to this week';
 export const STRIP_HEADING = 'Recent weeks';
 // Gap between the strip's small rings.
@@ -460,20 +495,20 @@ export default function ExploreWeek({ userId, weekStartDay = DEFAULT_WEEK_START_
                 </View>
               )}
 
-              <View style={styles.legend} accessible accessibilityLabel={`Polaroid. Senses: ${EXPLORE_SENSES.map((s) => s.label).join(', ')}, each in its own colour. Vibes: ${VIBE_KEYS.map((k) => EXPLORE_VIBE_LABELS[k]).join(', ')}, and grey for no Vibe. ${PSSST_LEGEND_A11Y} ${BAND_ORDER_LINE} ${VIBE_NOTE_LINE}`}>
-                <View style={styles.legendRow}>
-                  <View style={styles.legendItem}>
-                    <View style={[styles.swatch, { backgroundColor: EXPLORE_POLAROID_COLOUR }]} />
-                    <Text style={styles.legendText} maxFontSizeMultiplier={1.3}>Polaroid</Text>
+              {/* Every ring by name, in ring order outside in (BANDS): 6 + 3 + 3 per row, then the Vibe colours key. */}
+              <View style={styles.legend} accessible accessibilityLabel={legendA11y()}>
+                {LEGEND_ROWS.map((row) => (
+                  <View key={row[0]} style={styles.legendRow}>
+                    {row.map((band) => (
+                      <View key={band} style={styles.legendItem}>
+                        {legendSwatch(band)}
+                        <Text style={styles.legendText} maxFontSizeMultiplier={1.3}>{LEGEND_LABELS[band]}</Text>
+                      </View>
+                    ))}
                   </View>
-                  {EXPLORE_SENSES.map((s) => (
-                    <View key={s.key} style={styles.legendItem}>
-                      <View style={[styles.swatch, { backgroundColor: s.color }]} />
-                      <Text style={styles.legendText} maxFontSizeMultiplier={1.3}>{s.label}</Text>
-                    </View>
-                  ))}
-                </View>
+                ))}
                 <View style={styles.legendRow}>
+                  <Text style={[styles.legendText, styles.legendKeyLabel]} maxFontSizeMultiplier={1.3}>{VIBE_KEY_LABEL}</Text>
                   {VIBE_KEYS.map((k) => (
                     <View key={k} style={styles.legendItem}>
                       <View style={[styles.swatch, { backgroundColor: VIBE_COLOURS[k] }]} />
@@ -484,12 +519,8 @@ export default function ExploreWeek({ userId, weekStartDay = DEFAULT_WEEK_START_
                     <View style={[styles.swatch, { backgroundColor: NO_VIBE_ICON }]} />
                     <Text style={styles.legendText} maxFontSizeMultiplier={1.3}>No Vibe</Text>
                   </View>
-                  <View style={styles.legendItem}>
-                    <View style={[styles.swatch, { backgroundColor: EXPLORE_PSSST_COLOUR }]} />
-                    <Text style={styles.legendText} maxFontSizeMultiplier={1.3}>Pssst!</Text>
-                  </View>
                 </View>
-                <Text style={styles.legendText} maxFontSizeMultiplier={1.3}>{`${BAND_ORDER_LINE} ${VIBE_NOTE_LINE}`}</Text>
+                <Text style={styles.legendText} maxFontSizeMultiplier={1.3}>{BAND_ORDER_LINE}</Text>
               </View>
 
               <View style={styles.detail}>
@@ -566,6 +597,10 @@ const styles = StyleSheet.create({
   legendRow: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 8, rowGap: 6 },
   legendItem: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   swatch: { width: 10, height: 10, borderRadius: 2 },
+  swatchStriped: { flexDirection: 'row', overflow: 'hidden' },
+  stripe: { flex: 1 },
+  // "Vibe colours:" in bold: a key, not one of the rings.
+  legendKeyLabel: { fontWeight: '700' },
   legendText: { fontSize: 12, color: CONTROL },
   detail: { marginTop: 16 },
   detailHeading: { fontSize: 16, fontWeight: '700', color: TEXT, marginBottom: 8 },
