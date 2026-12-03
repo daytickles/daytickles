@@ -1458,7 +1458,8 @@ export default function ExploreHome() {
     );
   }
 
-  // A Note: words and slot, the same round tick as a nudge.
+  // A Note: words and slot (left out under a slot divider), the same round
+  // tick as a nudge.
   function renderNote(item) {
     const n = item.note;
     const done = !!n.done_at;
@@ -1469,7 +1470,7 @@ export default function ExploreHome() {
           icon="document-text-outline"
           kind="Your Note"
           title={words}
-          detail={RNR_SLOT_LABELS[n.slot]}
+          detail={item.underSlot ? null : RNR_SLOT_LABELS[n.slot]}
           tick={(
             <Tick
               done={done}
@@ -1655,7 +1656,10 @@ export default function ExploreHome() {
         if (s.key === 'pinned') sections.push({ type: 'divider', id: 'divider-pinned', label: 'Pinned', pinned: true });
         else if (s.key === 'done') sections.push({ type: 'divider', id: 'divider-done', label: 'Done' });
         else if (s.key) sections.push({ type: 'divider', id: `divider-${s.key}`, label: RNR_SLOT_LABELS[s.key] });
-        sections.push(...s.items);
+        // Under a Morning / Afternoon / Evening divider a Note leaves out its
+        // slot word (the divider says it); in Done it keeps it.
+        const underSlot = !!RNR_SLOT_LABELS[s.key];
+        sections.push(...(underSlot ? s.items.map((it) => (it.type === 'note' ? { ...it, underSlot: true } : it)) : s.items));
       }
       return renderTodayGroup([...sections, ...rewardItems]);
     }
