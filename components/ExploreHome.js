@@ -86,7 +86,7 @@ import { fetchTokenBalance, fetchWishlistItems, redeemWishlistItem } from '../li
 import { removeUntouchedQuickNote, exploreUndoNote } from '../lib/exploreNudgeUntick';
 import {
   loadPicks, savePicks, insertGoalStep, deleteGoalStep, buildTodayList, buildTodayGroups, goalActivity,
-  orderTodayGroups, joinTodayGroups, todayItemDone, buildTodayNotes, buildTodayRewards,
+  orderTodayGroups, joinTodayGroups, todayItemDone, buildTodayNotes, buildTodayRewards, todayNudgesNotesSections,
 } from '../lib/exploreHome';
 import { useRnrDay } from '../lib/useRnrDay';
 import { RNR_SLOTS, RNR_SLOT_LABELS, addPlacement, fetchMyTiles } from '../lib/rnrs';
@@ -231,6 +231,24 @@ function CardTop({ icon, kind, title, detail, tick }) {
         {!!detail && <Text style={styles.cardDetail} maxFontSizeMultiplier={1.3}>{detail}</Text>}
       </View>
       {tick}
+    </View>
+  );
+}
+
+// Today's Nudges & Notes chip: a flat labelled divider above each
+// non-empty group ("Pinned", "Morning", "Afternoon", "Evening", "Done"). The label
+// is a header for TalkBack and carries the slot (the nudge cards no longer
+// show it); the pin icon and the hairline are hidden from TalkBack.
+function TodayDivider({ label, pinned }) {
+  return (
+    <View style={styles.todayDivider}>
+      {pinned && (
+        <View style={styles.todayDividerIcon} accessible={false} importantForAccessibility="no-hide-descendants">
+          <Ionicons name="pin-outline" size={16} color={TEXT} />
+        </View>
+      )}
+      <Text style={styles.todayDividerText} accessibilityRole="header" maxFontSizeMultiplier={1.3}>{label}</Text>
+      <View style={styles.todayDividerLine} accessible={false} importantForAccessibility="no" />
     </View>
   );
 }
@@ -1364,15 +1382,15 @@ export default function ExploreHome() {
     );
   }
 
-  // A planned "Tickle your senses" idea: its words, sense and slot. The
-  // tick opens Try it; once done it is only a mark (locked).
+  // A planned "Tickle your senses" idea: its words and sense (its slot is
+  // the divider above it). The tick opens Try it; once done it is only a
+  // mark (locked).
   function renderSenseNudge(item) {
     const p = item.placement;
     const done = p.status === 'done';
     const title = senseLabelFor(p, planMap);
     const senseName = senseNameOfPlacement(p);
-    const slotName = RNR_SLOT_LABELS[p.slot];
-    const detail = senseName ? `${senseName} · ${slotName}` : slotName;
+    const detail = senseName || undefined;
     return (
       <View
         key={item.id}
@@ -1408,7 +1426,6 @@ export default function ExploreHome() {
           icon="checkmark-circle-outline"
           kind="Your nudge"
           title={label}
-          detail={RNR_SLOT_LABELS[p.slot]}
           tick={(
             <Tick
               done={done}
@@ -1577,6 +1594,7 @@ export default function ExploreHome() {
   }
 
   function renderItem(item) {
+    if (item.type === 'divider') return <TodayDivider key={item.id} label={item.label} pinned={item.pinned} />;
     if (item.type === 'pin' && item.pin.kind === 'note') return renderPinnedNote(item);
     if (item.type === 'pin') return renderPinned(item);
     if (item.type === 'reward') return renderReward(item);
@@ -1625,10 +1643,21 @@ export default function ExploreHome() {
   }
 
   function renderTodayTab() {
-    // Nudges & Notes: the pinned cards, the Nudges, then the switched-on
-    // Notes, then the switched-on Rewards.
+    // Nudges & Notes: every pinned card (ticked ones last), then Morning,
+    // Afternoon, Evening (each slot's Notes, then its nudges, not ticked),
+    // then Done (ticked Notes and nudges, same order), then the switched-on
+    // Rewards. A divider sits above each non-empty section; none for an
+    // empty one or the Rewards.
     if (shownChip === 'nudges') {
-      return renderTodayGroup([...pinnedItems, ...todayGroups.nudges, ...noteItems, ...rewardItems]);
+      const sections = [];
+      const sorted = todayNudgesNotesSections({ pinned: pinnedItems, nudges: todayGroups.nudges, notes: noteItems }, isTodayItemDone);
+      for (const s of sorted) {
+        if (s.key === 'pinned') sections.push({ type: 'divider', id: 'divider-pinned', label: 'Pinned', pinned: true });
+        else if (s.key === 'done') sections.push({ type: 'divider', id: 'divider-done', label: 'Done' });
+        else if (s.key) sections.push({ type: 'divider', id: `divider-${s.key}`, label: RNR_SLOT_LABELS[s.key] });
+        sections.push(...s.items);
+      }
+      return renderTodayGroup([...sections, ...rewardItems]);
     }
     return renderTodayGroup(todayGroups[shownChip]);
   }
@@ -1877,6 +1906,11 @@ const styles = StyleSheet.create({
   tabTextSelected: { color: TAB_SELECTED_TEXT },
 
   list: { gap: 10, marginTop: 12 },
+  // The list's 10dp gap + 4 = 14dp above a divider; 10 - 2 = 8dp below.
+  todayDivider: { flexDirection: 'row', alignItems: 'center', marginTop: 4, marginBottom: -2, marginHorizontal: 4 },
+  todayDividerIcon: { marginRight: 4 },
+  todayDividerText: { fontSize: 14, fontWeight: '500', color: TEXT },
+  todayDividerLine: { flex: 1, height: 1, backgroundColor: '#E3D6BF', marginLeft: 8 },
   card: {
     backgroundColor: C.card, borderRadius: 16, borderWidth: 1, borderColor: C.border,
     paddingVertical: 10, paddingLeft: 12, paddingRight: 4,
