@@ -31,6 +31,13 @@
 // again, or the centre, clears it. A legend, and a written slice list for
 // screen readers (the ring itself is one element with a summary). Flat: no
 // shadow, no glow, no animation.
+//
+// TEMP Explore Rhythm week arrows: the Calendar Week tab's arrows step back
+// and forward a week at a time (offset weeks from the current one). A past
+// week reads its own seven days (start..weekEnd) and is drawn whole, with no
+// day still to come; Next is off on the current week and "Back to this
+// week" jumps there. Nothing is stored: every week is rebuilt from the
+// same reads, so a past week shows what exists now.
 
 import { useCallback, useMemo, useRef, useState } from 'react';
 import {
@@ -38,6 +45,7 @@ import {
   useWindowDimensions,
 } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
+import { Ionicons } from '@expo/vector-icons';
 import { useFocusEffect } from 'expo-router';
 import { useBottomTabBarHeight } from '@react-navigation/bottom-tabs';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -48,12 +56,13 @@ import { EXPLORE_VIBE_LABELS, VIBE_KEYS } from '../lib/vibeProgress';
 import {
   SLOTS, RING_MAX, buildWeekRing, sliceDetail, ringSummary, sliceList, ringLayout,
   wedgeAngles, dayAngle, dayLetter, cellPath, radialPath, hitTest, DAYS, SLICES, isSenseBand, segmentVibes,
+  weekEnd, weekWhen,
 } from '../lib/exploreWeekRing';
 import { EXPLORE_SENSES } from './ExploreRing';
 import ExploreDot, { senseColour, vibeColour, rowSubtitle } from './ExploreDot';
 import CornerNav from './CornerNav';
 import WallpaperBackground from './WallpaperBackground';
-import { weekRangeLabel } from './ExploreCalendar';
+import { weekRangeLabel, shiftWeek } from './ExploreCalendar';
 import {
   VIBE_COLOURS, NO_VIBE_ICON, EMPTY_OUTLINE, DOT_OFF, LIGHT_RAMP, TEXT, CONTROL, TAP,
 } from './exploreCalendarStyle';
@@ -74,6 +83,7 @@ export const BAND_ORDER_LINE = 'Rings from the outside in: Polaroids, the five s
 // TEMP Explore Pssst!: the legend's spoken words for the Pssst! swatch.
 export const PSSST_LEGEND_A11Y = 'Pssst!: a ring that lights when you tick Pssst!.';
 export const VIBE_NOTE_LINE = 'The inner rings use the Vibe colours.';
+export const BACK_TO_THIS_WEEK = 'Back to this week';
 
 // A lit cell's fill: the Polaroid band in the Polaroid red; a sense band in its sense's own colour, whatever the
 // Vibe (components/ExploreRing.js EXPLORE_SENSES, as on Home's ring); any
@@ -172,19 +182,34 @@ export default function ExploreWeek({ userId, weekStartDay = DEFAULT_WEEK_START_
   const [refreshing, setRefreshing] = useState(false);
   // The selected slice: { dayIndex, slot } or null (kept across refresh).
   const [selected, setSelected] = useState(null);
+  // Weeks from the current one: 0 = this week, -1 = last week, ... (never > 0).
+  const [offset, setOffset] = useState(0);
   // A late answer from an older read is dropped.
   const requestRef = useRef(0);
 
   const load = useCallback(async () => {
     if (!userId) return;
     const request = ++requestRef.current;
-    const start = currentWeekStartDate(weekStartDay);
+    const start = shiftWeek(currentWeekStartDate(weekStartDay), offset);
     const today = localDateString(0);
-    const { moments, error } = await loadMomentsRange(userId, start, today);
+    // This week: up to today. A past week: its own seven days.
+    const end = offset === 0 ? today : weekEnd(start);
+    const { moments, error } = await loadMomentsRange(userId, start, end);
     if (request !== requestRef.current) return;
     if (error) setWeek((w) => ({ ...w, status: 'error', start, today }));
     else setWeek({ status: 'loaded', start, today, moments: moments || [] });
-  }, [userId, weekStartDay]);
+  }, [userId, weekStartDay, offset]);
+
+  // Step a week back (-1) or forward (+1), never past this week; to = 0 jumps
+  // back to this week. The old week's ring and selection go at once.
+  function goToWeek(next) {
+    const to = Math.min(0, next);
+    if (to === offset) return;
+    requestRef.current += 1;
+    setSelected(null);
+    setWeek({ status: 'loading', start: shiftWeek(currentWeekStartDate(weekStartDay), to), today: null, moments: [] });
+    setOffset(to);
+  }
 
   useFocusEffect(
     useCallback(() => {
@@ -248,14 +273,46 @@ export default function ExploreWeek({ userId, weekStartDay = DEFAULT_WEEK_START_
             <Text style={styles.title} numberOfLines={1} accessibilityRole="header">Rhythm</Text>
             <CornerNav style={styles.cornerNavInline} />
           </View>
-          <Text
-            style={styles.range}
-            maxFontSizeMultiplier={1.3}
-            numberOfLines={2}
-            accessibilityLabel={weekRangeLabel(start, year, true)}
-          >
-            {weekRangeLabel(start, year)}
-          </Text>
+          <View style={styles.weekRow}>
+            <TouchableOpacity
+              style={styles.arrow}
+              onPress={() => goToWeek(offset - 1)}
+              activeOpacity={0.7}
+              accessibilityRole="button"
+              accessibilityLabel="Previous week"
+            >
+              <Ionicons name="chevron-back" size={22} color={CONTROL} />
+            </TouchableOpacity>
+            <Text
+              style={styles.range}
+              maxFontSizeMultiplier={1.3}
+              numberOfLines={2}
+              accessibilityLabel={weekRangeLabel(start, year, true)}
+            >
+              {weekRangeLabel(start, year)}
+            </Text>
+            <TouchableOpacity
+              style={[styles.arrow, offset === 0 && styles.arrowOff]}
+              onPress={offset === 0 ? undefined : () => goToWeek(offset + 1)}
+              activeOpacity={offset === 0 ? 1 : 0.7}
+              accessibilityRole="button"
+              accessibilityLabel="Next week"
+              accessibilityState={{ disabled: offset === 0 }}
+            >
+              <Ionicons name="chevron-forward" size={22} color={CONTROL} />
+            </TouchableOpacity>
+          </View>
+          {offset < 0 && (
+            <TouchableOpacity
+              style={styles.backLink}
+              onPress={() => goToWeek(0)}
+              activeOpacity={0.7}
+              accessibilityRole="link"
+              accessibilityLabel={BACK_TO_THIS_WEEK}
+            >
+              <Text style={styles.backLinkText} maxFontSizeMultiplier={1.3}>{BACK_TO_THIS_WEEK}</Text>
+            </TouchableOpacity>
+          )}
 
           {week.status === 'loading' && <ActivityIndicator color={C.rust} style={styles.loader} />}
           {week.status === 'error' && <Text style={styles.quiet} maxFontSizeMultiplier={1.3}>{LOAD_ERROR_LINE}</Text>}
@@ -283,7 +340,7 @@ export default function ExploreWeek({ userId, weekStartDay = DEFAULT_WEEK_START_
                   style={[styles.ring, { width: size, height: size, left: LETTER_MARGIN, top: LETTER_MARGIN }]}
                   accessible
                   accessibilityRole="image"
-                  accessibilityLabel={ringSummary(ring)}
+                  accessibilityLabel={ringSummary(ring, weekWhen(offset))}
                 >
                   <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" pointerEvents="none">
                     <Svg width={size} height={size}>
@@ -349,7 +406,7 @@ export default function ExploreWeek({ userId, weekStartDay = DEFAULT_WEEK_START_
               </View>
 
               <View style={styles.list}>
-                {sliceList(ring).map((item) => (item.type === 'slice' ? (
+                {sliceList(ring, offset < 0).map((item) => (item.type === 'slice' ? (
                   <TouchableOpacity
                     key={item.key}
                     style={styles.listButton}
@@ -381,8 +438,14 @@ const styles = StyleSheet.create({
   titleRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 },
   cornerNavInline: { marginBottom: 0 },
   title: { fontSize: 20, fontWeight: 'bold', color: TEXT, flexShrink: 1 },
-  // The Week tab's range text (ExploreCalendar.js monthName), no arrows.
-  range: { fontSize: 16, fontWeight: '700', color: TEXT, textAlign: 'center', marginTop: 4 },
+  // The Calendar Week tab's header (ExploreCalendar.js monthRow / arrow /
+  // monthName), centred: arrows either side of the week's range text.
+  weekRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', marginTop: 4 },
+  arrow: { width: TAP, height: TAP, alignItems: 'center', justifyContent: 'center' },
+  arrowOff: { opacity: 0.3 },
+  range: { fontSize: 16, fontWeight: '700', color: TEXT, textAlign: 'center', minWidth: 96, flexShrink: 1 },
+  backLink: { alignSelf: 'center', minHeight: TAP, justifyContent: 'center', paddingHorizontal: 8 },
+  backLinkText: { fontSize: 14, color: TEXT, textDecorationLine: 'underline' },
   ringBox: { alignSelf: 'center', marginTop: 12 },
   ring: { position: 'absolute' },
   letter: { position: 'absolute', width: 16, textAlign: 'center', fontSize: 12, fontWeight: '700', color: CONTROL },
