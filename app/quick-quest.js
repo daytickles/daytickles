@@ -70,6 +70,11 @@ import { supabase } from '../lib/supabase';
 import { localDateString } from '../lib/week';
 import { C, NATURE_ORDER, NATURE_LABELS, VIBE_CARD_PALETTES } from '../lib/theme';
 import WallpaperBackground from '../components/WallpaperBackground';
+// App-wide button sizes (2026-12-05: pills here match Sense and the rest).
+import {
+  BUTTON_HEIGHT, BUTTON_HIT_SLOP, BUTTON_RADIUS, BUTTON_FONT_SIZE, BUTTON_PADDING_X,
+  MAIN_BUTTON_HEIGHT, MAIN_BUTTON_RADIUS, MAIN_BUTTON_FONT_SIZE, MAIN_BUTTON_HIT_SLOP,
+} from '../lib/buttonSize';
 // TEMP Explore wording - remove before production.
 import { useExploreMode } from '../lib/modeChoice';
 import { EXPLORE_VIBE_LABELS } from '../lib/vibeProgress';
@@ -173,6 +178,7 @@ function PrimaryButton({ title, onPress, disabled, tokenPill }) {
   return (
     <TouchableOpacity
       style={[styles.primaryButton, disabled && styles.buttonDisabled]}
+      hitSlop={MAIN_BUTTON_HIT_SLOP}
       onPress={onPress}
       disabled={disabled}
       activeOpacity={0.8}
@@ -194,6 +200,7 @@ function OutlineButton({ title, onPress, disabled }) {
   return (
     <TouchableOpacity
       style={[styles.outlineButton, disabled && styles.buttonDisabled]}
+      hitSlop={BUTTON_HIT_SLOP}
       onPress={onPress}
       disabled={disabled}
       activeOpacity={0.8}
@@ -223,6 +230,7 @@ function Chip({ label, selected, onPress }) {
   return (
     <TouchableOpacity
       style={[styles.chip, selected && styles.chipSelected]}
+      hitSlop={BUTTON_HIT_SLOP}
       onPress={onPress}
       activeOpacity={0.8}
       accessibilityRole="button"
@@ -849,6 +857,7 @@ export default function QuickQuest() {
               <TouchableOpacity
                 key={key}
                 style={[styles.vibeButton, { borderColor: color }, selected && { backgroundColor: color }]}
+                hitSlop={BUTTON_HIT_SLOP}
                 onPress={() => setVibe(selected ? null : key)}
                 activeOpacity={0.8}
                 disabled={busy}
@@ -951,13 +960,15 @@ const styles = StyleSheet.create({
   groupLabel: { fontSize: 15, fontWeight: '700', color: C.rustDark, marginTop: 16, marginBottom: 8 },
   hint: { fontSize: 13, lineHeight: 18, color: C.subtext, marginTop: 8 },
 
-  chipRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  // Pills (lib/buttonSize.js): 30dp, 7dp of slop above and below, so rows
+  // sit 14dp apart and keep 7dp of room above and below.
+  chipRow: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 8, rowGap: 14, paddingVertical: 7 },
   chip: {
-    minHeight: 44, paddingHorizontal: 16, borderRadius: 22, borderWidth: 1.5, borderColor: C.border,
-    backgroundColor: CARD, alignItems: 'center', justifyContent: 'center',
+    minHeight: BUTTON_HEIGHT, paddingHorizontal: BUTTON_PADDING_X, borderRadius: BUTTON_RADIUS, borderWidth: 1,
+    borderColor: C.border, backgroundColor: CARD, alignItems: 'center', justifyContent: 'center',
   },
   chipSelected: { backgroundColor: DUSK, borderColor: DUSK },
-  chipText: { fontSize: 15, fontWeight: '600', color: C.rustDark },
+  chipText: { fontSize: BUTTON_FONT_SIZE, fontWeight: '600', color: C.rustDark },
   chipTextSelected: { color: CREAM },
 
   switchRow: {
@@ -981,21 +992,24 @@ const styles = StyleSheet.create({
   },
   confirmText: { fontSize: 15, fontWeight: '600', color: CREAM, flexShrink: 1 },
 
-  buttons: { marginTop: 20, gap: 10 },
+  // 14dp apart, so the pills' 7dp slop never overlaps.
+  buttons: { marginTop: 20, gap: 14 },
+  // The screen's main action: lib/buttonSize.js MAIN (40dp).
   primaryButton: {
-    minHeight: 56, borderRadius: 28, backgroundColor: DUSK, paddingHorizontal: 20, paddingVertical: 8,
+    minHeight: MAIN_BUTTON_HEIGHT, borderRadius: MAIN_BUTTON_RADIUS, backgroundColor: DUSK,
+    paddingHorizontal: BUTTON_PADDING_X, paddingVertical: 4,
     flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'center', gap: 8,
   },
-  primaryButtonText: { fontSize: 17, fontWeight: '700', color: CREAM, textAlign: 'center' },
+  primaryButtonText: { fontSize: MAIN_BUTTON_FONT_SIZE, fontWeight: '600', color: CREAM, textAlign: 'center' },
   tokenPill: {
     paddingHorizontal: 8, paddingVertical: 2, borderRadius: 10, backgroundColor: 'rgba(255,248,236,0.22)',
   },
   tokenPillText: { fontSize: 12, fontWeight: '700', color: CREAM },
   outlineButton: {
-    minHeight: 52, borderRadius: 26, borderWidth: 1.5, borderColor: DUSK, backgroundColor: CARD,
-    paddingHorizontal: 20, paddingVertical: 8, alignItems: 'center', justifyContent: 'center',
+    minHeight: BUTTON_HEIGHT, borderRadius: BUTTON_RADIUS, borderWidth: 1, borderColor: DUSK, backgroundColor: CARD,
+    paddingHorizontal: BUTTON_PADDING_X, paddingVertical: 4, alignItems: 'center', justifyContent: 'center',
   },
-  outlineButtonText: { fontSize: 16, fontWeight: '600', color: DUSK, textAlign: 'center' },
+  outlineButtonText: { fontSize: BUTTON_FONT_SIZE, fontWeight: '600', color: DUSK, textAlign: 'center' },
   buttonDisabled: { opacity: 0.45 },
   quietButton: { minHeight: 44, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 12 },
   quietButtonText: { fontSize: 15, fontWeight: '600', color: DUSK, textAlign: 'center' },
@@ -1042,10 +1056,10 @@ const styles = StyleSheet.create({
   },
   counter: { alignSelf: 'flex-end', color: C.subtext, fontSize: 12, marginTop: 4 },
 
-  vibeRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  vibeRow: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 8, rowGap: 14, paddingVertical: 7 },
   vibeButton: {
-    minHeight: 44, paddingHorizontal: 14, borderRadius: 22, borderWidth: 1.5, backgroundColor: CARD,
+    minHeight: BUTTON_HEIGHT, paddingHorizontal: 12, borderRadius: BUTTON_RADIUS, borderWidth: 1, backgroundColor: CARD,
     alignItems: 'center', justifyContent: 'center', flexGrow: 1,
   },
-  vibeButtonText: { fontSize: 14, fontWeight: '700', textAlign: 'center' },
+  vibeButtonText: { fontSize: BUTTON_FONT_SIZE, fontWeight: '700', textAlign: 'center' },
 });
