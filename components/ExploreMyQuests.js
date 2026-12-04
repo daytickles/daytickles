@@ -35,20 +35,24 @@
 // beside the row (not inside the switch). Own sense ideas can't be pinned
 // yet.
 //
+// Slice 3 (Pinned N&N's) replaces the Nudges, Notes and Pinned lists
+// above: everything planned in Nudges & Notes is on Today's by itself,
+// and "Pinned N&N's" lists the pins (made with "Pin" on a Nudges & Notes
+// card), each with a switch for TODAY and an Unpin pill. The paragraphs
+// about Notes, nudge switches and Pin pills describe slice 2.
+//
 // Add / Manage chips open the existing screens: Nudges & Notes (tab),
 // New tracker, Your trackers, My Goals. Nothing here writes to the
 // database.
 
 import { View, Text, StyleSheet, TouchableOpacity, Switch } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import { C, withAlpha } from '../lib/theme';
 import { useAuth } from '../contexts/AuthContext';
 import { useGoalCap, goalLimitMessage } from '../lib/goalCap';
 import { RNR_SLOT_LABELS } from '../lib/rnrs';
-import {
-  emptyPicks, picksFromItems, uniqueNudgeRows,
-} from '../lib/exploreHome';
-import { myQuestsNameFor } from '../lib/exploreSensePlan';
+import { emptyPicks, picksFromItems } from '../lib/exploreHome';
 
 const TEXT = '#685F58';
 const CONTROL = '#756B63';
@@ -126,73 +130,77 @@ function PickRow({ name, subtitle, on, disabled, onToggle, a11yLabel, style }) {
   );
 }
 
-// R&R's pill height (lib/buttonSize.js BUTTON_HEIGHT, copied so the
-// shared file isn't touched): 30dp, with 7dp of slop above and below
-// inside a row at least 44dp tall.
-const PIN_PILL_HEIGHT = 30;
-const PIN_PILL_HIT_SLOP = { top: 7, bottom: 7 };
-
-function PinPill({ label, a11yLabel, onPress }) {
+// Slice 3: one Pinned N&N's card. The left part (dot, words, switch) is
+// the switch for touch and TalkBack, like PickRow, dimmed when locked or
+// gone; a small x at the right end of the same card takes it off Quests
+// (24dp circle, 44dp to tap) and is never dimmed.
+const X_SLOP = { top: 10, bottom: 10, left: 10, right: 10 };
+function ShelfRow({ name, subtitle, on, disabled, onToggle, onRemove, a11yLabel, removeLabel }) {
   return (
-    <TouchableOpacity
-      style={styles.pinPill}
-      hitSlop={PIN_PILL_HIT_SLOP}
-      onPress={onPress}
-      activeOpacity={0.7}
-      accessibilityRole="button"
-      accessibilityLabel={a11yLabel}
-    >
-      <Text style={styles.pinPillText} maxFontSizeMultiplier={1.3} numberOfLines={1}>{label}</Text>
-    </TouchableOpacity>
-  );
-}
-
-// A row that is not a switch: grey dot, name and subtitle, and on the
-// right either a control (the Unpin pill) or the "Pinned" mark.
-function PinnedRow({ name, subtitle, right, a11yLabel }) {
-  return (
-    <View style={styles.row} accessible={!right} accessibilityLabel={right ? undefined : a11yLabel}>
-      <View style={styles.dot} />
-      <View style={styles.rowText}>
-        <Text style={styles.rowName} maxFontSizeMultiplier={1.3}>{name}</Text>
-        {!!subtitle && <Text style={styles.rowSub} maxFontSizeMultiplier={1.3}>{subtitle}</Text>}
-      </View>
-      {right || (
-        <View style={styles.pinnedMark}>
-          <Text style={styles.pinnedMarkText} maxFontSizeMultiplier={1.3} numberOfLines={1}>Pinned</Text>
+    <View style={styles.row}>
+      <TouchableOpacity
+        style={[styles.shelfMain, disabled && styles.rowDisabled]}
+        onPress={disabled ? undefined : onToggle}
+        activeOpacity={disabled ? 1 : 0.7}
+        accessibilityRole="switch"
+        accessibilityLabel={a11yLabel}
+        accessibilityHint={disabled ? subtitle : undefined}
+        accessibilityState={{ checked: on, disabled: !!disabled }}
+      >
+        <View style={styles.dot} />
+        <View style={styles.rowText}>
+          <Text style={styles.rowName} maxFontSizeMultiplier={1.3}>{name}</Text>
+          {!!subtitle && <Text style={styles.rowSub} maxFontSizeMultiplier={1.3}>{subtitle}</Text>}
         </View>
-      )}
+        <View importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>
+          <Switch
+            value={on}
+            disabled={!!disabled}
+            onValueChange={disabled ? undefined : onToggle}
+            trackColor={{ false: withAlpha(LIGHTER, 0.5), true: CONTROL }}
+            thumbColor={C.card}
+          />
+        </View>
+      </TouchableOpacity>
+      <TouchableOpacity
+        style={styles.xButton}
+        hitSlop={X_SLOP}
+        onPress={onRemove}
+        activeOpacity={0.7}
+        accessibilityRole="button"
+        accessibilityLabel={removeLabel}
+      >
+        <Ionicons name="close" size={16} color={CONTROL} />
+      </TouchableOpacity>
     </View>
   );
 }
 
-// The Pinned section's subtitle for a pin's kind.
-function pinnedSubtitle(kind) {
-  if (kind === 'sense') return 'Tickle your senses · on Today\'s every day';
-  if (kind === 'note') return 'Note · on Today\'s every day';
-  return 'On Today\'s every day';
+// Slice 3: a Pinned N&N's row's subtitle: Note or not, its part of the
+// day, and what today holds.
+function shelfSubtitle(item) {
+  const part = RNR_SLOT_LABELS[item.slot] || 'Any time';
+  const state = !item.known ? 'can no longer be used' : item.locked ? 'done today' : item.on ? 'on today' : 'off today';
+  return `${item.pin?.kind === 'note' ? 'Note · ' : ''}${part} · ${state}`;
 }
 
-// placements: today's placements (useRnrDay). trackers / goals: lists
-// (goals = active Goals). weekCounts: Map goalId -> this week's count.
-// picks: stored picks or null. defaultItems: Today's list built with
-// picks null. todayCount: how many items Today's shows now (Notes too).
-// notes (optional): today's Notes; absent or empty = no Notes list.
+// trackers / goals: lists (goals = active Goals). weekCounts: Map
+// goalId -> this week's count. picks: stored picks or null. defaultItems:
+// Today's list built with picks null. todayCount: how many items Today's
+// shows now (Notes too).
 // rewardsOn (optional, Tokens & Rewards on) + rewards (the Reward List,
-// or null before it has loaded) + balance: a "Rewards" section after the
-// Notes. Without rewardsOn there is no Rewards section at all.
-// pinned (optional, Pins): Today's pinned cards' items (lib/explorePins.js
-// buildPinnedItems: { id, pin, label }); with it, pinTargetFor(placement)
-// -> { kind, id } or null, onPin(placement) and onUnpin(pinId); and
-// (slice 2) onPinNote(note) for a Pin pill beside each Note; planMap (own
-// sense ideas by placement id, removed ideas left out) and ownIdeas (their
-// live words) for one row per own idea. onPin(placement, rowKey). Without
-// `pinned` there are no pins here at all.
+// or null before it has loaded) + balance: a "Rewards" section. Without
+// rewardsOn there is no Rewards section at all.
+// Slice 3 (Pinned N&N's): shelf (lib/explorePins.js buildShelfItems, or
+// null before the pins are read), onToggleShelf(item) and onUnpin(pinId).
+// Every nudge and Note planned for today is on Today's by itself, so
+// there are no switches for them here any more; a pin (made with "Pin" on
+// Nudges & Notes) has a switch for TODAY and an Unpin pill.
 export default function ExploreMyQuests({
-  placements, trackers, trackersState, goals, goalsState, weekCounts,
-  picks, defaultItems, todayCount, onChangePicks, notes,
+  trackers, trackersState, goals, goalsState, weekCounts,
+  picks, defaultItems, todayCount, onChangePicks,
   rewards, rewardsOn, balance,
-  pinned, pinTargetFor, onPin, onUnpin, onPinNote, planMap, ownIdeas,
+  shelf, onToggleShelf, onUnpin,
 }) {
   // The Goals screen's own cap (lib/goalCap.js), for the limit line under
   // "+ Add a Goal". goals are the active Goals ExploreHome loaded.
@@ -200,114 +208,25 @@ export default function ExploreMyQuests({
   const { cap: goalCap, ready: goalCapReady } = useGoalCap(profile);
   const effective = picks || picksFromItems(defaultItems);
 
-  const nudgeRows = uniqueNudgeRows(placements, planMap);
   const trackerRows = trackersState === 'loaded' ? trackers : [];
   const goalRows = goals || [];
-  const pinsOn = Array.isArray(pinned);
-  const pinnedIds = new Set(pinsOn ? pinned.map((item) => item.pin?.id).filter(Boolean) : []);
 
-  // Pins: the "Pinned" section (every pin, placed today or not), each with
-  // an Unpin pill. Nothing when there are no pins.
-  function renderPinnedSection() {
-    if (!pinsOn || pinned.length === 0) return null;
+  // One Pinned N&N's row: the switch row (today only; locked on once done,
+  // none when its source is gone) with an Unpin pill beside it.
+  function renderShelfRow(item) {
+    const subtitle = shelfSubtitle(item);
     return (
-      <>
-        <SectionHead title="Pinned" />
-        {pinned.map((item) => (
-          <PinnedRow
-            key={item.id}
-            name={item.label}
-            subtitle={pinnedSubtitle(item.pin?.kind)}
-            right={(
-              <PinPill
-                label="Unpin"
-                a11yLabel={`Unpin ${item.label}`}
-                onPress={() => onUnpin && onUnpin(item.pin.id)}
-              />
-            )}
-          />
-        ))}
-      </>
-    );
-  }
-
-  // Slice 2: one Note row. With pins: a pinned Note ('note:<id>', see
-  // lib/explorePins.js notePinId) shows "Pinned" and no switch; with
-  // onPinNote the others get a "Pin" pill beside the row. Without pins it
-  // is exactly the row HEAD drew.
-  function renderNoteRow(n) {
-    const words = n.note_text || '';
-    const subtitle = `${RNR_SLOT_LABELS[n.slot] || ''} · on today`;
-    const row = (extra) => (
-      <PickRow
-        key={n.id}
-        name={words}
+      <ShelfRow
+        key={item.id}
+        name={item.label}
         subtitle={subtitle}
-        on={(effective.notes || []).includes(n.id)}
-        onToggle={() => toggle('notes', n.id)}
-        a11yLabel={`Show Note on Today's: ${words}`}
-        {...(extra ? { style: extra } : {})}
+        on={item.on}
+        disabled={item.locked || !item.known}
+        onToggle={() => onToggleShelf && onToggleShelf(item)}
+        onRemove={() => onUnpin && onUnpin(item.pin.id)}
+        a11yLabel={`${item.label}, on Today's today`}
+        removeLabel={`Take ${item.label} off Quests`}
       />
-    );
-    if (!pinsOn) return row();
-    if (pinnedIds.has(`note:${n.id}`)) {
-      return <PinnedRow key={n.id} name={words} subtitle={subtitle} a11yLabel={`${words}, pinned`} />;
-    }
-    if (!onPinNote) return row();
-    return (
-      <View key={n.id} style={styles.pinWrap}>
-        {row(styles.rowInWrap)}
-        <PinPill
-          label="Pin"
-          a11yLabel={`Pin ${words}: show on Today's every day`}
-          onPress={() => onPinNote(n)}
-        />
-      </View>
-    );
-  }
-
-  // One nudge row. With pins: a pinned identity shows "Pinned" and no
-  // switch; a pinnable one gets a "Pin" pill beside the row.
-  // An own sense idea's row ('own:<id>', only with planMap): its live words
-  // (ownIdeas), else the words the plan map kept.
-  function ownRowName(key, placement) {
-    const ownId = key.slice('own:'.length);
-    const live = Array.isArray(ownIdeas) ? ownIdeas.find((o) => o && o.id === ownId) : null;
-    return live?.text || planMap?.[placement.id]?.text || '';
-  }
-
-  function renderNudgeRow({ key, placement }) {
-    const ownRow = typeof key === 'string' && key.startsWith('own:');
-    const name = (ownRow ? ownRowName(key, placement) : myQuestsNameFor(placement)) || '';
-    const subtitle = `${RNR_SLOT_LABELS[placement.slot] || ''} · on today`;
-    // Without an extra style the row is exactly the one HEAD rendered. Its
-    // switch is the row key (the tile identity, or 'own:<id>' for an own
-    // idea).
-    const row = (extra) => (
-      <PickRow
-        key={key}
-        name={name}
-        subtitle={subtitle}
-        on={effective.nudges.includes(key)}
-        onToggle={() => toggle('nudges', key)}
-        {...(extra ? { style: extra } : {})}
-      />
-    );
-    if (!pinsOn) return row();
-    if (pinnedIds.has(key)) {
-      return <PinnedRow key={key} name={name} subtitle={subtitle} a11yLabel={`${name}, pinned`} />;
-    }
-    const canPin = ownRow || !!(pinTargetFor && pinTargetFor(placement));
-    if (!canPin) return row();
-    return (
-      <View key={key} style={styles.pinWrap}>
-        {row(styles.rowInWrap)}
-        <PinPill
-          label="Pin"
-          a11yLabel={`Pin ${name}: show on Today's every day`}
-          onPress={() => onPin && onPin(placement, key)}
-        />
-      </View>
     );
   }
 
@@ -367,20 +286,19 @@ export default function ExploreMyQuests({
         </View>
       </View>
 
-      {renderPinnedSection()}
-
-      <SectionHead title="Nudges">
-        <Chip label="Plan nudges ›" a11yLabel="Plan nudges. Opens Nudges & Notes." onPress={() => router.navigate('/rnrs')} />
+      <SectionHead title="Pinned N&N's">
+        <Chip label="Nudges & Notes ›" a11yLabel="Opens Nudges & Notes" onPress={() => router.navigate('/rnrs')} />
       </SectionHead>
-      {nudgeRows.length === 0 ? (
-        <Text style={styles.none} maxFontSizeMultiplier={1.3}>No nudges planned for today. Plan one in Nudges & Notes.</Text>
-      ) : nudgeRows.map(renderNudgeRow)}
-
-      {Array.isArray(notes) && notes.length > 0 && (
-        <>
-          <SectionHead title="Notes" />
-          {notes.map(renderNoteRow)}
-        </>
+      {Array.isArray(shelf) && shelf.length === 0 && (
+        <Text style={styles.none} maxFontSizeMultiplier={1.3}>
+          Nothing here yet. Tap Quest on a card in Nudges & Notes to keep it here.
+        </Text>
+      )}
+      {Array.isArray(shelf) && shelf.map(renderShelfRow)}
+      {Array.isArray(shelf) && shelf.length > 0 && (
+        <Text style={styles.hint} maxFontSizeMultiplier={1.3}>
+          Switch one on to put it on today. Everything planned in Nudges & Notes shows on Today's by itself.
+        </Text>
       )}
 
       {rewardsOn && renderRewards()}
@@ -476,19 +394,13 @@ const styles = StyleSheet.create({
   rowName: { fontSize: 15, fontWeight: '700', color: TEXT },
   rowSub: { fontSize: 13, color: CONTROL, marginTop: 2 },
   none: { fontSize: 14, color: TEXT, marginBottom: 8 },
-  // Pins: [row flex 1][Pin pill] in a row at least 56dp tall, so the
-  // pill's 7dp slop stays inside it.
-  pinWrap: { flexDirection: 'row', alignItems: 'center', marginBottom: 8 },
-  rowInWrap: { flex: 1, marginBottom: 0 },
-  pinPill: {
-    minHeight: PIN_PILL_HEIGHT, paddingHorizontal: 14, borderRadius: PIN_PILL_HEIGHT / 2, borderWidth: 1,
-    borderColor: CONTROL, backgroundColor: C.card, alignItems: 'center', justifyContent: 'center',
-    marginLeft: 8, flexShrink: 0,
+  // Slice 3 ShelfRow: the switch part fills the card; the x sits at its
+  // right end, 6dp after the switch.
+  shelfMain: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 10, alignSelf: 'stretch' },
+  xButton: {
+    width: 24, height: 24, borderRadius: 12, alignItems: 'center', justifyContent: 'center',
+    backgroundColor: PILL_BG, marginLeft: -4, flexShrink: 0,
   },
-  pinPillText: { fontSize: 14, fontWeight: '700', color: CONTROL },
-  pinnedMark: {
-    backgroundColor: PILL_BG, borderRadius: 14, paddingHorizontal: 10, paddingVertical: 4, flexShrink: 0,
-  },
-  pinnedMarkText: { fontSize: 12, fontWeight: '700', color: CONTROL },
+  hint: { fontSize: 13, color: CONTROL, marginTop: 2, marginBottom: 4 },
   footer: { fontSize: 13, color: CONTROL, textAlign: 'center', marginTop: 16 },
 });

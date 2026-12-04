@@ -10,7 +10,13 @@ import { C, accentFor, darken, withAlpha, NATURE_LABELS } from '../../lib/theme'
 import { useExploreMode } from '../../lib/modeChoice';
 import { EXPLORE_VIBE_LABELS } from '../../lib/vibeProgress';
 import { localDateString, parseLocalDateString, toLocalDateString } from '../../lib/week';
-import { RNR_SLOTS, RNR_SLOT_LABELS } from '../../lib/rnrs';
+import { RNR_SLOTS, RNR_SLOT_LABELS, fetchMyTiles } from '../../lib/rnrs';
+// TEMP Explore Pinned N&N's - remove before production.
+import {
+  loadPins, savePins, pinItem, unpinItem, buildShelfItems, isPlacementPinned, pinTargetForPlacement,
+  pinForNote, notePinId,
+} from '../../lib/explorePins';
+import { loadOwnIdeas } from '../../lib/exploreSenses';
 import { useRnrDay } from '../../lib/useRnrDay';
 // TEMP Explore "Tickle your senses" planned ideas - remove before production.
 import { isSensePlacement, senseLabelFor, senseIdeaParamFor, loadSensePlan } from '../../lib/exploreSensePlan';
@@ -97,6 +103,71 @@ export default function RnrsPage() {
       return () => { live = false; };
     }, [isExplore, userId])
   );
+
+  // TEMP Explore Pinned N&N's: "Pin" on a card keeps it on Quests (this
+  // phone, lib/explorePins.js); a "Pinned" section at the top of every day
+  // lists the pins with Unpin. pins: null until read. myTiles / ownIdeas:
+  // for the pins' words (null until read). Explore only. After every other
+  // hook, so their order is unchanged.
+  const [pins, setPins] = useState(null);
+  const [myTiles, setMyTiles] = useState(null);
+  const [ownIdeas, setOwnIdeas] = useState(null);
+  const pinsRef = useRef(null);
+  pinsRef.current = pins;
+  useFocusEffect(
+    useCallback(() => {
+      if (!isExplore || !userId) return undefined;
+      let live = true;
+      loadPins(userId).then((p) => { if (live) setPins(p); });
+      fetchMyTiles(userId)
+        .then(({ data, error }) => { if (live && !error && Array.isArray(data)) setMyTiles(data); })
+        .catch(() => {});
+      loadOwnIdeas(userId)
+        .then((list) => { if (live) setOwnIdeas(Array.isArray(list) ? list : []); })
+        .catch(() => {});
+      return () => { live = false; };
+    }, [isExplore, userId])
+  );
+
+  function commitPins(next) {
+    setPins(next);
+    savePins(userId, next);
+  }
+  // Pin a tile: its nudge (or sense idea), with the tile's token choice and
+  // part of the day. It stays on today as it is.
+  function pinPlacement(p) {
+    if (!userId || pinsRef.current === null) return;
+    const target = pinTargetForPlacement(p, sensePlan);
+    if (!target) return;
+    commitPins(pinItem(pinsRef.current, { ...target, earns: !!p.earns_tokens, slot: p.slot }));
+  }
+  // Pin a Note: a copy of its words and its part of the day.
+  function pinNote(n) {
+    if (!userId || pinsRef.current === null || !n?.id) return;
+    commitPins(pinItem(pinsRef.current, { kind: 'note', id: notePinId(n.id), text: n.note_text || '', slot: n.slot }));
+  }
+  function unpin(pinId) {
+    if (!userId || pinsRef.current === null || !pinId) return;
+    commitPins(unpinItem(pinsRef.current, pinId));
+  }
+  // "Un Quest" on a tile or a Note: the same as Un Quest in the list.
+  function unpinPlacement(p) {
+    unpin(pinTargetForPlacement(p, sensePlan)?.id);
+  }
+  function unpinNote(n) {
+    if (pinsRef.current === null) return;
+    unpin(pinForNote(pinsRef.current, n)?.id);
+  }
+  function tilePinState(p) {
+    if (!isExplore || pins === null) return null;
+    if (isPlacementPinned(pins, p, sensePlan)) return 'pinned';
+    return pinTargetForPlacement(p, sensePlan) ? 'pin' : null;
+  }
+  function notePinState(n) {
+    if (!isExplore || pins === null) return null;
+    return pinForNote(pins, n) ? 'pinned' : 'pin';
+  }
+  const pinnedRows = isExplore && pins ? buildShelfItems(pins, { myTiles, ownIdeas }) : [];
 
   const today = localDateString();
   const isToday = planDate === today;
@@ -256,6 +327,32 @@ export default function RnrsPage() {
             <Text style={styles.errorText}>Couldn't load your tiles — please try again later.</Text>
           )}
 
+          {/* TEMP Explore: the pins, on every day, with Unpin. */}
+          {pinnedRows.length > 0 && (
+            <View style={styles.slot}>
+              <Text style={styles.slotLabel} accessibilityRole="header">On Quests</Text>
+              {pinnedRows.map((row) => (
+                <View key={row.id} style={[styles.pinnedRow, { borderColor: accentDark }]}>
+                  <Ionicons name="pin" size={14} color={accentDark} />
+                  <View style={styles.pinnedText}>
+                    <Text style={styles.pinnedLabel}>{row.label}</Text>
+                    <Text style={styles.pinnedSub}>
+                      {`${row.pin.kind === 'note' ? 'Note · ' : ''}${RNR_SLOT_LABELS[row.slot] || 'Any time'} · on Quests`}
+                    </Text>
+                  </View>
+                  <TouchableOpacity
+                    onPress={() => unpin(row.pin.id)}
+                    style={styles.unpinButton}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Un Quest: take ${row.label} off Quests`}
+                  >
+                    <Text style={[styles.unpinText, { color: accentDark }]}>Un Quest</Text>
+                  </TouchableOpacity>
+                </View>
+              ))}
+            </View>
+          )}
+
           {!day.loadError && RNR_SLOTS.map((s) => {
             const tiles = day.placements.filter((p) => p.slot === s);
             return (
@@ -272,6 +369,9 @@ export default function RnrsPage() {
                     tokensOn={tokensOn}
                     onToggleEarns={day.toggleEarns}
                     hideEarns
+                    pinState={tilePinState(p)}
+                    onPin={pinPlacement}
+                    onUnpin={unpinPlacement}
                     onMoveTo={setMoving}
                     onMoveSlot={(pl, slot) => day.move(pl, { slot })}
                   />
@@ -284,6 +384,9 @@ export default function RnrsPage() {
                     onDone={day.requestDone}
                     tokensOn={tokensOn}
                     onToggleEarns={day.toggleEarns}
+                    pinState={tilePinState(p)}
+                    onPin={pinPlacement}
+                    onUnpin={unpinPlacement}
                     onMoveTo={setMoving}
                     onMoveSlot={(pl, slot) => day.move(pl, { slot })}
                   />
@@ -295,6 +398,9 @@ export default function RnrsPage() {
                     accentDark={accentDark}
                     onToggle={toggleNote}
                     onDelete={removeNote}
+                    pinState={notePinState(n)}
+                    onPin={pinNote}
+                    onUnpin={unpinNote}
                   />
                 ))}
                 <TouchableOpacity
@@ -416,6 +522,16 @@ const styles = StyleSheet.create({
     backgroundColor: withAlpha(C.card, 0.4),
   },
   addText: { fontSize: 13, fontWeight: '700' },
+  // TEMP Explore Pinned section: a tile's look (components/RnrTile.js).
+  pinnedRow: {
+    flexDirection: 'row', alignItems: 'center', gap: 8, borderRadius: 20, borderWidth: 1,
+    paddingVertical: 4, paddingLeft: 12, paddingRight: 4, backgroundColor: withAlpha(C.card, 0.55),
+  },
+  pinnedText: { flex: 1, paddingVertical: 6 },
+  pinnedLabel: { fontSize: 14, fontWeight: '600', color: C.text },
+  pinnedSub: { fontSize: 12, color: C.subtext, marginTop: 1 },
+  unpinButton: { minHeight: 44, minWidth: 44, justifyContent: 'center', alignItems: 'center', paddingHorizontal: 8 },
+  unpinText: { fontSize: 13, fontWeight: '700' },
   // Home's quickToast placement (bottom set inline, above the tab bar).
   noteToast: { position: 'absolute', left: 20, right: 20 },
 });

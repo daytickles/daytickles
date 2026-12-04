@@ -27,10 +27,17 @@ const TOKEN_PILL_HIT_SLOP = { top: 8, bottom: 8, left: 4, right: 4 };
 // With tokensOn and onToggleEarns, a planned or skipped tile shows a
 // tappable token pill: filled "+1 token" when this placed nudge earns a
 // token, outlined "+ token" when it doesn't.
+// pinState (optional, TEMP Explore Pinned N&N's): 'pin' adds a "Quest"
+// choice after Skip (onPin(placement), keeps it on Quests); 'pinned' adds
+// "Un Quest" instead (onUnpin(placement)). Not on a skipped tile. With a
+// pinState the choices are packed tighter (compact) so Done, Move to,
+// Skip, Quest / Un Quest and the token pill fit on one line at 360dp.
+// Without it the tile is exactly as before.
 export default function RnrTile({
   placement, accentDark, onSetStatus, onMoveTo, onMoveSlot, onDone, tokensOn = false, onToggleEarns,
-  hideEarns = false,
+  hideEarns = false, pinState = null, onPin, onUnpin,
 }) {
+  const compact = !!pinState;
   const { label, status, slot } = placement;
   const done = status === 'done';
   const skipped = status === 'skipped';
@@ -60,6 +67,8 @@ export default function RnrTile({
         : { name: 'done', label: 'Done' },
     ...(done ? [] : otherSlots.map((s) => ({ name: `move-${s}`, label: `Move to ${RNR_SLOT_LABELS[s]}` }))),
     ...(!done && !skipped ? [{ name: 'skip', label: 'Skip' }] : []),
+    ...(pinState === 'pin' && !skipped && onPin ? [{ name: 'pin', label: 'Quest: keep on Quests' }] : []),
+    ...(pinState === 'pinned' && !skipped && onUnpin ? [{ name: 'unpin', label: 'Un Quest: take off Quests' }] : []),
   ];
 
   function handleAction(e) {
@@ -67,6 +76,8 @@ export default function RnrTile({
     if (name === 'done') markDone();
     else if (name === 'undoDone' || name === 'undoSkip') onSetStatus(placement, 'planned');
     else if (name === 'skip') onSetStatus(placement, 'skipped');
+    else if (name === 'pin' && onPin) onPin(placement);
+    else if (name === 'unpin' && onUnpin) onUnpin(placement);
     else if (name.startsWith('move-') && !done) onMoveSlot(placement, name.slice(5));
   }
 
@@ -90,7 +101,7 @@ export default function RnrTile({
         <Text style={[styles.label, skipped && styles.labelSkipped]}>{label}</Text>
       </View>
 
-      <View style={styles.actionsRow}>
+      <View style={compact ? [styles.actionsRow, styles.actionsRowCompact] : styles.actionsRow}>
         {skipped ? (
           <>
             <Text style={styles.skippedText}>Skipped</Text>
@@ -99,6 +110,7 @@ export default function RnrTile({
               a11yLabel={`Undo skip: ${label}`}
               onPress={() => onSetStatus(placement, 'planned')}
               color={accentDark}
+              compact={compact}
             />
           </>
         ) : (
@@ -110,6 +122,7 @@ export default function RnrTile({
               a11yState={{ checked: done }}
               onPress={handleDonePress}
               color={accentDark}
+              compact={compact}
             />
             {!done && (
               <>
@@ -118,14 +131,34 @@ export default function RnrTile({
                   a11yLabel={`Move ${label}`}
                   onPress={() => onMoveTo(placement)}
                   color={accentDark}
+                  compact={compact}
                 />
                 <ActionButton
                   text="Skip"
                   a11yLabel={`Skip ${label}`}
                   onPress={() => onSetStatus(placement, 'skipped')}
                   color={accentDark}
+                  compact={compact}
                 />
               </>
+            )}
+            {pinState === 'pin' && !!onPin && (
+              <ActionButton
+                text="Quest"
+                a11yLabel={`Quest: keep ${label} on Quests`}
+                onPress={() => onPin(placement)}
+                color={accentDark}
+                compact
+              />
+            )}
+            {pinState === 'pinned' && !!onUnpin && (
+              <ActionButton
+                text="Un Quest"
+                a11yLabel={`Un Quest: take ${label} off Quests`}
+                onPress={() => onUnpin(placement)}
+                color={accentDark}
+                compact
+              />
             )}
           </>
         )}
@@ -133,7 +166,7 @@ export default function RnrTile({
           <TouchableOpacity
             onPress={() => onToggleEarns(placement)}
             hitSlop={TOKEN_PILL_HIT_SLOP}
-            style={[styles.tokenPill, earns ? styles.tokenPillOn : styles.tokenPillOff]}
+            style={[styles.tokenPill, earns ? styles.tokenPillOn : styles.tokenPillOff, compact && styles.tokenPillCompact]}
             accessibilityRole="switch"
             accessibilityLabel={`Earn a token: ${label}`}
             accessibilityState={{ checked: earns }}
@@ -146,11 +179,11 @@ export default function RnrTile({
   );
 }
 
-function ActionButton({ text, icon, a11yLabel, a11yState, onPress, color }) {
+function ActionButton({ text, icon, a11yLabel, a11yState, onPress, color, compact = false }) {
   return (
     <TouchableOpacity
       onPress={onPress}
-      style={styles.action}
+      style={compact ? [styles.action, styles.actionCompact] : styles.action}
       accessibilityRole="button"
       accessibilityLabel={a11yLabel}
       accessibilityState={a11yState}
@@ -183,6 +216,11 @@ const styles = StyleSheet.create({
     flexDirection: 'row', alignItems: 'center', gap: 3,
     minHeight: 44, paddingHorizontal: 6,
   },
+  // TEMP Explore (pinState): 4dp sides instead of 6, still 44dp tall.
+  actionCompact: { paddingHorizontal: 4 },
+  // Still wraps with very large text rather than running off the tile.
+  actionsRowCompact: { columnGap: 2 },
+  tokenPillCompact: { paddingHorizontal: 8 },
   actionText: { fontSize: 13, fontWeight: '700' },
   skippedText: { fontSize: 13, color: C.subtext, paddingRight: 4 },
   // At the right end of the choices row (wraps under them on a narrow row).

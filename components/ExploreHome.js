@@ -72,7 +72,7 @@ import { useBottomTabBarHeight } from '@react-navigation/bottom-tabs';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAuth } from '../contexts/AuthContext';
 import { supabase } from '../lib/supabase';
-import { C, withAlpha } from '../lib/theme';
+import { C, withAlpha, NATURE_ORDER, NATURE_LABELS } from '../lib/theme';
 import { showSaveFailed, showAlert } from '../lib/themedAlert';
 import { localDateString, currentWeekStartISO, currentWeekStartDate, DEFAULT_WEEK_START_DAY } from '../lib/week';
 import { loadMomentsRange } from '../lib/exploreCalendarData';
@@ -89,11 +89,11 @@ import {
   orderTodayGroups, joinTodayGroups, todayItemDone, buildTodayNotes, buildTodayRewards, todayNudgesNotesSections,
 } from '../lib/exploreHome';
 import { useRnrDay } from '../lib/useRnrDay';
-import { RNR_SLOTS, RNR_SLOT_LABELS, addPlacement, fetchMyTiles } from '../lib/rnrs';
+import { RNR_SLOTS, RNR_SLOT_LABELS, addPlacement, removePlacement, fetchMyTiles } from '../lib/rnrs';
 import {
-  loadPins, savePins, pinItem, unpinItem, pinnedIdSet, pinTargetFor, placementTargetFor, findOpenPlacement,
-  slotForNow, buildPinnedItems, dropPinnedNudges,
-  withoutPinnedNotes, notePinId, ownPinId, ownIdOfPin, findOpenOwnPlacement, tickNote, noteReadToday,
+  loadPins, savePins, unpinItem, placementTargetFor, findOpenPlacement,
+  slotForNow, buildShelfItems,
+  ownIdOfPin, findOpenOwnPlacement, tickNote, noteReadToday,
 } from '../lib/explorePins';
 import {
   isSensePlacement, senseLabelFor, senseNameOfPlacement, senseIdeaParamFor, senseStarterKey, isDuplicatePlan,
@@ -109,6 +109,7 @@ import TesterFeedbackPill from './TesterFeedbackPill';
 import TrackerControl from './TrackerControl';
 import QuickTicklePopover from './QuickTicklePopover';
 import QuickTickleToast from './QuickTickleToast';
+import NatureIcon from './NatureIcon';
 import ExploreRing from './ExploreRing';
 import ExploreVarietySheet from './ExploreVarietySheet';
 import VibeProgressCircles, { stateLevel } from './VibeProgressCircles';
@@ -116,7 +117,7 @@ import ExploreMyQuests, { rewardCostText, rewardShortText } from './ExploreMyQue
 import ExploreTodayChips, { DEFAULT_TODAY_CHIP, todayChipOrDefault } from './ExploreTodayChips';
 import ExploreSenses from './ExploreSenses';
 import { sensesTriedOn, loadOwnIdeas } from '../lib/exploreSenses';
-import { fetchDayNotes, setNoteDone } from '../lib/rnrNotes';
+import { fetchDayNotes, setNoteDone, addNote, deleteNote } from '../lib/rnrNotes';
 import { EXPLORE_VIBE_COLOURS, EXPLORE_PSSST_STEP_COLOURS, EXPLORE_PSSST_STEP_TINTS } from '../lib/exploreVibeColours';
 
 // Explore's own Vibe colours ("D"), shared with the Calendar and Your Week.
@@ -823,7 +824,9 @@ export default function ExploreHome() {
     loadRewardsNow();
   }
 
-  async function logVibe(key) {
+  // label (optional): the toast's name, e.g. the Quick Vibe row's
+  // "Made me smile"; the circles leave it out (Grin / Give / Glow).
+  async function logVibe(key, label) {
     if (!userId || quickBusyRef.current) return;
     quickBusyRef.current = true;
     // The circle and arc before this log (for the sweep's start).
@@ -848,7 +851,7 @@ export default function ExploreHome() {
     setGoalToast(null);
     setPlanToast(null);
     setRewardToast(null);
-    setQuickToast({ id: data.id, label: EXPLORE_VIBE_LABELS[key] });
+    setQuickToast({ id: data.id, label: label || EXPLORE_VIBE_LABELS[key] });
     pendingSweepRef.current = canSweep && !reduceMotion
       ? { key, fromState, fromFraction, request: momentsRequestRef.current + 1 }
       : null;
@@ -986,12 +989,6 @@ export default function ExploreHome() {
     if (mountedRef.current) setOwnIdeas(Array.isArray(list) ? list : []);
   }
 
-  // Slice 2: "Pin" beside a Note in My quests keeps a copy of its words.
-  function handlePinNote(note) {
-    if (!userId || !note?.id || pinsRef.current === null) return;
-    commitPin({ kind: 'note', id: notePinId(note.id), text: note.note_text || '' }, false);
-  }
-
   // Slice 2: a pinned Note's "Read": marks it read for today on this phone
   // only, once a day. It counts toward nothing (no moment, ring, circle,
   // calendar, chip, token, placement or server write).
@@ -1016,37 +1013,74 @@ export default function ExploreHome() {
     }
   }
 
-  function commitPin(target, earns) {
-    const next = pinItem(pinsRef.current, { ...target, earns });
-    setPins(next);
-    savePins(userId, next);
-  }
-
-  // "Pin" in My quests. A nudge, while tokens are on: first ask whether
-  // each use earns a token (No is the default). A sense idea never earns
-  // through its pin (Try it gives its own token). rowKey (My quests' row
-  // key): an own sense idea's row is 'own:<own idea id>', which is also
-  // its pin id.
-  function handlePin(placement, rowKey) {
-    const ownId = ownIdOfPin(rowKey);
-    const target = ownId ? { kind: 'sense', id: ownPinId(ownId) } : pinTargetFor(placement);
-    if (!userId || !target || pinsRef.current === null) return;
-    if (target.kind === 'nudge' && tokensOn) {
-      showAlert('Earn a token each time you use it?', undefined, [
-        { text: 'No', style: 'cancel', onPress: () => commitPin(target, false) },
-        { text: 'Yes', onPress: () => commitPin(target, true) },
-      ]);
-      return;
-    }
-    commitPin(target, false);
-  }
-
   // "Unpin": only this phone's list changes; nothing on the server.
   function handleUnpin(pinId) {
     if (!userId || pinsRef.current === null) return;
     const next = unpinItem(pinsRef.current, pinId);
     setPins(next);
     savePins(userId, next);
+  }
+
+  // Slice 3 (Pinned N&N's): a Quests switch, for TODAY only.
+  //   On: today gets an ordinary copy in the pin's part of the day (else
+  //     the part of the day it is now): a placement for a nudge or sense
+  //     idea (a nudge earns only when tokens are on and the pin earns; an
+  //     own idea goes in this phone's plan map, as planIdea does), or a
+  //     Note with the pin's words. It then shows on Today's and on Nudges &
+  //     Notes like anything planned, and drops off at midnight if unused.
+  //   Off: today's copies are removed, unless one is done (locked on).
+  async function handleShelfToggle(item) {
+    const pin = item?.pin;
+    if (!userId || !pin?.id || item.locked || pinBusyRef.current.has(pin.id)) return;
+    pinBusyRef.current.add(pin.id);
+    try {
+      const todayNow = localDateString(0);
+      if (item.on) {
+        for (const c of item.copies) {
+          if (c.done) continue;
+          const { error } = c.note ? await deleteNote(c.note.id) : await removePlacement(c.placement.id);
+          if (error) {
+            showSaveFailed();
+            break;
+          }
+          if (c.placement) day.setPlacements((prev) => prev.filter((p) => p.id !== c.placement.id));
+        }
+        if (pin.kind === 'note') loadTodayNotes();
+        return;
+      }
+      const slot = pin.slot || slotForNow(new Date());
+      if (pin.kind === 'note') {
+        const res = await addNote({ userId, planDate: todayNow, slot, text: pin.text });
+        if (!res?.ok) showSaveFailed();
+        loadTodayNotes();
+        return;
+      }
+      const ownId = ownIdOfPin(pin.id);
+      let target;
+      let entry = null;
+      if (ownId) {
+        const idea = (ownIdeas || []).find((o) => o && o.id === ownId);
+        if (!idea) return;
+        target = { starterKey: `sense-own-${idea.sense}`, tileId: null };
+        entry = { ownId, sense: idea.sense, text: idea.text };
+      } else {
+        target = placementTargetFor(pin);
+      }
+      const earnsTokens = pin.kind === 'nudge' && tokensOn && pin.earns === true;
+      const { data, error } = await addPlacement(userId, { planDate: todayNow, slot, ...target, earnsTokens });
+      if (error || !data) {
+        console.warn('ExploreHome: switching a pin on failed', error?.code || error?.message);
+        showSaveFailed();
+        return;
+      }
+      day.setPlacements((prev) => [...prev, data]);
+      if (entry && data.id) {
+        setPlanMap((m) => ({ ...m, [data.id]: entry }));
+        rememberSensePlan(userId, { placementId: data.id, ...entry }).catch(() => {});
+      }
+    } finally {
+      pinBusyRef.current.delete(pin.id);
+    }
   }
 
   // A pinned card's "Done" / "Again". Today is read at the tap. Today's
@@ -1285,7 +1319,6 @@ export default function ExploreHome() {
       a11yLabel: pssstN < 3 ? `Pssst!: ${pssstN} of 3 today` : `Pssst!: ${pssstN} today, target reached`,
     },
   ];
-  const showTargetLink = !!profile && VIBE_KEYS.some((key) => hasNoTarget(key, profile));
 
   // --- Quick Note (Done on a nudge), as in components/RnrsPopup.js -------
   const notePlacement = day.vibeFor?.placement;
@@ -1319,32 +1352,28 @@ export default function ExploreHome() {
   // the same done flag each card shows). todayItems (the groups joined)
   // is My quests' "on today" count.
   const isTodayItemDone = (item) => todayItemDone(item, { goalsDoneToday, trackerValues });
-  // Pins: their cards (lib/explorePins.js buildPinnedItems) go at the top
-  // of Nudges & Notes, and a pinned identity's placements are taken out of
-  // the ordinary Nudges (dropPinnedNudges, with picks null or set), so a
-  // use never shows twice. Each pinned nudge or sense idea counts 1 in the
-  // chip number however often it is used.
-  // Slice 2: pinned Notes come after the pinned nudges (buildPinnedItems
-  // puts them last), a pinned Note isn't also an ordinary Note card
-  // (withoutPinnedNotes), and a pinned own idea's placements leave the
-  // ordinary Nudges too (by the plan map). Pinned Notes are NOT in the chip
-  // number, like every other Note.
-  const pinnedIds = pinnedIdSet(pins);
-  const pinnedItems = pins ? buildPinnedItems(pins, day.placements, myTiles, today, { ownIdeas, planMap }) : [];
-  const pinnedNudgeCount = pinnedItems.filter((item) => item.pin.kind !== 'note').length;
-  const todayGroups = orderTodayGroups(dropPinnedNudges(buildTodayGroups({
+  // Slice 3 (Pinned N&N's): pins are no longer cards on Today's. Every
+  // nudge and Note planned for today shows as an ordinary card; a pin
+  // shows on Today's only through what its Quests switch put on today
+  // (an ordinary placement or Note). pinnedItems stays [] here.
+  const pinnedItems = [];
+  const todayGroups = orderTodayGroups(buildTodayGroups({
     placements: day.placements, trackers: loadedTrackers, goals: loadedGoals, picks: picks || null, planMap: livePlanMap,
-  }), pinnedIds, planMap), isTodayItemDone);
+  }), isTodayItemDone);
   const todayItems = joinTodayGroups(todayGroups);
-  // Today's switched-on Notes (only the ones read for `today`), shown
-  // under the Nudges & Notes chip after the Nudges. Not in chipCounts.
+  // Today's Notes (only the ones read for `today`), shown under the
+  // Nudges & Notes chip with the Nudges. Not in chipCounts.
   const todayNotes = dayNotes && dayNotes.date === today ? dayNotes.notes : [];
-  const noteItems = withoutPinnedNotes(buildTodayNotes({ notes: todayNotes, picks: picks || null, today }), pinnedIds);
+  const noteItems = buildTodayNotes({ notes: todayNotes, picks: picks || null, today });
+  // Quests' "Pinned N&N's" rows (lib/explorePins.js buildShelfItems).
+  const shelfItems = pins
+    ? buildShelfItems(pins, { placements: day.placements, notes: todayNotes, myTiles, ownIdeas, planMap, today })
+    : null;
   // Today's switched-on Rewards (after the Notes, same chip), only while
   // tokens are on and the list has loaded. Not in chipCounts.
   const rewardItems = buildTodayRewards(picks || null, rewardsData.items || [], rewardsData.balance, tokensOn);
   const chipCounts = {
-    nudges: todayGroups.nudges.length + pinnedNudgeCount,
+    nudges: todayGroups.nudges.length,
     goals: todayGroups.goals.length,
     trackers: todayGroups.trackers.length,
   };
@@ -1613,23 +1642,30 @@ export default function ExploreHome() {
       if (todayError) {
         return <Text style={styles.quiet}>Couldn't load today's things right now. Pull down to try again.</Text>;
       }
-      // Nothing picked at all in My quests: the same words the old All
-      // view used; otherwise this chip's own line.
+      // Nudges & Notes (slice 3): everything planned for today shows, so
+      // the way in is Nudges & Notes (or a pinned one switched on in My
+      // quests). Other chips: nothing picked at all in My quests gets the
+      // old All view's words, otherwise this chip's own line.
+      const nudgesChip = shownChip === 'nudges';
       return (
         <View style={styles.chipEmpty}>
           <Text style={styles.quiet}>
-            {emptyByChoice && pinnedItems.length === 0
-              ? 'Nothing picked for Today. Choose what shows in My quests.'
-              : 'Nothing here for today. Choose what shows in My quests.'}
+            {nudgesChip
+              ? 'Nothing planned for today. Plan one in Nudges & Notes, or switch on a pinned one in My quests.'
+              : emptyByChoice
+                ? 'Nothing picked for Today. Choose what shows in My quests.'
+                : 'Nothing here for today. Choose what shows in My quests.'}
           </Text>
           <TouchableOpacity
             style={styles.chipEmptyLink}
-            onPress={() => setTab('quests')}
+            onPress={() => (nudgesChip ? router.navigate('/rnrs') : setTab('quests'))}
             activeOpacity={0.7}
             accessibilityRole="link"
-            accessibilityLabel="Open My quests"
+            accessibilityLabel={nudgesChip ? 'Open Nudges & Notes' : 'Open My quests'}
           >
-            <Text style={styles.targetLinkText} maxFontSizeMultiplier={1.3}>Open My quests</Text>
+            <Text style={styles.targetLinkText} maxFontSizeMultiplier={1.3}>
+              {nudgesChip ? 'Open Nudges & Notes' : 'Open My quests'}
+            </Text>
           </TouchableOpacity>
         </View>
       );
@@ -1703,20 +1739,6 @@ export default function ExploreHome() {
             <VibeProgressCircles items={circleItems} style={styles.circles} />
           </View>
 
-          {showTargetLink && (
-            <TouchableOpacity
-              style={styles.targetLink}
-              onPress={() => router.navigate('/settings')}
-              activeOpacity={0.7}
-              accessibilityRole="link"
-              accessibilityLabel="Set a target in Settings to fill these. Opens Settings."
-            >
-              <Text style={styles.targetLinkText} maxFontSizeMultiplier={1.3}>
-                Set a target in Settings to fill these.
-              </Text>
-            </TouchableOpacity>
-          )}
-
           {entriesError && (
             <Text style={styles.quiet}>Couldn't load your Tickles — please try again later.</Text>
           )}
@@ -1748,6 +1770,32 @@ export default function ExploreHome() {
             <>
               {/* The same heading as My quests' "Tickle your Zest" and Sense's "Tickle your senses". */}
               <Text style={styles.todayHeading} accessibilityRole="header" maxFontSizeMultiplier={1.3}>Tickle your day</Text>
+              {/* Quick Vibe row: three permanent buttons, one tap logs a Quick
+                  Tickle with that Vibe (logVibe, same as tapping a circle).
+                  Above the chips, so on every chip; not in the chip counts. */}
+              <View style={styles.quickVibeRow}>
+                {NATURE_ORDER.map((key) => (
+                  <TouchableOpacity
+                    key={key}
+                    style={styles.quickVibePill}
+                    onPress={() => logVibe(key, NATURE_LABELS[key])}
+                    activeOpacity={0.7}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Log ${NATURE_LABELS[key]}. A quick Tickle, no writing.`}
+                  >
+                    <View style={[styles.quickVibeDot, { backgroundColor: VIBE_COLOURS[key] }]}>
+                      <NatureIcon nature={key} size={15} color="#FFFFFF" />
+                    </View>
+                    <Text
+                      style={[styles.quickVibeText, { color: VIBE_COLOURS[key] }]}
+                      numberOfLines={2}
+                      maxFontSizeMultiplier={1.3}
+                    >
+                      {NATURE_LABELS[key]}
+                    </Text>
+                  </TouchableOpacity>
+                ))}
+              </View>
               <ExploreTodayChips selected={shownChip} onSelect={setTodayChip} counts={chipCounts} />
             </>
           )}
@@ -1757,7 +1805,6 @@ export default function ExploreHome() {
           {tab === 'today' && renderTodayTab()}
           {tab === 'quests' && (
             <ExploreMyQuests
-              placements={day.placements}
               trackers={trackers}
               trackersState={trackersState}
               goals={loadedGoals}
@@ -1767,17 +1814,12 @@ export default function ExploreHome() {
               defaultItems={defaultToday.items}
               todayCount={todayItems.length + noteItems.length + rewardItems.length + pinnedItems.length}
               onChangePicks={changePicks}
-              notes={todayNotes}
               rewardsOn={tokensOn}
               rewards={rewardsData.items}
               balance={rewardsData.balance}
-              pinned={pins ? pinnedItems : undefined}
-              pinTargetFor={pinTargetFor}
-              onPin={handlePin}
+              shelf={shelfItems}
+              onToggleShelf={handleShelfToggle}
               onUnpin={handleUnpin}
-              onPinNote={handlePinNote}
-              planMap={livePlanMap}
-              ownIdeas={ownIdeas}
             />
           )}
           {tab === 'explore' && <ExploreSenses userId={userId} scrollRef={scrollRef} onPlanIdea={planIdea} />}
@@ -1881,7 +1923,6 @@ const styles = StyleSheet.create({
   // The ring (112dp).
   ringColumn: { alignItems: 'center', flexShrink: 0 },
   circles: { flex: 1, marginLeft: 8 },
-  targetLink: { minHeight: TAP, justifyContent: 'center' },
   targetLinkText: { fontSize: 13, color: CONTROL, textDecorationLine: 'underline' },
 
   // The tabs' pill fills the row; the dice (44 x 44 touch, 30dp circle)
@@ -1892,6 +1933,17 @@ const styles = StyleSheet.create({
   // (ExploreTodayChips SLOP_ABOVE); -10 leaves the same 4dp the other two
   // tabs have between their heading and what follows.
   todayHeading: { fontSize: 13, fontWeight: '700', color: CONTROL, textTransform: 'uppercase', letterSpacing: 0.6, marginTop: 12, marginBottom: -10 },
+  // Quick Vibe row: the heading's -10 bottom margin + 18 = 8dp above;
+  // the chips row's own 14dp touch room below. Each pill 44dp (grows with
+  // large text), three to a row, names wrap to two lines.
+  quickVibeRow: { flexDirection: 'row', gap: 6, marginTop: 18 },
+  quickVibePill: {
+    flex: 1, minWidth: 0, minHeight: TAP, borderRadius: TAP / 2, backgroundColor: C.card,
+    borderWidth: 1, borderColor: C.border, flexDirection: 'row', alignItems: 'center',
+    paddingLeft: 5, paddingRight: 8, paddingVertical: 4, gap: 5,
+  },
+  quickVibeDot: { width: 26, height: 26, borderRadius: 13, alignItems: 'center', justifyContent: 'center', flexShrink: 0 },
+  quickVibeText: { flex: 1, minWidth: 0, fontSize: 12, fontWeight: '700', lineHeight: 14 },
   dice: { width: TAP, height: TAP, alignItems: 'center', justifyContent: 'center', flexShrink: 0 },
   diceCircle: {
     width: PILL_HEIGHT, height: PILL_HEIGHT, borderRadius: PILL_HEIGHT / 2,

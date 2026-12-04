@@ -24,7 +24,11 @@ export function notesForSlot(notes, slot) {
   return [...inSlot.filter((n) => !n.done_at), ...inSlot.filter((n) => !!n.done_at)];
 }
 
-export default function RnrNoteRow({ note, accentDark, onToggle, onDelete }) {
+// pinState (optional, TEMP Explore Pinned N&N's): 'pin' adds a "Quest"
+// button before Delete (onPin(note), keeps it on Quests); 'pinned' adds
+// "Un Quest" there instead (onUnpin(note)). Without it the row is exactly
+// as before.
+export default function RnrNoteRow({ note, accentDark, onToggle, onDelete, pinState = null, onPin, onUnpin }) {
   const [confirming, setConfirming] = useState(false);
   const done = !!note.done_at;
 
@@ -76,6 +80,28 @@ export default function RnrNoteRow({ note, accentDark, onToggle, onDelete }) {
         />
       </TouchableOpacity>
       <Text style={styles.text} maxFontSizeMultiplier={FONT_CAP}>{note.note_text}</Text>
+      {pinState === 'pin' && !!onPin && (
+        <TouchableOpacity
+          onPress={() => onPin(note)}
+          hitSlop={BUTTON_HIT_SLOP}
+          style={styles.textButton}
+          accessibilityRole="button"
+          accessibilityLabel="Quest: keep this Note on Quests"
+        >
+          <Text style={[styles.pillText, { color: accentDark }]} maxFontSizeMultiplier={FONT_CAP}>Quest</Text>
+        </TouchableOpacity>
+      )}
+      {pinState === 'pinned' && !!onUnpin && (
+        <TouchableOpacity
+          onPress={() => onUnpin(note)}
+          hitSlop={BUTTON_HIT_SLOP}
+          style={styles.textButton}
+          accessibilityRole="button"
+          accessibilityLabel="Un Quest: take this Note off Quests"
+        >
+          <Text style={[styles.pillText, { color: accentDark }]} maxFontSizeMultiplier={FONT_CAP}>Un Quest</Text>
+        </TouchableOpacity>
+      )}
       <TouchableOpacity
         onPress={() => setConfirming(true)}
         hitSlop={BUTTON_HIT_SLOP}
