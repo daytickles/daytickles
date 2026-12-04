@@ -1301,9 +1301,9 @@ export default function ExploreHome() {
       color: VIBE_COLOURS[key],
       icon: VIBE_ICONS[key],
       state: vibeState(key, profile, vibeEntries, counts),
-      // Tap to log one Quick Tickle in this Vibe (Pssst! has none).
-      onLog: () => logVibe(key),
-      logLabel: `Log a ${EXPLORE_VIBE_LABELS[key]}`,
+      // No tap to log and no "+" (removed 2026-12-05): the Quick Vibe row
+      // under "Quick Tickle" does that now. A log there still sweeps this
+      // circle up (fill).
       ...(vibeSweep?.key === key ? { fill: { id: vibeSweep.id, from: vibeSweep.fromState } } : {}),
     })),
     {
@@ -1771,7 +1771,7 @@ export default function ExploreHome() {
               {/* "Quick Tickle" (was "Tickle your day"): the same heading look as Quests' "Tickle your Zest" and Sense's "Tickle your senses". */}
               <Text style={styles.todayHeading} accessibilityRole="header" maxFontSizeMultiplier={1.3}>Quick Tickle</Text>
               {/* Quick Vibe row: three permanent buttons, one tap logs a Quick
-                  Tickle with that Vibe (logVibe, same as tapping a circle).
+                  Tickle with that Vibe (logVibe; the circles no longer log).
                   Above the chips, so on every chip; not in the chip counts. */}
               <View style={styles.quickVibeRow}>
                 {NATURE_ORDER.map((key) => (
