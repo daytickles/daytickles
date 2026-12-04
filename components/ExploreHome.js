@@ -47,8 +47,8 @@
 // Step 4 (block 1): no New Tickle / Quick Tickle / dice row here. Home
 // still passes renderNewTickleRow, homeEntriesKey and overlays (home.js is
 // shared with Reflect & Record); this screen no longer reads them. The
-// tester feedback pill is drawn with a buttons-free row (NO_ROW), so it
-// shows on its own line when there are tasks, and nothing otherwise.
+// tester Test Ideas are the bottom bar's Test button
+// (components/TestIdeasTab.js), not part of this screen.
 //
 // Rewards: while Tokens & Rewards is on, the Reward List and the balance
 // are read with lib/tokens.js (on focus, refresh and after anything that
@@ -105,7 +105,6 @@ import {
 } from '../lib/vibeProgress';
 import CornerNav from './CornerNav';
 import WallpaperBackground from './WallpaperBackground';
-import TesterFeedbackPill from './TesterFeedbackPill';
 import TrackerControl from './TrackerControl';
 import QuickTicklePopover from './QuickTicklePopover';
 import QuickTickleToast from './QuickTickleToast';
@@ -255,11 +254,6 @@ function TodayDivider({ label, pinned }) {
   );
 }
 
-// TesterFeedbackPill's renderRow with no buttons: nothing without tasks;
-// with tasks the pill can't fit "on the row" (no buttons to measure), so
-// it takes its own line. Module level, so it is the same function on
-// every render.
-const NO_ROW = () => null;
 
 // Longest single wait before the date is checked again (the timer is
 // re-armed each time), so no timer is ever set for many hours at once.
@@ -1799,8 +1793,6 @@ export default function ExploreHome() {
               <ExploreTodayChips selected={shownChip} onSelect={setTodayChip} counts={chipCounts} />
             </>
           )}
-
-          <TesterFeedbackPill scrollRef={scrollRef} renderRow={NO_ROW} />
 
           {tab === 'today' && renderTodayTab()}
           {tab === 'quests' && (

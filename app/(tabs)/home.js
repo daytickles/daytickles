@@ -31,7 +31,6 @@ import FoundingMemberBadge from '../../components/FoundingMemberBadge';
 import QuickStartCard from '../../components/QuickStartCard';
 import CornerNav from '../../components/CornerNav';
 import WallpaperBackground from '../../components/WallpaperBackground';
-import TesterFeedbackPill from '../../components/TesterFeedbackPill';
 // TEMP R&R Pssst! pill (closed testing) - remove before production.
 import ReflectPssstPill from '../../components/ReflectPssstPill';
 // TEMP mode choice (mockup M1) - remove before production.
@@ -1975,17 +1974,12 @@ export default function Home() {
     { key: 'ripples', icon: 'eye-outline', value: `${weekRipples} | ${monthRipples} | ${totalRipples}`, tooltip: "Ripples · week / month / all-time", label: 'Ripples', a11yName: 'Ripples' },
   ];
 
-  // Home's New Tickle row, drawn by TesterFeedbackPill (renderRow).
-  // test is null for everyone but a tester with ideas today: then the
-  // row is exactly New Tickle and Quick Tickle, right-aligned, as before.
-  // For a tester (TEMPORARY) it is { pill, onButtonsLayout }: pill is the
-  // "Test Ideas" or "Test" pill when one fits to the left of the two
-  // buttons, or null when neither does (TesterFeedbackPill then shows it
-  // on its own line under the row); onButtonsLayout reports the two
-  // buttons' natural width, which that fit check needs.
-  function renderNewTickleRow(test) {
-    const buttons = (
-      <>
+  // Home's New Tickle row, right-aligned. (The tester Test Ideas pill
+  // that used to share this row is now the bottom bar's Test button,
+  // components/TestIdeasTab.js.)
+  function renderNewTickleRow() {
+    return (
+      <View style={[styles.newTickleRow, { gap: HOME_BUTTON_GAP }]}>
         {/* TEMP R&R Pssst! pill: today's Quick Quests ticked "after
             hearing a Pssst!", red to green; tap to see what it is. */}
         <ReflectPssstPill userId={session?.user?.id} />
@@ -2023,17 +2017,6 @@ export default function Home() {
         >
           <Ionicons name="dice-outline" size={16} color={TICKLE_BUTTON_INK} />
         </TouchableOpacity>
-      </>
-    );
-    if (!test) {
-      return <View style={[styles.newTickleRow, { gap: HOME_BUTTON_GAP }]}>{buttons}</View>;
-    }
-    return (
-      <View style={[styles.newTickleRow, { gap: HOME_BUTTON_GAP }]}>
-        {test.pill}
-        <View style={[styles.newTickleButtons, { gap: HOME_BUTTON_GAP }]} onLayout={test.onButtonsLayout}>
-          {buttons}
-        </View>
       </View>
     );
   }
@@ -2238,10 +2221,8 @@ export default function Home() {
         {/* New Tickle, then Quick Tickle at the far right. Both share
             one slim pill look (components/NewTickleButton.js). The popup
             measures the visible Quick Tickle pill when it opens, so it
-            stays anchored above it. For testers (TEMPORARY), the Test
-            Ideas (or Test) pill sits to their left; the row is drawn by
-            TesterFeedbackPill so its panel can open under the whole row. */}
-        <TesterFeedbackPill scrollRef={scrollRef} renderRow={renderNewTickleRow} />
+            stays anchored above it. */}
+        {renderNewTickleRow()}
 
         {loading && <ActivityIndicator color={C.rust} style={styles.loader} />}
 
@@ -2430,10 +2411,6 @@ const styles = StyleSheet.create({
     flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end',
     zIndex: 10, elevation: 10,
   },
-  // New Tickle and Quick Tickle as one natural-width group, for the
-  // tester row only (renderNewTickleRow) -- measured for the Test Ideas
-  // fit check, never squeezed.
-  newTickleButtons: { flexDirection: 'row', alignItems: 'center', flexShrink: 0 },
   // Fill, border and shadow come from TICKLE_BUTTON_SURFACE; size from
   // QUICK_BUTTON_SHAPE.
   quickDot: { alignItems: 'center', justifyContent: 'center' },
