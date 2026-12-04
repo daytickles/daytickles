@@ -1768,8 +1768,8 @@ export default function ExploreHome() {
 
           {tab === 'today' && (
             <>
-              {/* The same heading as My quests' "Tickle your Zest" and Sense's "Tickle your senses". */}
-              <Text style={styles.todayHeading} accessibilityRole="header" maxFontSizeMultiplier={1.3}>Tickle your day</Text>
+              {/* "Quick Tickle" (was "Tickle your day"): the same heading look as Quests' "Tickle your Zest" and Sense's "Tickle your senses". */}
+              <Text style={styles.todayHeading} accessibilityRole="header" maxFontSizeMultiplier={1.3}>Quick Tickle</Text>
               {/* Quick Vibe row: three permanent buttons, one tap logs a Quick
                   Tickle with that Vibe (logVibe, same as tapping a circle).
                   Above the chips, so on every chip; not in the chip counts. */}
