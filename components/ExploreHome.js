@@ -146,7 +146,7 @@ const CONTENT_BOTTOM_EXTRA = 8;
 
 const TABS = [
   { key: 'today', label: "Today's" },
-  { key: 'quests', label: 'My quests' },
+  { key: 'quests', label: 'Quests' },
   // Shown as "Sense" (the key stays 'explore').
   { key: 'explore', label: 'Sense' },
 ];
@@ -1651,20 +1651,20 @@ export default function ExploreHome() {
         <View style={styles.chipEmpty}>
           <Text style={styles.quiet}>
             {nudgesChip
-              ? 'Nothing planned for today. Plan one in Nudges & Notes, or switch on a pinned one in My quests.'
+              ? 'Nothing planned for today. Plan one in Nudges & Notes, or switch one on in Quests.'
               : emptyByChoice
-                ? 'Nothing picked for Today. Choose what shows in My quests.'
-                : 'Nothing here for today. Choose what shows in My quests.'}
+                ? 'Nothing picked for Today. Choose what shows in Quests.'
+                : 'Nothing here for today. Choose what shows in Quests.'}
           </Text>
           <TouchableOpacity
             style={styles.chipEmptyLink}
             onPress={() => (nudgesChip ? router.navigate('/rnrs') : setTab('quests'))}
             activeOpacity={0.7}
             accessibilityRole="link"
-            accessibilityLabel={nudgesChip ? 'Open Nudges & Notes' : 'Open My quests'}
+            accessibilityLabel={nudgesChip ? 'Open Nudges & Notes' : 'Open Quests'}
           >
             <Text style={styles.targetLinkText} maxFontSizeMultiplier={1.3}>
-              {nudgesChip ? 'Open Nudges & Notes' : 'Open My quests'}
+              {nudgesChip ? 'Open Nudges & Notes' : 'Open Quests'}
             </Text>
           </TouchableOpacity>
         </View>
@@ -1812,7 +1812,6 @@ export default function ExploreHome() {
               weekCounts={goalWeekCounts}
               picks={picks || null}
               defaultItems={defaultToday.items}
-              todayCount={todayItems.length + noteItems.length + rewardItems.length + pinnedItems.length}
               onChangePicks={changePicks}
               rewardsOn={tokensOn}
               rewards={rewardsData.items}

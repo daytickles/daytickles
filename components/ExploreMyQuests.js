@@ -41,10 +41,16 @@
 // card), each with a switch for TODAY and an Unpin pill. The paragraphs
 // about Notes, nudge switches and Pin pills describe slice 2.
 //
+// Quests tabs (2026-12-05): the tab is called "Quests" in the UI, and its
+// lists sit under their own row of tabs (QUEST_CHIPS): Nudges & Notes
+// (Pinned N&N's + the midnight line), Goals, Trackers, Rewards (only with
+// Tokens & Rewards on). One list shows at a time.
+//
 // Add / Manage chips open the existing screens: Nudges & Notes (tab),
 // New tracker, Your trackers, My Goals. Nothing here writes to the
 // database.
 
+import { useState } from 'react';
 import { View, Text, StyleSheet, TouchableOpacity, Switch } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
@@ -53,6 +59,18 @@ import { useAuth } from '../contexts/AuthContext';
 import { useGoalCap, goalLimitMessage } from '../lib/goalCap';
 import { RNR_SLOT_LABELS } from '../lib/rnrs';
 import { emptyPicks, picksFromItems } from '../lib/exploreHome';
+import ExploreTodayChips from './ExploreTodayChips';
+
+// Quests' own row of tabs, in Today's order, in Today's chip style
+// (components/ExploreTodayChips.js). Rewards only while Tokens & Rewards
+// is on. The count after each name is how many that tab lists.
+const QUEST_CHIPS = [
+  // Short, so all four fit on a 360dp phone.
+  { key: 'nudges', label: "N&N's", counted: true },
+  { key: 'goals', label: 'Goals', counted: true },
+  { key: 'trackers', label: 'Trackers', counted: true },
+  { key: 'rewards', label: 'Rewards', counted: true },
+];
 
 const TEXT = '#685F58';
 const CONTROL = '#756B63';
@@ -186,8 +204,7 @@ function shelfSubtitle(item) {
 
 // trackers / goals: lists (goals = active Goals). weekCounts: Map
 // goalId -> this week's count. picks: stored picks or null. defaultItems:
-// Today's list built with picks null. todayCount: how many items Today's
-// shows now (Notes too).
+// Today's list built with picks null.
 // rewardsOn (optional, Tokens & Rewards on) + rewards (the Reward List,
 // or null before it has loaded) + balance: a "Rewards" section. Without
 // rewardsOn there is no Rewards section at all.
@@ -198,7 +215,7 @@ function shelfSubtitle(item) {
 // Nudges & Notes) has a switch for TODAY and an Unpin pill.
 export default function ExploreMyQuests({
   trackers, trackersState, goals, goalsState, weekCounts,
-  picks, defaultItems, todayCount, onChangePicks,
+  picks, defaultItems, onChangePicks,
   rewards, rewardsOn, balance,
   shelf, onToggleShelf, onUnpin,
 }) {
@@ -210,6 +227,24 @@ export default function ExploreMyQuests({
 
   const trackerRows = trackersState === 'loaded' ? trackers : [];
   const goalRows = goals || [];
+
+  // The selected tab; Nudges & Notes each time Quests opens. Rewards falls
+  // back to Nudges & Notes while Tokens & Rewards is off.
+  const [chip, setChip] = useState('nudges');
+  const chips = rewardsOn ? QUEST_CHIPS : QUEST_CHIPS.filter((c) => c.key !== 'rewards');
+  const shown = chips.some((c) => c.key === chip) ? chip : 'nudges';
+  const chipCounts = {
+    nudges: Array.isArray(shelf) ? shelf.length : 0,
+    goals: goalRows.length,
+    trackers: trackerRows.length,
+    rewards: Array.isArray(rewards) ? rewardRowsFor(rewards).length : 0,
+  };
+  // Rewards listed: the ones affordable now, plus any already switched on.
+  function rewardRowsFor(list) {
+    const have = Number.isFinite(balance) ? balance : 0;
+    const onIds = effective.rewards || [];
+    return (list || []).filter((r) => r && (r.cost <= have || onIds.includes(r.id)));
+  }
 
   // One Pinned N&N's row: the switch row (today only; locked on once done,
   // none when its source is gone) with an Unpin pill beside it.
@@ -246,7 +281,7 @@ export default function ExploreMyQuests({
     const list = Array.isArray(rewards) ? rewards : null;
     const have = Number.isFinite(balance) ? balance : 0;
     const onIds = effective.rewards || [];
-    const rows = (list || []).filter((r) => r && (r.cost <= have || onIds.includes(r.id)));
+    const rows = rewardRowsFor(list);
     return (
       <>
         <SectionHead title="Rewards">
@@ -279,13 +314,12 @@ export default function ExploreMyQuests({
   return (
     <View style={styles.wrap}>
       <Text style={styles.heading} accessibilityRole="header" maxFontSizeMultiplier={1.3}>Tickle your Zest</Text>
-      <View style={styles.introRow}>
-        <Text style={styles.intro} maxFontSizeMultiplier={1.3}>Pick what shows on Today</Text>
-        <View style={styles.pill} accessible accessibilityLabel={`${todayCount} on today`}>
-          <Text style={styles.pillText} maxFontSizeMultiplier={1.3}>{`${todayCount} on today`}</Text>
-        </View>
+
+      <View style={styles.chipsRow}>
+        <ExploreTodayChips selected={shown} onSelect={setChip} counts={chipCounts} chips={chips} />
       </View>
 
+      {shown === 'nudges' && (<>
       <SectionHead title="Pinned N&N's">
         <Chip label="Nudges & Notes ›" a11yLabel="Opens Nudges & Notes" onPress={() => router.navigate('/rnrs')} />
       </SectionHead>
@@ -301,8 +335,14 @@ export default function ExploreMyQuests({
         </Text>
       )}
 
-      {rewardsOn && renderRewards()}
+      <Text style={styles.footer} maxFontSizeMultiplier={1.3}>
+        Anything you don't do drops off at midnight. Never marked as missed.
+      </Text>
+      </>)}
 
+      {shown === 'rewards' && renderRewards()}
+
+      {shown === 'trackers' && (<>
       <SectionHead title="Trackers">
         <Chip label="+ New tracker" onPress={() => router.push('/tracker-new')} />
         <Chip label="Manage" a11yLabel="Manage trackers" onPress={() => router.push('/trackers')} />
@@ -322,7 +362,9 @@ export default function ExploreMyQuests({
           onToggle={() => toggle('trackers', t.id)}
         />
       ))}
+      </>)}
 
+      {shown === 'goals' && (<>
       <SectionHead title="Goal steps">
         <Chip label="+ Add a Goal" onPress={() => router.push('/goals')} />
         <Chip label="Manage" a11yLabel="Manage Goals" onPress={() => router.push('/goals')} />
@@ -355,10 +397,7 @@ export default function ExploreMyQuests({
           disabled
         />
       )))}
-
-      <Text style={styles.footer} maxFontSizeMultiplier={1.3}>
-        Anything you don't do drops off at midnight. Never marked as missed.
-      </Text>
+      </>)}
     </View>
   );
 }
@@ -366,11 +405,11 @@ export default function ExploreMyQuests({
 const styles = StyleSheet.create({
   wrap: { marginTop: 12 },
   heading: { fontSize: 13, fontWeight: '700', color: CONTROL, textTransform: 'uppercase', letterSpacing: 0.6 },
-  introRow: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 8, marginTop: 4 },
-  intro: { flex: 1, minWidth: 140, fontSize: 15, fontWeight: '700', color: TEXT },
-  pill: { backgroundColor: PILL_BG, borderRadius: 14, paddingHorizontal: 10, paddingVertical: 4, marginLeft: 'auto' },
-  pillText: { fontSize: 12, fontWeight: '700', color: CONTROL },
 
+  // Straight under the heading: -10 leaves the same 4dp Today's has
+  // between "Tickle your day" and its tabs (the row's own 14dp of touch
+  // room sits above its chips).
+  chipsRow: { marginTop: -10 },
   sectionHead: {
     flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 8,
     marginTop: 18, marginBottom: 6,

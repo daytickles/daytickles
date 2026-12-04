@@ -8,6 +8,8 @@
 //   selected -- the selected chip key ('nudges' | 'goals' | 'trackers')
 //   onSelect -- called with a chip key
 //   counts   -- { nudges, goals, trackers }: shown after those names
+//   chips    -- optional: another list of { key, label, counted } (Quests'
+//               own tabs use it); TODAY_CHIPS when left out
 //
 // Scrolls sideways when the chips don't fit (narrow phone or large text)
 // instead of cutting any off.
@@ -44,7 +46,7 @@ export function todayChipOrDefault(key) {
   return TODAY_CHIPS.some((chip) => chip.key === key) ? key : DEFAULT_TODAY_CHIP;
 }
 
-export default function ExploreTodayChips({ selected, onSelect, counts }) {
+export default function ExploreTodayChips({ selected, onSelect, counts, chips = TODAY_CHIPS }) {
   return (
     <View style={styles.row}>
       <ScrollView
@@ -53,7 +55,7 @@ export default function ExploreTodayChips({ selected, onSelect, counts }) {
         contentContainerStyle={styles.scrollContent}
         accessibilityRole="tablist"
       >
-        {TODAY_CHIPS.map((chip) => {
+        {chips.map((chip) => {
           const isSelected = chip.key === selected;
           const count = chip.counted ? (counts?.[chip.key] ?? 0) : null;
           const text = count == null ? chip.label : `${chip.label} ${count}`;
