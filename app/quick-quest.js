@@ -79,7 +79,7 @@ import {
 import { useExploreMode } from '../lib/modeChoice';
 import { EXPLORE_VIBE_LABELS } from '../lib/vibeProgress';
 import { EXPLORE_VIBE_COLOURS } from '../lib/exploreVibeColours';
-import ExplorePssstChip from '../components/ExplorePssstChip';
+import ExplorePssstChip, { PSSST_LINE_REFLECT } from '../components/ExplorePssstChip';
 import { ideaByKey, senseLabel, SENSE_KEYS } from '../lib/exploreSenseIdeas';
 import { loadOwnIdeas, rememberSenseQuestText } from '../lib/exploreSenses';
 import { loadSensePlan, SENSE_FALLBACK_TITLE } from '../lib/exploreSensePlan';
@@ -88,7 +88,7 @@ import {
   QUEST_KINDS, QUEST_TIMES, QUEST_TIME_ANY,
   pickQuest, pickNoticeThree, defaultVibeFor, minutesLabel, kindLabel,
   loadSeen, saveSeen, loadEveryTime, saveEveryTime, clearEveryTime,
-  saveQuickQuest, linkQuestToEntry,
+  saveQuickQuest, linkQuestToEntry, notifyPssstSaved,
 } from '../lib/quickQuests';
 
 const DUSK = '#425762';
@@ -495,13 +495,15 @@ export default function QuickQuest() {
       kind: questKind,
       minutes: prompt?.minutes ?? null,
       promptKey: questKind === NOTICE_THREE_KIND ? null : prompt?.key ?? null,
-      ...(exploreMode === 'explore' && pssst === true ? { pssst: true } : {}),
+      // Pssst! in Explore and (2026-12-05) R&R; never while 'unknown'.
+      ...((exploreMode === 'explore' || exploreMode === 'reflect') && pssst === true ? { pssst: true } : {}),
     });
     if (error || !data?.id) {
       console.warn('quick-quest: save failed', error?.code || error?.message || error);
       return null;
     }
     setQuestId(data.id);
+    if ((exploreMode === 'explore' || exploreMode === 'reflect') && pssst === true) notifyPssstSaved();
     return data.id;
   }
 
@@ -632,9 +634,18 @@ export default function QuickQuest() {
 
   // TEMP Explore Pssst!: the tick above the done button(s); nothing in any
   // other mode. Not changeable while saving.
+  // R&R (2026-12-05): the same tick, "I did this after hearing a Pssst!";
+  // it fills R&R Home's Pssst! pill (components/ReflectPssstPill.js).
   function renderPssst() {
-    if (exploreMode !== 'explore') return null;
-    return <ExplorePssstChip checked={pssst} onToggle={() => setPssst((v) => !v)} disabled={busy} />;
+    if (exploreMode !== 'explore' && exploreMode !== 'reflect') return null;
+    return (
+      <ExplorePssstChip
+        checked={pssst}
+        onToggle={() => setPssst((v) => !v)}
+        disabled={busy}
+        {...(exploreMode === 'reflect' ? { line: PSSST_LINE_REFLECT } : {})}
+      />
+    );
   }
 
   function renderPick() {

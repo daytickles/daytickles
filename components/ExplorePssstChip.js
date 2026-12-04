@@ -20,6 +20,8 @@ import { EXPLORE_PSSST_COLOUR } from '../lib/exploreVibeColours';
 export const PSSST_TITLE = 'Pssst!';
 export const PSSST_LINE = 'I did this after an Awareness cue.';
 export const PSSST_A11Y_LABEL = 'Pssst! I did this after an Awareness cue';
+// R&R (Reflect) wording: the Awareness cue is the "Pssst!" sound.
+export const PSSST_LINE_REFLECT = 'I did this after hearing a Pssst!';
 
 const CARD = '#FFFDF7';
 const TITLE_TEXT = '#3D3630';
@@ -28,7 +30,9 @@ const BORDER = '#E8DCCB';
 const DOT = 22;
 
 // checked: the tick; onToggle(): flips it; disabled: while saving.
-export default function ExplorePssstChip({ checked, onToggle, disabled = false, style }) {
+// line (optional): the words under "Pssst!" (R&R passes PSSST_LINE_REFLECT);
+// PSSST_LINE when left out.
+export default function ExplorePssstChip({ checked, onToggle, disabled = false, style, line = PSSST_LINE }) {
   return (
     <TouchableOpacity
       style={[styles.row, disabled && styles.disabled, style]}
@@ -36,7 +40,7 @@ export default function ExplorePssstChip({ checked, onToggle, disabled = false, 
       disabled={disabled}
       activeOpacity={0.8}
       accessibilityRole="checkbox"
-      accessibilityLabel={PSSST_A11Y_LABEL}
+      accessibilityLabel={line === PSSST_LINE ? PSSST_A11Y_LABEL : `${PSSST_TITLE} ${line}`}
       accessibilityState={{ checked: !!checked, disabled: !!disabled }}
     >
       <View style={[styles.dot, checked ? styles.dotOn : styles.dotOff]}>
@@ -44,7 +48,7 @@ export default function ExplorePssstChip({ checked, onToggle, disabled = false, 
       </View>
       <View style={styles.text}>
         <Text style={styles.title}>{PSSST_TITLE}</Text>
-        <Text style={styles.line}>{PSSST_LINE}</Text>
+        <Text style={styles.line}>{line}</Text>
       </View>
     </TouchableOpacity>
   );

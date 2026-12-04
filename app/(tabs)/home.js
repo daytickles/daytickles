@@ -32,6 +32,8 @@ import QuickStartCard from '../../components/QuickStartCard';
 import CornerNav from '../../components/CornerNav';
 import WallpaperBackground from '../../components/WallpaperBackground';
 import TesterFeedbackPill from '../../components/TesterFeedbackPill';
+// TEMP R&R Pssst! pill (closed testing) - remove before production.
+import ReflectPssstPill from '../../components/ReflectPssstPill';
 // TEMP mode choice (mockup M1) - remove before production.
 import { needsModeChoice, useExploreMode } from '../../lib/modeChoice';
 import ExploreHome from '../../components/ExploreHome';
@@ -1984,6 +1986,9 @@ export default function Home() {
   function renderNewTickleRow(test) {
     const buttons = (
       <>
+        {/* TEMP R&R Pssst! pill: today's Quick Quests ticked "after
+            hearing a Pssst!", red to green; tap to see what it is. */}
+        <ReflectPssstPill userId={session?.user?.id} />
         <NewTickleButton home onPress={() => router.push('/create')} />
         <TouchableOpacity
           ref={quickDotRef}
