@@ -1617,7 +1617,44 @@ export default function ExploreHome() {
             <Text style={styles.quiet}>Couldn't load your moments — please try again later.</Text>
           )}
 
-          <View style={styles.tabRow}>
+          {/* "Quick Tickle" (was "Tickle your day"): the same heading look as Quests' "Tickle your Zest" and Sense's "Tickle your senses". */}
+          <Text style={styles.todayHeading} accessibilityRole="header" maxFontSizeMultiplier={1.3}>Quick Tickle</Text>
+          <HintCard
+            hintKey="home-e-quick-tickle"
+            tourKey="home-explore"
+            userId={userId}
+            mode="explore"
+            pointer="down"
+            style={styles.quickVibeHint}
+          />
+          {/* Quick Vibe row: three permanent buttons, one tap logs a Quick
+              Tickle with that Vibe (logVibe; the circles no longer log).
+              Above the tabs, so on every tab; not in the chip counts. */}
+          <View style={styles.quickVibeRow}>
+            {NATURE_ORDER.map((key) => (
+              <TouchableOpacity
+                key={key}
+                style={styles.quickVibePill}
+                onPress={() => logVibe(key, NATURE_LABELS[key])}
+                activeOpacity={0.7}
+                accessibilityRole="button"
+                accessibilityLabel={`Log ${NATURE_LABELS[key]}. A quick Tickle, no writing.`}
+              >
+                <View style={[styles.quickVibeDot, { backgroundColor: VIBE_COLOURS[key] }]}>
+                  <NatureIcon nature={key} size={15} color="#FFFFFF" />
+                </View>
+                <Text
+                  style={[styles.quickVibeText, { color: VIBE_COLOURS[key] }]}
+                  numberOfLines={2}
+                  maxFontSizeMultiplier={1.3}
+                >
+                  {NATURE_LABELS[key]}
+                </Text>
+              </TouchableOpacity>
+            ))}
+          </View>
+
+          <View style={[styles.tabRow, tab === 'today' && styles.tabRowToday]}>
             <TabBar tab={tab} onChange={setTab} />
             {/* The dice: a Quick Quest. */}
             <TouchableOpacity
@@ -1637,42 +1674,6 @@ export default function ExploreHome() {
 
           {tab === 'today' && (
             <>
-              {/* "Quick Tickle" (was "Tickle your day"): the same heading look as Quests' "Tickle your Zest" and Sense's "Tickle your senses". */}
-              <Text style={styles.todayHeading} accessibilityRole="header" maxFontSizeMultiplier={1.3}>Quick Tickle</Text>
-              <HintCard
-                hintKey="home-e-quick-tickle"
-                tourKey="home-explore"
-                userId={userId}
-                mode="explore"
-                pointer="down"
-                style={styles.quickVibeHint}
-              />
-              {/* Quick Vibe row: three permanent buttons, one tap logs a Quick
-                  Tickle with that Vibe (logVibe; the circles no longer log).
-                  Above the chips, so on every chip; not in the chip counts. */}
-              <View style={styles.quickVibeRow}>
-                {NATURE_ORDER.map((key) => (
-                  <TouchableOpacity
-                    key={key}
-                    style={styles.quickVibePill}
-                    onPress={() => logVibe(key, NATURE_LABELS[key])}
-                    activeOpacity={0.7}
-                    accessibilityRole="button"
-                    accessibilityLabel={`Log ${NATURE_LABELS[key]}. A quick Tickle, no writing.`}
-                  >
-                    <View style={[styles.quickVibeDot, { backgroundColor: VIBE_COLOURS[key] }]}>
-                      <NatureIcon nature={key} size={15} color="#FFFFFF" />
-                    </View>
-                    <Text
-                      style={[styles.quickVibeText, { color: VIBE_COLOURS[key] }]}
-                      numberOfLines={2}
-                      maxFontSizeMultiplier={1.3}
-                    >
-                      {NATURE_LABELS[key]}
-                    </Text>
-                  </TouchableOpacity>
-                ))}
-              </View>
               {/* One-time hint for Today's list (a later visit than the tour). */}
               <HintCard hintKey="todays-list" userId={userId} mode="explore" pointerAlign="left" style={styles.todaysHint} />
               <ExploreTodayChips selected={shownChip} onSelect={setTodayChip} counts={chipCounts} />
@@ -1811,6 +1812,11 @@ const styles = StyleSheet.create({
   // The tabs' pill fills the row; the dice (44 x 44 touch, 30dp circle)
   // sits at its right end.
   tabRow: { flexDirection: 'row', alignItems: 'center', marginTop: 12, marginBottom: 12, gap: 4 },
+  // On Today's the chips tuck up under the tabs: the chips' 14dp of tap
+  // room above them (ExploreTodayChips SLOP_ABOVE) overlaps the tab row's
+  // own 7dp below the pills, leaving 14dp between pills and chips. Each
+  // chip keeps its 44dp target; the tabs keep 37dp (7dp above them).
+  tabRowToday: { marginBottom: -7 },
   // ExploreMyQuests / ExploreSenses heading look: uppercase, 13, bold.
   // The chips row starts with 14dp of touch room above its chips
   // (ExploreTodayChips SLOP_ABOVE); -10 leaves the same 4dp the other two
