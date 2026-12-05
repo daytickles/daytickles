@@ -112,6 +112,7 @@ import NatureIcon from './NatureIcon';
 import ExploreRing from './ExploreRing';
 import HintCard from './HintCard';
 import FullUseNotice from './FullUseNotice';
+import InviteThanksNotice from './InviteThanksNotice';
 import { TOURS } from '../lib/hints';
 import ExploreVarietySheet from './ExploreVarietySheet';
 import VibeProgressCircles, { stateLevel } from './VibeProgressCircles';
@@ -1573,6 +1574,7 @@ export default function ExploreHome() {
           </View>
 
           <FullUseNotice profile={profile} style={styles.fullUseNotice} />
+          <InviteThanksNotice profile={profile} style={styles.fullUseNotice} />
 
           {/* The E&E Home tour (components/HintCard.js, lib/hints.js
               TOURS['home-explore']): steps 1-3 above the ring and circles,

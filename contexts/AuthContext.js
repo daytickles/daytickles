@@ -1,5 +1,7 @@
 import React, { createContext, useContext, useCallback, useEffect, useMemo, useState, useRef } from 'react';
 import * as Linking from 'expo-linking';
+import { AppState } from 'react-native';
+import { recordActiveDayIfNeeded } from '../lib/invites';
 import { supabase } from '../lib/supabase';
 import { registerPushToken } from '../lib/pushToken';
 import { NATURE_ORDER } from '../lib/theme';
@@ -29,6 +31,10 @@ const RENDER_RELEVANT_FIELDS = [
   'founding_member_failure_message_seen',
   'founding_member_reminder_dismissed_at',
   'referral_code',
+  'full_use_until',
+  'invited_by',
+  'invite_qualified_at',
+  'invite_link_on',
   'quick_start_dismissed',
   'awareness_cue_enabled',
   'awareness_cue_type',
@@ -150,6 +156,26 @@ export function AuthProvider({ children }) {
   const refreshProfile = useCallback(async () => {
     if (session) await loadProfile(session.user.id);
   }, [session, loadProfile]);
+
+  // Invites (lib/invites.js, 0091): an invited account counts the days
+  // it opens the app until it qualifies -- on load and on each return
+  // to the app. A no-op for everyone else.
+  const profileRef = useRef(profile);
+  profileRef.current = profile;
+  useEffect(() => {
+    if (!session) return undefined;
+    const userId = session.user.id;
+    const record = () => {
+      recordActiveDayIfNeeded(profileRef.current).then((qualified) => {
+        if (qualified) loadProfile(userId);
+      });
+    };
+    record();
+    const sub = AppState.addEventListener('change', (state) => {
+      if (state === 'active') record();
+    });
+    return () => sub.remove();
+  }, [session, profile?.invited_by, profile?.invite_qualified_at, loadProfile]);
 
   const value = useMemo(
     () => ({ session, profile, setProfile, loading, refreshProfile }),

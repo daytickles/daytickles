@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   TextInput, Text, StyleSheet,
   KeyboardAvoidingView, ScrollView, Platform, TouchableOpacity,
@@ -10,6 +10,8 @@ import { C } from '../lib/theme';
 import Button from '../components/Button';
 import WallpaperBackground from '../components/WallpaperBackground';
 import { localDateString } from '../lib/week';
+import { showAlert } from '../lib/themedAlert';
+import { readInstallInviteCode, redeemInviteCode, redeemProblem, INVITE_REDEEM_DAYS } from '../lib/invites';
 
 // Short and human, not trying to defeat collisions on its own -- the
 // self-correcting fallback (tapping the suggestion re-runs handleSave,
@@ -27,6 +29,16 @@ export default function Onboarding() {
   const [status, setStatus] = useState('');
   const [usernameSuggestion, setUsernameSuggestion] = useState('');
   const [saving, setSaving] = useState(false);
+  // Invite code (lib/invites.js): filled in from the Play Store install
+  // link when the friend came through daytickles.app/join.
+  const [inviteCode, setInviteCode] = useState('');
+  useEffect(() => {
+    let live = true;
+    readInstallInviteCode().then((code) => {
+      if (live && code) setInviteCode((prev) => prev || code);
+    });
+    return () => { live = false; };
+  }, []);
 
   async function handleSave() {
     if (!username.trim()) {
@@ -69,6 +81,19 @@ export default function Onboarding() {
       return;
     }
 
+    // Optional, and never blocks sign-up: a wrong code just means no
+    // invite is counted. The themed alert shows over Home.
+    if (inviteCode.trim()) {
+      let problem = null;
+      try {
+        const result = await redeemInviteCode(inviteCode);
+        if (!result?.redeemed) problem = redeemProblem(result?.reason);
+      } catch {
+        problem = redeemProblem('error');
+      }
+      if (problem) showAlert('Invite code not added', `${problem} Your account is set up as normal.`);
+    }
+
     setSaving(false);
     await refreshProfile();
     router.replace('/home');
@@ -103,6 +128,18 @@ export default function Onboarding() {
           <Text style={styles.suggestion}>Try "{usernameSuggestion}" instead?</Text>
         </TouchableOpacity>
       )}
+
+      <TextInput
+        style={styles.input}
+        placeholder="Invited by a friend? Their code (optional)"
+        placeholderTextColor={C.faint}
+        value={inviteCode}
+        onChangeText={setInviteCode}
+        autoCapitalize="characters"
+        autoCorrect={false}
+        maxLength={16}
+        accessibilityLabel={`Invite code from a friend, optional. It can be added in your first ${INVITE_REDEEM_DAYS} days.`}
+      />
 
       <Button
         size="main"

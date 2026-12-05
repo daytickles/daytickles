@@ -33,6 +33,7 @@ import WallpaperBackground from '../../components/WallpaperBackground';
 import ReflectPssstPill from '../../components/ReflectPssstPill';
 import HintCard from '../../components/HintCard';
 import FullUseNotice from '../../components/FullUseNotice';
+import InviteThanksNotice from '../../components/InviteThanksNotice';
 import { setHintsPaused, TOURS } from '../../lib/hints';
 // TEMP mode choice (mockup M1) - remove before production.
 import { needsModeChoice, useExploreMode } from '../../lib/modeChoice';
@@ -1997,6 +1998,7 @@ export default function Home() {
         )}
 
         <FullUseNotice profile={profile} />
+        <InviteThanksNotice profile={profile} />
 
         {showReturnedMessage && (
           <TouchableOpacity

@@ -24,7 +24,7 @@ import { C, darken } from '../lib/theme';
 const CARD_WIDTH = 320;
 const PHOTO_SIZE = CARD_WIDTH - 40; // 20px border on each side, polaroid-style
 
-const ShareCard = forwardRef(function ShareCard({ photo, captionLabel, textContent, accentColor, onImageLoad, onImageError }, ref) {
+const ShareCard = forwardRef(function ShareCard({ photo, captionLabel, textContent, accentColor, inviteLink, onImageLoad, onImageError }, ref) {
   return (
     <View ref={ref} style={styles.card} collapsable={false}>
       <View style={styles.pinBadge}>
@@ -61,7 +61,16 @@ const ShareCard = forwardRef(function ShareCard({ photo, captionLabel, textConte
           DayTickles shouldn't read this as an ambiguous name. Revert to
           plain "DayTickles" once there's real brand recognition; this
           isn't a stray typo. */}
-      <Text style={styles.wordmark}>DayTickles App</Text>
+      {inviteLink ? (
+        <>
+          {/* The sender's invite link (lib/invites.js), shown without
+              https:// so it reads as an address to type. */}
+          <Text style={styles.wordmark}>Made with DayTickles</Text>
+          <Text style={styles.inviteLink}>{inviteLink.replace(/^https?:\/\//, '')}</Text>
+        </>
+      ) : (
+        <Text style={styles.wordmark}>DayTickles App</Text>
+      )}
     </View>
   );
 });
@@ -145,4 +154,5 @@ const styles = StyleSheet.create({
     letterSpacing: 1,
     marginTop: 12,
   },
+  inviteLink: { fontSize: 11, color: C.subtext, marginTop: 3 },
 });

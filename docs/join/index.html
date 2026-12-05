@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Join me on DayTickles</title>
+<style>
+  body {
+    margin: 0;
+    background: #FBF3E7;
+    color: #2C2C2A;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    line-height: 1.6;
+  }
+  main {
+    max-width: 480px;
+    margin: 0 auto;
+    padding: 56px 24px 64px;
+    text-align: center;
+  }
+  h1 { font-size: 1.6rem; color: #4A1B0C; margin: 0 0 12px; }
+  p { margin: 0 0 14px; }
+  .card {
+    background: #FFFFFF;
+    border: 1px solid #E8DCC8;
+    border-radius: 14px;
+    padding: 24px;
+    margin-top: 24px;
+  }
+  .button {
+    display: inline-block;
+    background: #4A1B0C;
+    color: #FFF8EC;
+    font-weight: 700;
+    text-decoration: none;
+    border-radius: 999px;
+    padding: 12px 28px;
+    margin-top: 8px;
+  }
+  .code { font-weight: 700; letter-spacing: 2px; font-size: 1.2rem; color: #4A1B0C; }
+  .note { font-size: 0.9rem; color: #888780; }
+  a { color: #7A3B1A; font-weight: 600; }
+</style>
+</head>
+<body>
+<main>
+  <h1>A friend invited you to DayTickles</h1>
+  <p>DayTickles is a calm little app for noticing and keeping the good moments of your day.</p>
+
+  <div class="card">
+    <p id="lead">Get it on Google Play. Your friend's invite is passed along, so you both get an extra month of full use.</p>
+    <a class="button" id="play" href="https://play.google.com/store/apps/details?id=com.daytickles.daytickles">Get DayTickles on Google Play</a>
+    <p class="note" id="code-line" hidden>If the app doesn't fill it in, enter this invite code when you sign up:<br><span class="code" id="code"></span></p>
+    <p class="note" id="not-android" hidden>DayTickles is on Android for now. Open this link on an Android phone to install it.</p>
+  </div>
+
+  <p class="note" style="margin-top:24px"><a href="/privacy/">Privacy Policy</a></p>
+</main>
+<script>
+  // Invite link: daytickles.app/join?c=CODE (lib/invites.js). The code
+  // goes to Google Play as the install referrer ("c=CODE"); the app
+  // reads it on first launch (expo-application getInstallReferrerAsync).
+  (function () {
+    var PLAY = 'https://play.google.com/store/apps/details?id=com.daytickles.daytickles';
+    var raw = new URLSearchParams(window.location.search).get('c') || '';
+    var code = /^[A-Za-z0-9]{6,16}$/.test(raw) ? raw.toUpperCase() : null;
+    var play = document.getElementById('play');
+    if (code) {
+      play.href = PLAY + '&referrer=' + encodeURIComponent('c=' + code);
+      document.getElementById('code').textContent = code;
+      document.getElementById('code-line').hidden = false;
+    } else {
+      document.getElementById('lead').textContent = 'Get it on Google Play.';
+    }
+    if (!/Android/i.test(navigator.userAgent)) {
+      document.getElementById('not-android').hidden = false;
+    }
+  })();
+</script>
+</body>
+</html>

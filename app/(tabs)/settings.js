@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback } from 'react';
-import { View, Text, TouchableOpacity, Switch, StyleSheet, ScrollView, Linking } from 'react-native';
+import { View, Text, TouchableOpacity, Switch, StyleSheet, ScrollView, Linking, Share } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { router, useFocusEffect } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -10,6 +10,7 @@ import { C, ACCENT_THEMES, accentFor, darken, textOn, withAlpha, NATURE_ORDER } 
 import { showAlert, showSaveFailed } from '../../lib/themedAlert';
 import { DEFAULT_WEEK_START_DAY } from '../../lib/week';
 import { allowedAccentThemeIds, alertCapBlocked, capFor, planStatus, planDateText, NEVER_LIMITED_LINE } from '../../lib/freemiumCaps';
+import { inviteLink, inviteMessage, fetchInviteRewards, INVITE_EXPLAINER } from '../../lib/invites';
 import { flagEmoji, countryNameFor } from '../../lib/country';
 import Button from '../../components/Button';
 import HomeGuide from '../../components/HomeGuide';
@@ -526,6 +527,49 @@ export default function Settings() {
   // focus-triggered refreshProfile() (see components/CornerNav.js) is
   // the reconciliation point that keeps the shared profile eventually
   // consistent, regardless of which tab Settings was opened from.
+  // Settings > Account > Your plan: invites (lib/invites.js).
+  const [inviteLinkOn, setInviteLinkOn] = useState(profile?.invite_link_on !== false);
+  const [savingInviteLinkOn, setSavingInviteLinkOn] = useState(false);
+  useEffect(() => {
+    setInviteLinkOn(profile?.invite_link_on !== false);
+  }, [profile?.invite_link_on]);
+  const [inviteRewards, setInviteRewards] = useState([]);
+  useFocusEffect(
+    useCallback(() => {
+      let live = true;
+      fetchInviteRewards(profile?.id)
+        .then((rows) => { if (live) setInviteRewards(rows); })
+        .catch(() => {});
+      return () => { live = false; };
+    }, [profile?.id])
+  );
+
+  async function handleToggleInviteLink(value) {
+    if (!profile) return;
+    const previous = inviteLinkOn;
+    setInviteLinkOn(value);
+    setSavingInviteLinkOn(true);
+    const { error } = await supabase
+      .from('profiles')
+      .update({ invite_link_on: value })
+      .eq('id', profile.id);
+    setSavingInviteLinkOn(false);
+    if (error) {
+      setInviteLinkOn(previous);
+      showSaveFailed();
+    }
+  }
+
+  async function shareInviteLink() {
+    const link = inviteLink(profile?.referral_code);
+    if (!link) return;
+    try {
+      await Share.share({ message: inviteMessage(link) });
+    } catch {
+      // The share sheet closing early isn't an error worth showing.
+    }
+  }
+
   async function handleToggleTokens(value) {
     if (!profile) return;
     const previous = tokensEnabled;
@@ -1449,6 +1493,39 @@ export default function Settings() {
         <Text style={styles.explainerText}>{NEVER_LIMITED_LINE}</Text>
         <View style={styles.spacer} />
 
+        {!!inviteLink(profile?.referral_code) && (
+          <>
+            <Text style={styles.planTitle}>Invite a friend</Text>
+            <Text style={styles.planText}>{INVITE_EXPLAINER}</Text>
+            <Text style={styles.planText}>
+              Your invite code: <Text style={styles.inviteCode}>{profile.referral_code}</Text>
+            </Text>
+            {inviteRewards.length > 0 && (
+              <Text style={styles.planText}>
+                {inviteRewards.length === 1 ? '1 friend has' : `${inviteRewards.length} friends have`} joined so far:{' '}
+                {inviteRewards.map((r) => r.username).join(', ')}. Thank you!
+              </Text>
+            )}
+            <View style={styles.spacer} />
+            <Button title="Share your invite link" onPress={shareInviteLink} variant="secondary" />
+            <View style={styles.spacer} />
+            <View style={styles.toggleRow}>
+              <Text style={styles.toggleLabel}>Invite link on Polaroids</Text>
+              <Switch
+                value={inviteLinkOn}
+                onValueChange={handleToggleInviteLink}
+                disabled={savingInviteLinkOn}
+                trackColor={{ false: C.border, true: accentDark }}
+                thumbColor={C.card}
+              />
+            </View>
+            <Text style={styles.explainerText}>
+              Adds "Made with DayTickles" and your invite link under the Polaroids you share.
+            </Text>
+            <View style={styles.spacer} />
+          </>
+        )}
+
         <Button title="Backup & Restore Photos" onPress={() => router.push('/photo-backup')} variant="secondary" />
         <Text style={styles.explainerText}>
           Save your Tickle Pics and private photos to a file, so you don't lose them if you switch devices.
@@ -1584,6 +1661,7 @@ const styles = StyleSheet.create({
   explainerText: { fontSize: 12, color: C.subtext, lineHeight: 16 },
   planTitle: { fontSize: 15, fontWeight: '700', color: C.text, marginBottom: 4 },
   planText: { fontSize: 14, color: C.text, lineHeight: 20, marginBottom: 4 },
+  inviteCode: { fontWeight: '700', letterSpacing: 1 },
   spacer: { height: 12 },
   // Between two stacked buttons: 14, so their 7dp tap-area slops
   // (lib/buttonSize.js) meet without overlapping.
