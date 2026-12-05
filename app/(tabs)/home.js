@@ -12,7 +12,6 @@ import {
   isThisWeek, isThisMonth, localDateString, toLocalDateString, parseLocalDateString,
   currentWeekStartISO, monthStartISO, DEFAULT_WEEK_START_DAY,
 } from '../../lib/week';
-import { fetchFoundingMemberPaceStatus, fetchFoundingMemberOptInReminderStatus } from '../../lib/foundingMember';
 import { flagEmoji } from '../../lib/country';
 import { initPinBoardDb, getPhotosForEntries } from '../../lib/pinBoardDb';
 import { fetchTokenBalance, fetchWishlistItems } from '../../lib/tokens';
@@ -27,7 +26,6 @@ import VibeCard from '../../components/VibeCard';
 import NatureIcon from '../../components/NatureIcon';
 import InitialsAvatar from '../../components/InitialsAvatar';
 import AboutModal from '../../components/AboutModal';
-import FoundingMemberBadge from '../../components/FoundingMemberBadge';
 import QuickStartCard from '../../components/QuickStartCard';
 import CornerNav from '../../components/CornerNav';
 import WallpaperBackground from '../../components/WallpaperBackground';
@@ -235,15 +233,6 @@ function pickRememberEntries(entries, userId) {
   return latest ? { entries: [latest], isFallback: true } : null;
 }
 
-// "A" / "A and B" / "A, B, and C" -- for naming the specific lagging
-// Founding Member requirements in the pace-reminder banner rather than
-// a vague "check in" message.
-function joinLabels(labels) {
-  if (labels.length === 1) return labels[0];
-  if (labels.length === 2) return `${labels[0]} and ${labels[1]}`;
-  return `${labels.slice(0, -1).join(', ')}, and ${labels[labels.length - 1]}`;
-}
-
 // Consecutive days with at least one entry, walking back from today (or
 // from yesterday if nothing's been logged yet today, so an entry-free
 // "today so far" doesn't zero out an otherwise-live streak).
@@ -414,8 +403,6 @@ export default function Home() {
   const tappedTaleNewAtRef = useRef(new Map());
   // Lets the tester pill scroll its note box clear of the keyboard.
   const scrollRef = useRef(null);
-  const [paceReminder, setPaceReminder] = useState(null);
-  const [optInReminder, setOptInReminder] = useState(null);
   // Quick Tickle: the Vibe popover, the insert in flight (rows and the
   // dot button are disabled meanwhile), and the toast for the row just
   // logged ({ id, label } or null).
@@ -811,53 +798,6 @@ export default function Home() {
     }, [loadTrackers])
   );
 
-  // Read-only (see fetchFoundingMemberPaceStatus) so it's fine to run
-  // on every Home focus, same as the loaders above -- deliberately
-  // separate from advanceFoundingMemberProgress (founding-member.js's
-  // own loader), which does real evaluation/reservation side effects
-  // that don't belong on Home's most-visited-screen cadence.
-  const loadPaceReminder = useCallback(async () => {
-    if (!session) return;
-    if (!profile || profile.founding_member_taking_part === false || profile.founding_member_reminders_enabled === false) {
-      setPaceReminder(null);
-      return;
-    }
-    try {
-      setPaceReminder(await fetchFoundingMemberPaceStatus(session.user.id));
-    } catch {
-      // Best-effort -- a failed pace-status fetch shouldn't block Home.
-      setPaceReminder(null);
-    }
-  }, [session, profile]);
-
-  useFocusEffect(
-    useCallback(() => {
-      loadPaceReminder();
-    }, [loadPaceReminder])
-  );
-
-  // Sibling to loadPaceReminder above, same read-only reasoning --
-  // deliberately NOT gated on founding_member_taking_part/founding_
-  // member_reminders_enabled, unlike loadPaceReminder: those are
-  // quest-in-progress toggles that don't exist/apply yet during the
-  // pending_opt_in cooldown (see app/founding-member.js's own
-  // pending_opt_in branch, which renders before either toggle).
-  const loadOptInReminder = useCallback(async () => {
-    if (!session) return;
-    try {
-      setOptInReminder(await fetchFoundingMemberOptInReminderStatus(session.user.id));
-    } catch {
-      // Best-effort -- a failed fetch shouldn't block Home.
-      setOptInReminder(null);
-    }
-  }, [session]);
-
-  useFocusEffect(
-    useCallback(() => {
-      loadOptInReminder();
-    }, [loadOptInReminder])
-  );
-
   // Balance + Reward List for the "You can redeem" strip. Deliberately its
   // own two fetches rather than shared with CornerNav's header circle
   // (which only fetches the cheapest cost, and keeps its state private to
@@ -1003,8 +943,6 @@ export default function Home() {
         loadDayDots(),
         loadPolaroids(),
         loadTrackers(),
-        loadPaceReminder(),
-        loadOptInReminder(),
       ]);
     } finally {
       setRefreshing(false);
@@ -1207,67 +1145,7 @@ export default function Home() {
     }
   }
 
-  // Window is [midpoint, end) -- doesn't linger into a month that's
-  // technically over but not yet evaluated by a visit to the FM page
-  // (advanceFoundingMemberProgress only runs there, not on Home).
-  // dismissed_at is compared against the window's own start, not just
-  // "any dismissal ever", so a dismissal from a prior month never
-  // suppresses this month's reminder -- see 0036's column comment.
-  let showPaceReminder = false;
-  let paceReminderText = '';
-  if (paceReminder && paceReminder.laggingRequirements.length > 0) {
-    const startMs = new Date(paceReminder.window.startISO).getTime();
-    const endMs = new Date(paceReminder.window.endISOExclusive).getTime();
-    const midMs = (startMs + endMs) / 2;
-    const nowMs = Date.now();
-    const dismissedMs = profile?.founding_member_reminder_dismissed_at
-      ? new Date(profile.founding_member_reminder_dismissed_at).getTime()
-      : 0;
-    showPaceReminder = nowMs >= midMs && nowMs < endMs && dismissedMs < startMs;
-    if (showPaceReminder) {
-      paceReminderText = `You're a bit behind on ${joinLabels(paceReminder.laggingRequirements.map((r) => r.label))} this month.`;
-    }
-  }
-
-  async function handleDismissPaceReminder() {
-    setPaceReminder(null);
-    await supabase
-      .from('profiles')
-      .update({ founding_member_reminder_dismissed_at: new Date().toISOString() })
-      .eq('id', session.user.id);
-    refreshProfile();
-  }
-
-  // Same [midpoint, end) + dismissed_at-vs-window-start pattern as the
-  // pace reminder above, and deliberately the SAME dismissed_at column
-  // (not a second one) -- the cooldown window's start (signup/first-
-  // contact time) is always earlier than month 1's eventual window
-  // start (opt-in time), so a cooldown dismissal naturally stops
-  // applying the moment real quest tracking begins, with no extra
-  // bookkeeping needed. See migration 0049 / fetchFoundingMemberOptInReminderStatus.
-  let showOptInReminder = false;
-  if (optInReminder) {
-    const startMs = new Date(optInReminder.window.startISO).getTime();
-    const endMs = new Date(optInReminder.window.endISOExclusive).getTime();
-    const midMs = (startMs + endMs) / 2;
-    const nowMs = Date.now();
-    const dismissedMs = profile?.founding_member_reminder_dismissed_at
-      ? new Date(profile.founding_member_reminder_dismissed_at).getTime()
-      : 0;
-    showOptInReminder = nowMs >= midMs && nowMs < endMs && dismissedMs < startMs;
-  }
-
-  async function handleDismissOptInReminder() {
-    setOptInReminder(null);
-    await supabase
-      .from('profiles')
-      .update({ founding_member_reminder_dismissed_at: new Date().toISOString() })
-      .eq('id', session.user.id);
-    refreshProfile();
-  }
-
-  // Permanent, unlike handleDismissPaceReminder above -- no window to
-  // re-arm against, see quick_start_dismissed's column comment
+  // Permanent -- no window to re-arm against, see quick_start_dismissed's column comment
   // (migration 0038).
   async function handleDismissQuickStart() {
     await supabase
@@ -2114,9 +1992,6 @@ export default function Home() {
             <Text style={styles.profileText}>
               {profile.username}{profile.country ? `  ${flagEmoji(profile.country)}` : ''}
             </Text>
-            {!!profile.founding_member_number && (
-              <FoundingMemberBadge number={profile.founding_member_number} />
-            )}
           </View>
         )}
 
@@ -2144,42 +2019,6 @@ export default function Home() {
                 <Ionicons name="close" size={16} color={C.sparkleText} />
               </TouchableOpacity>
             </View>
-          </View>
-        )}
-
-        {showPaceReminder && (
-          <View style={styles.paceReminderBanner}>
-            <MaterialCommunityIcons name="crown-outline" size={18} color={C.sparkleText} style={styles.paceReminderIcon} />
-            <Text style={styles.ratePromptText}>
-              Halfway through the month — a little nudge to check in on your Moji Quest progress. {paceReminderText}
-            </Text>
-            <TouchableOpacity
-              onPress={handleDismissPaceReminder}
-              hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
-            >
-              <Ionicons name="close" size={16} color={C.sparkleText} />
-            </TouchableOpacity>
-          </View>
-        )}
-
-        {/* Tapping the text navigates to the FM page to actually opt in --
-            this banner itself never opts anyone in on a stray tap, per
-            the "visiting the page doesn't count as opting in" rule; the
-            real action lives behind founding-member.js's own button. */}
-        {showOptInReminder && (
-          <View style={styles.paceReminderBanner}>
-            <MaterialCommunityIcons name="crown-outline" size={18} color={C.sparkleText} style={styles.paceReminderIcon} />
-            <TouchableOpacity style={{ flex: 1 }} onPress={() => router.push('/founding-member')}>
-              <Text style={styles.ratePromptText}>
-                Moji Quest invite — opt in before it closes to start your 6-month quest.
-              </Text>
-            </TouchableOpacity>
-            <TouchableOpacity
-              onPress={handleDismissOptInReminder}
-              hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
-            >
-              <Ionicons name="close" size={16} color={C.sparkleText} />
-            </TouchableOpacity>
           </View>
         )}
 
@@ -2395,13 +2234,6 @@ const styles = StyleSheet.create({
   ratePromptText: { flex: 1, fontSize: 14, fontWeight: '600', color: C.sparkleText, marginRight: 12 },
   ratePromptActions: { flexDirection: 'row', alignItems: 'center', gap: 14 },
   ratePromptRateText: { fontSize: 14, fontWeight: '700', color: C.sparkleText },
-
-  paceReminderBanner: {
-    flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
-    backgroundColor: C.sparkleBg, borderRadius: 14,
-    paddingVertical: 12, paddingHorizontal: 16, marginBottom: 12,
-  },
-  paceReminderIcon: { marginRight: 10 },
 
   vibeCardsRow: { flexDirection: 'row', gap: 12, marginBottom: VIBE_CARDS_GAP },
   vibeLabelsRow: { flexDirection: 'row', gap: 12, marginBottom: VIBE_LABELS_GAP },

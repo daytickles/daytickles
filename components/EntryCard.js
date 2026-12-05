@@ -7,7 +7,6 @@ import { showAlert } from '../lib/themedAlert';
 import { isQuickTickle, isQuickNote, useTickleItDismissed } from '../lib/quickTickle';
 import { flagEmoji } from '../lib/country';
 import InitialsAvatar from './InitialsAvatar';
-import FoundingMemberBadge from './FoundingMemberBadge';
 import NatureIcon from './NatureIcon';
 import AwardBadges from './AwardBadges';
 import { BUTTON_HEIGHT, BUTTON_RADIUS } from '../lib/buttonSize';
@@ -106,7 +105,7 @@ export default function EntryCard({
   item,
   currentUserId,
   showMineActions,
-  // false hides the author row (avatar, name, flag, Moji number) --
+  // false hides the author row (avatar, name, flag) --
   // Tickle Stash's Mine tab, where every post is your own (Task 3 S4).
   showAuthor = true,
   isHighlighted,
@@ -457,8 +456,8 @@ export default function EntryCard({
       onLayout={onLayout}
     >
       {/* Author row: who posted it. The username is the only thing that
-          shrinks -- the flag and Moji badge sit beside it as non-shrinking
-          siblings, so a long name truncates without clipping the flag. */}
+          shrinks -- the flag sits beside it as non-shrinking
+          sibling, so a long name truncates without clipping the flag. */}
       {showAuthor && (
         <View style={styles.authorRow}>
           <InitialsAvatar username={item.profiles?.username} accentTheme={item.profiles?.accent_theme} size={18} />
@@ -467,9 +466,6 @@ export default function EntryCard({
           </Text>
           {!!item.profiles?.country && (
             <Text style={styles.authorFlag}>{flagEmoji(item.profiles.country)}</Text>
-          )}
-          {!!item.profiles?.founding_member_number && (
-            <FoundingMemberBadge number={item.profiles.founding_member_number} compact />
           )}
           {!isOwnEntry && (
             <TouchableOpacity

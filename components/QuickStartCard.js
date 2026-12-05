@@ -3,14 +3,12 @@ import { Ionicons } from '@expo/vector-icons';
 import { C, withAlpha } from '../lib/theme';
 
 // Persistent onboarding card on Home -- see quick_start_dismissed
-// (migration 0038). Plain text bullets; the crown/Settings references
-// point at existing UI elsewhere (CornerNav's crown icon, the Settings
-// tab) rather than duplicating navigation here, so this component
+// (migration 0038). Plain text bullets; the Settings reference
+// points at existing UI elsewhere (the Settings tab) rather than duplicating navigation here, so this component
 // stays a single dismiss action.
 const BULLETS = [
   "Write about a moment — Made me smile, Paying forward, For me or Jot — that's a Tickle. It's private by default; you choose if and when to share.",
   'Curious about daily targets or personalising your experience? All in Settings, anytime — no rush.',
-  "Thinking long-term? Tap the crown to see what Moji Quest's about.",
   'Want more on how it all works? See Settings.',
 ];
 

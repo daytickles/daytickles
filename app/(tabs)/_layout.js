@@ -105,7 +105,7 @@ export default function TabsLayout() {
         <Tabs.Screen
           name="founding-member"
           options={{
-            title: 'Moji Quest',
+            title: 'Home',
             href: null,
           }}
         />

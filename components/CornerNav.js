@@ -1,6 +1,6 @@
 import { useCallback } from 'react';
 import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
-import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
+import { Ionicons } from '@expo/vector-icons';
 import { router, useFocusEffect, usePathname } from 'expo-router';
 import { C, accentFor, darken } from '../lib/theme';
 import { useNotifications } from '../contexts/NotificationsContext';
@@ -46,17 +46,6 @@ export default function CornerNav({ style }) {
     accessibilityRole: 'button',
     accessibilityState: { selected: pathname === route },
   });
-
-  // "Taking part" off just stops surfacing the icon (progress keeps
-  // counting underneath -- see lib/foundingMember.js); the failure-seen
-  // flag hides it for good after the one-time closing message has been
-  // shown, per the spec's "the FM page and its nav icon quietly
-  // disappear" on non-recoverable failure. Defaults to shown (both
-  // profile fields default true/false respectively) for anyone whose
-  // profile hasn't loaded yet, matching "visible to all users by
-  // default."
-  const showFoundingMember =
-    profile?.founding_member_taking_part !== false && !profile?.founding_member_failure_message_seen;
 
   // Refetches on every focus of whichever tab hosts this component --
   // not just Home's -- so the badge stays current regardless of
@@ -105,15 +94,6 @@ export default function CornerNav({ style }) {
         >
           <Ionicons name="notifications-outline" size={20} color={colorFor('/notifications')} />
           <CountBadge count={unreadCount} />
-        </TouchableOpacity>
-      )}
-      {showFoundingMember && (
-        <TouchableOpacity
-          {...pressProps('/founding-member')}
-          hitSlop={TOP_BAR_HIT_SLOP}
-          accessibilityLabel="Moji Quest"
-        >
-          <MaterialCommunityIcons name="crown-outline" size={20} color={colorFor('/founding-member')} />
         </TouchableOpacity>
       )}
       <TouchableOpacity

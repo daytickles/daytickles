@@ -49,10 +49,6 @@ const STEPS = [
     body: "Awareness Cue is a private vibration or sound burst that fires a few times a day, at random moments — a personal nudge to notice what's happening right now. It shows only the app name: no message, no response expected.\n\nTurn it on in Settings, then choose Vibrate or Sound, how often (Surprise me, or an exact count from 1 to 10 a day), and the hours it's allowed to fire in.",
   },
   {
-    title: 'Moji Quest',
-    body: "Tap the crown — in the top bar on any tab — to see your Moji Quest invite. Opting in starts your 6-month Quest — the clock doesn't start until you do, and missing the opt-in window closes the opportunity for good. Complete the Quest and you'll become a Mojician: lifetime membership and a unique Moji ID while they last.",
-  },
-  {
     title: 'Your Week',
     body: "Tap the chart icon — in the top bar on any tab — to open Your Week: your week's Tickles, likes and shares, your most-liked Tickle of the last 7 days, Weekly Vibes and Jots, Day Dots, Goal targets reached and Goals achieved, connections, High Fives, and your Tickle Pics activity.",
   },

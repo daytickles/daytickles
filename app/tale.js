@@ -15,7 +15,6 @@ import { compareChapters, taleIconName } from '../lib/tales';
 import { BUTTON_HEIGHT, BUTTON_HIT_SLOP, BUTTON_RADIUS } from '../lib/buttonSize';
 import { initPinBoardDb, getPhotosForEntries } from '../lib/pinBoardDb';
 import InitialsAvatar from '../components/InitialsAvatar';
-import FoundingMemberBadge from '../components/FoundingMemberBadge';
 import PhotoEnlargeModal from '../components/PhotoEnlargeModal';
 import WallpaperBackground from '../components/WallpaperBackground';
 
@@ -70,7 +69,7 @@ export default function Tale() {
         .from('tales')
         // Explicit FK hint: tale_follows links tales and profiles too, so
         // a bare profiles(...) embed would be ambiguous to PostgREST.
-        .select('id, user_id, title, blurb, icon, completed_at, created_at, profiles!tales_user_id_fkey(username, accent_theme, country, founding_member_number)')
+        .select('id, user_id, title, blurb, icon, completed_at, created_at, profiles!tales_user_id_fkey(username, accent_theme, country)')
         .eq('id', taleId)
         .maybeSingle(),
       supabase
@@ -266,9 +265,6 @@ export default function Tale() {
               <InitialsAvatar username={author?.username} accentTheme={author?.accent_theme} size={18} />
               <Text style={styles.authorText} numberOfLines={1}>{author?.username}</Text>
               {!!author?.country && <Text style={styles.authorFlag}>{flagEmoji(author.country)}</Text>}
-              {!!author?.founding_member_number && (
-                <FoundingMemberBadge number={author.founding_member_number} compact />
-              )}
             </View>
 
             {!!tale.blurb && <Text style={styles.blurb}>{tale.blurb}</Text>}

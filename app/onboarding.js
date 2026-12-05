@@ -9,9 +9,7 @@ import { useAuth } from '../contexts/AuthContext';
 import { C } from '../lib/theme';
 import Button from '../components/Button';
 import WallpaperBackground from '../components/WallpaperBackground';
-import { redeemFoundingMemberReferralCode } from '../lib/foundingMember';
 import { localDateString } from '../lib/week';
-import { showAlert } from '../lib/themedAlert';
 
 // Short and human, not trying to defeat collisions on its own -- the
 // self-correcting fallback (tapping the suggestion re-runs handleSave,
@@ -26,7 +24,6 @@ function suggestUsername(base) {
 export default function Onboarding() {
   const { session, refreshProfile } = useAuth();
   const [username, setUsername] = useState('');
-  const [referralCode, setReferralCode] = useState('');
   const [status, setStatus] = useState('');
   const [usernameSuggestion, setUsernameSuggestion] = useState('');
   const [saving, setSaving] = useState(false);
@@ -72,32 +69,6 @@ export default function Onboarding() {
       return;
     }
 
-    // Optional, and never blocks onboarding -- a typo'd, invalid, or
-    // missing code just means no referral gets credited, not a failed
-    // signup. Navigation still happens straight away; the themed alert
-    // host lives in the root layout, so the message shows over Home.
-    if (referralCode.trim()) {
-      let referralProblem = null;
-      try {
-        const result = await redeemFoundingMemberReferralCode(referralCode.trim());
-        if (!result?.redeemed) {
-          referralProblem =
-            result?.reason === 'invalid_code'
-              ? "That referral code wasn't found."
-              : result?.reason === 'self_referral'
-              ? "You can't use your own referral code."
-              : result?.reason === 'already_redeemed'
-              ? 'A referral code has already been applied to this account.'
-              : "Something went wrong applying it.";
-        }
-      } catch {
-        referralProblem = 'Something went wrong applying it.';
-      }
-      if (referralProblem) {
-        showAlert('Referral code not applied', `${referralProblem} Your account is set up as normal.`);
-      }
-    }
-
     setSaving(false);
     await refreshProfile();
     router.replace('/home');
@@ -132,15 +103,6 @@ export default function Onboarding() {
           <Text style={styles.suggestion}>Try "{usernameSuggestion}" instead?</Text>
         </TouchableOpacity>
       )}
-
-      <TextInput
-        style={styles.input}
-        placeholder="Referral code (optional)"
-        placeholderTextColor={C.faint}
-        value={referralCode}
-        onChangeText={setReferralCode}
-        autoCapitalize="characters"
-      />
 
       <Button
         size="main"
