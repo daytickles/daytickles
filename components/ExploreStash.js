@@ -45,6 +45,7 @@ import {
 import { resolveStashPhotos, resolvePolaroidPhotos, fillThumbs } from '../lib/exploreStashPhotos';
 import ExploreDot, { rowSubtitle } from './ExploreDot';
 import CornerNav from './CornerNav';
+import HintCard, { HINT_SPACING } from './HintCard';
 import WallpaperBackground from './WallpaperBackground';
 import PhotoEnlargeModal from './PhotoEnlargeModal';
 import { VIBE_COLOURS, TEXT, CONTROL, TAP, DOT_OFF } from './exploreCalendarStyle';
@@ -233,6 +234,7 @@ export default function ExploreStash({ userId }) {
             <Text style={styles.title} numberOfLines={1} accessibilityRole="header">{TITLE}</Text>
             <CornerNav style={styles.cornerNavInline} />
           </View>
+          <HintCard hintKey="stash" userId={userId} mode="explore" pointerAlign="left" style={HINT_SPACING} />
 
           <View style={styles.chips} accessibilityRole="radiogroup">
             {STASH_FILTERS.map((key) => {

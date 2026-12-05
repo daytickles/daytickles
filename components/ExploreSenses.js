@@ -62,6 +62,7 @@ import {
   loadSensesOn, saveSensesOn, loadOwnIdeas, loadSeen, saveSeen, pickIdeas, refillIdeas,
   addOwnIdea, removeOwnIdea, OWN_IDEA_MAX, OWN_TEXT_MAX,
 } from '../lib/exploreSenses';
+import HintCard, { HINT_SPACING } from './HintCard';
 
 // Explore Home's text and control colours; the "on" fill is the same as
 // the selected Today's / My quests / Explore tab.
@@ -622,6 +623,7 @@ export default function ExploreSenses({ userId, scrollRef, onPlanIdea }) {
           </View>
 
           <Text style={styles.section} accessibilityRole="header" maxFontSizeMultiplier={FONT_CAP}>Ideas for you</Text>
+          {anyOn && <HintCard hintKey="sense-now-later" userId={userId} mode="explore" style={HINT_SPACING} />}
 
           {anyOn ? (
             <>

@@ -6,23 +6,31 @@
 // where possible, so TalkBack reads the hint first (pointer="down").
 //
 // Shows only when: the hint exists for `mode` ('reflect' | 'explore'; not
-// while the mode is still 'unknown'), this version isn't marked "Got it"
-// for `userId` on this phone, and it isn't snoozed by "Show again" in
-// this screen visit. Re-checked each time the screen is focused, so
-// Settings' "Replay hints" brings it back on the next visit.
+// while the mode is still 'unknown'), it isn't marked "Got it" for
+// `userId` on this phone, it isn't "Show again"-ed in this screen visit,
+// hints aren't paused (the welcome is open), and no other hint or tour
+// already has this screen visit (one per visit). Re-checked whenever any
+// of that changes (lib/hints.js store) and on focus.
 //
-//   Got it      -- hidden for good (until the hint is reworded/replayed).
+//   Got it      -- hidden for good (until reworded or Replay hints).
 //   Show again  -- hidden now; shows again the next time the screen opens.
 //
-// Props: hintKey, userId, mode, pointer ('up' | 'down', default 'down'),
-// pointerAlign ('center' | 'left' | 'right', default 'center'), style.
+// With `tourKey` (lib/hints.js TOURS) the card is one step of that tour:
+// it shows only while the tour is on its step, labelled "n of N", with
+// Next (not on the last step). Got it ends the whole tour for good; Show
+// again ends it for this visit (it starts from step 1 next time).
+//
+// Props: hintKey, tourKey, userId, mode, pointer ('up' | 'down', default
+// 'down'), pointerAlign ('center' | 'left' | 'right'), pointerX (dp from
+// the card's left edge; wins over pointerAlign), style.
 
-import { useCallback, useEffect, useState } from 'react';
-import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { View, Text, TouchableOpacity, StyleSheet, AccessibilityInfo } from 'react-native';
 import { useFocusEffect, useNavigation } from 'expo-router';
 import {
-  hintFor, isHintDue, loadSeenHints, cachedSeenHints, markHintSeen,
-  snoozeHint, unsnoozeHint, isHintSnoozed,
+  TOURS, tourSeenKey, hintFor, hintMayShow, loadSeenHints, cachedSeenHints, markHintSeen,
+  snoozeHint, isHintSnoozed, visitOwner, claimVisit, endVisit, hintsPaused,
+  tourStepIndex, nextTourStep, resetTourStep, subscribeHints, getHintsVersion,
 } from '../lib/hints';
 import { BUTTON_HEIGHT, BUTTON_HIT_SLOP, BUTTON_RADIUS, BUTTON_FONT_SIZE, BUTTON_PADDING_X } from '../lib/buttonSize';
 
@@ -35,9 +43,11 @@ const DARK = '#3D3630';
 const CREAM = '#FFF8EC';
 const POINTER = 14;
 
+// The usual gap above a hint card in a page.
+export const HINT_SPACING = { marginTop: 12 };
+
 // The focused route's key in this screen's navigator: this screen's own
-// key while it is focused (when the card checks and when "Show again" is
-// tapped). null if it can't be read.
+// key while it is focused. null if it can't be read.
 function focusedRouteKey(navigation) {
   try {
     const state = navigation?.getState?.();
@@ -47,61 +57,102 @@ function focusedRouteKey(navigation) {
   }
 }
 
-// Pure: should it show right now? `seen` is the stored map (null = not
-// read yet / failed: never show).
-export function hintShows({ hint, seen, snoozed }) {
-  if (!hint || !seen || snoozed) return false;
-  return isHintDue(seen, hint.key, hint.version);
-}
-
-export default function HintCard({ hintKey, userId, mode, pointer = 'down', pointerAlign = 'center', style }) {
-  const hint = mode === 'reflect' || mode === 'explore' ? hintFor(hintKey, mode) : null;
-  const [seen, setSeen] = useState(() => cachedSeenHints(userId));
+export default function HintCard({
+  hintKey, tourKey, userId, mode, pointer = 'down', pointerAlign = 'center', pointerX, style,
+}) {
+  // Re-render on any store change (seen, snooze, claims, pause, tours).
+  useSyncExternalStore(subscribeHints, getHintsVersion);
   const navigation = useNavigation();
-  const [snoozed, setSnoozed] = useState(() => isHintSnoozed(hintKey, focusedRouteKey(navigation)));
+  const routeKeyRef = useRef(focusedRouteKey(navigation));
+  const [, setLoaded] = useState(0);
 
   useFocusEffect(
     useCallback(() => {
+      routeKeyRef.current = focusedRouteKey(navigation);
       let live = true;
-      setSnoozed(isHintSnoozed(hintKey, focusedRouteKey(navigation)));
-      const cached = cachedSeenHints(userId);
-      if (cached) setSeen(cached);
-      else {
-        loadSeenHints(userId).then(({ map }) => {
-          if (live) setSeen(map);
-        });
+      setLoaded((n) => n + 1);
+      if (!cachedSeenHints(userId)) {
+        loadSeenHints(userId).then(() => { if (live) setLoaded((n) => n + 1); });
       }
       return () => { live = false; };
-    }, [userId, hintKey, navigation])
+    }, [userId, navigation])
   );
 
-  // "Show again" lasts until the screen loses focus (not on unmount: a
-  // screen can swap one card for another of the same hint as it moves on).
+  // The screen lost focus: its visit is over (not on unmount: a screen
+  // can swap one card for another as it moves on).
   useEffect(() => {
-    const off = navigation?.addListener?.('blur', () => unsnoozeHint(hintKey));
+    const off = navigation?.addListener?.('blur', () => endVisit(routeKeyRef.current));
     return () => { if (typeof off === 'function') off(); };
-  }, [navigation, hintKey]);
+  }, [navigation]);
 
-  if (!hintShows({ hint, seen, snoozed })) return null;
+  const routeKey = routeKeyRef.current;
+  const hint = mode === 'reflect' || mode === 'explore' ? hintFor(hintKey, mode) : null;
+  const tour = tourKey ? TOURS[tourKey] : null;
+  const stepIndex = tour ? tour.steps.indexOf(hintKey) : -1;
+  const owner = tour ? tourSeenKey(tourKey) : hintKey;
+  const version = tour ? tour.version : hint?.version;
+  const candidate = hintMayShow({
+    hint,
+    seen: cachedSeenHints(userId),
+    seenKey: owner,
+    version,
+    snoozed: isHintSnoozed(owner, routeKey),
+    paused: hintsPaused(),
+    claimOwner: visitOwner(routeKey),
+    owner,
+    stepMatches: !tour || (stepIndex >= 0 && tourStepIndex(tourKey) === stepIndex),
+  });
+
+  // Take this screen visit (one hint per visit).
+  useEffect(() => {
+    if (candidate) claimVisit(routeKey, owner);
+  }, [candidate, routeKey, owner]);
+
+  const shows = candidate && visitOwner(routeKey) === owner;
+
+  // A tour moving on to a later step (often elsewhere on the screen): say it.
+  const hintTitle = hint?.title;
+  const hintBody = hint?.body;
+  const stepCount = tour?.steps.length || 0;
+  useEffect(() => {
+    if (shows && stepCount && stepIndex > 0) {
+      AccessibilityInfo.announceForAccessibility(`Hint ${stepIndex + 1} of ${stepCount}. ${hintTitle}. ${hintBody}`);
+    }
+  }, [shows, stepCount, stepIndex, hintTitle, hintBody]);
+
+  if (!shows) return null;
+
+  const lastStep = !tour || stepIndex === tour.steps.length - 1;
 
   function gotIt() {
-    markHintSeen(userId, hint.key, hint.version);
-    setSeen({ ...(seen || {}), [hint.key]: hint.version });
+    markHintSeen(userId, owner, version);
+    if (tour) resetTourStep(tourKey);
   }
 
   function showAgain() {
-    snoozeHint(hint.key, focusedRouteKey(navigation));
-    setSnoozed(true);
+    snoozeHint(owner, routeKey);
+    if (tour) resetTourStep(tourKey);
   }
 
-  const alignStyle = pointerAlign === 'left' ? styles.pointerLeft
-    : pointerAlign === 'right' ? styles.pointerRight : styles.pointerCenter;
+  function next() {
+    nextTourStep(tourKey, routeKey);
+  }
+
+  const label = tour ? `HINT · ${stepIndex + 1} OF ${tour.steps.length}` : 'HINT';
+  const alignStyle = Number.isFinite(pointerX)
+    ? { left: Math.max(16, pointerX - POINTER / 2) }
+    : pointerAlign === 'left' ? styles.pointerLeft
+      : pointerAlign === 'right' ? styles.pointerRight : styles.pointerCenter;
+  const what = tour ? 'tour' : `${hint.title} hint`;
 
   return (
     <View style={[styles.wrap, pointer === 'up' ? styles.wrapUp : styles.wrapDown, style]}>
       <View style={styles.card}>
-        <View accessible accessibilityLabel={`Hint. ${hint.title}. ${hint.body}`}>
-          <Text style={styles.label} maxFontSizeMultiplier={1.3}>HINT</Text>
+        <View
+          accessible
+          accessibilityLabel={`${tour ? `Hint ${stepIndex + 1} of ${tour.steps.length}` : 'Hint'}. ${hint.title}. ${hint.body}`}
+        >
+          <Text style={styles.label} maxFontSizeMultiplier={1.3}>{label}</Text>
           <Text style={styles.title} maxFontSizeMultiplier={1.3}>{hint.title}</Text>
           <Text style={styles.body} maxFontSizeMultiplier={1.3}>{hint.body}</Text>
         </View>
@@ -109,21 +160,32 @@ export default function HintCard({ hintKey, userId, mode, pointer = 'down', poin
           <TouchableOpacity
             onPress={showAgain}
             hitSlop={BUTTON_HIT_SLOP}
-            style={styles.again}
+            style={styles.outline}
             accessibilityRole="button"
-            accessibilityLabel={`Show again: ${hint.title} hint, next time`}
+            accessibilityLabel={`Show again: the ${what}, next time`}
           >
-            <Text style={styles.againText} maxFontSizeMultiplier={1.3}>Show again</Text>
+            <Text style={styles.outlineText} maxFontSizeMultiplier={1.3}>Show again</Text>
           </TouchableOpacity>
           <TouchableOpacity
             onPress={gotIt}
             hitSlop={BUTTON_HIT_SLOP}
-            style={styles.got}
+            style={lastStep ? styles.filled : styles.outline}
             accessibilityRole="button"
-            accessibilityLabel={`Got it: hide the ${hint.title} hint`}
+            accessibilityLabel={`Got it: hide the ${what}`}
           >
-            <Text style={styles.gotText} maxFontSizeMultiplier={1.3}>Got it</Text>
+            <Text style={lastStep ? styles.filledText : styles.outlineText} maxFontSizeMultiplier={1.3}>Got it</Text>
           </TouchableOpacity>
+          {!lastStep && (
+            <TouchableOpacity
+              onPress={next}
+              hitSlop={BUTTON_HIT_SLOP}
+              style={styles.filled}
+              accessibilityRole="button"
+              accessibilityLabel={`Next hint, ${stepIndex + 2} of ${tour.steps.length}`}
+            >
+              <Text style={styles.filledText} maxFontSizeMultiplier={1.3}>Next</Text>
+            </TouchableOpacity>
+          )}
         </View>
       </View>
       {/* The pointer: a turned square drawn over the card's edge, with
@@ -150,17 +212,21 @@ const styles = StyleSheet.create({
   label: { fontSize: 11, fontWeight: '700', letterSpacing: 1, color: LABEL },
   title: { fontSize: 16, fontWeight: '700', color: TITLE, marginTop: 2 },
   body: { fontSize: 14, lineHeight: 20, color: BODY, marginTop: 4 },
-  buttons: { flexDirection: 'row', justifyContent: 'flex-end', alignItems: 'center', gap: 10, marginTop: 12 },
-  again: {
+  // Wraps under itself with very large text rather than running off.
+  buttons: {
+    flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'flex-end', alignItems: 'center',
+    gap: 10, marginTop: 12,
+  },
+  outline: {
     minHeight: BUTTON_HEIGHT, borderRadius: BUTTON_RADIUS, borderWidth: 1, borderColor: DARK,
     paddingHorizontal: BUTTON_PADDING_X, alignItems: 'center', justifyContent: 'center',
   },
-  againText: { fontSize: BUTTON_FONT_SIZE, fontWeight: '600', color: DARK },
-  got: {
+  outlineText: { fontSize: BUTTON_FONT_SIZE, fontWeight: '600', color: DARK },
+  filled: {
     minHeight: BUTTON_HEIGHT, borderRadius: BUTTON_RADIUS, backgroundColor: DARK,
     paddingHorizontal: BUTTON_PADDING_X, alignItems: 'center', justifyContent: 'center',
   },
-  gotText: { fontSize: BUTTON_FONT_SIZE, fontWeight: '700', color: CREAM },
+  filledText: { fontSize: BUTTON_FONT_SIZE, fontWeight: '700', color: CREAM },
 
   pointer: {
     position: 'absolute', width: POINTER, height: POINTER, backgroundColor: CARD,

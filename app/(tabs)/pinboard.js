@@ -32,6 +32,7 @@ import { deletePhotoTickleMedia, removeSharedPhotoCopy } from '../../lib/photoTi
 import WallpaperBackground from '../../components/WallpaperBackground';
 import { useExploreMode } from '../../lib/modeChoice';
 import ExploreTicklePics from '../../components/ExploreTicklePics';
+import HintCard, { HINT_SPACING } from '../../components/HintCard';
 
 export default function PinBoard() {
   const { session, profile } = useAuth();
@@ -376,6 +377,7 @@ export default function PinBoard() {
           <Text style={styles.title} numberOfLines={1}>Tickle Pics</Text>
           <CornerNav style={styles.cornerNavInline} />
         </View>
+        <HintCard hintKey="tickle-pics" userId={session?.user?.id} mode={exploreMode} pointerAlign="left" style={HINT_SPACING} />
         <Text style={styles.subheading}>Share it, save it, Tickle it.</Text>
         <Text style={styles.permanentCaptionBold}>
           Photos are stored on this device unless you Ripple a Tickle with one. Back them up anytime from Settings. Tap Tickle

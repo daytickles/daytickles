@@ -33,6 +33,8 @@ import CornerNav from '../../components/CornerNav';
 import WallpaperBackground from '../../components/WallpaperBackground';
 // TEMP R&R Pssst! pill (closed testing) - remove before production.
 import ReflectPssstPill from '../../components/ReflectPssstPill';
+import HintCard from '../../components/HintCard';
+import { setHintsPaused, TOURS } from '../../lib/hints';
 // TEMP mode choice (mockup M1) - remove before production.
 import { needsModeChoice, useExploreMode } from '../../lib/modeChoice';
 import ExploreHome from '../../components/ExploreHome';
@@ -386,6 +388,19 @@ export default function Home() {
   const [madeMeSmileTotals, setMadeMeSmileTotals] = useState({ week: 0, month: 0, allTime: 0 });
   const [thoughtOfYouTotals, setThoughtOfYouTotals] = useState({ week: 0, month: 0, allTime: 0 });
   const [showGuide, setShowGuide] = useState(false);
+  // Hints (components/HintCard.js) wait while the welcome is open.
+  useEffect(() => {
+    setHintsPaused(showGuide);
+    return () => setHintsPaused(false);
+  }, [showGuide]);
+  // The R&R Home tour points at each button of the New Tickle row: each
+  // one's centre (dp from the row's left edge), by key.
+  const [rowCentres, setRowCentres] = useState({});
+  const measureRowItem = (key) => (e) => {
+    const { x, width } = e.nativeEvent.layout;
+    const centre = Math.round(x + width / 2);
+    setRowCentres((prev) => (prev[key] === centre ? prev : { ...prev, [key]: centre }));
+  };
   const [showRatePrompt, setShowRatePrompt] = useState(false);
   const [showReturnedMessage, setShowReturnedMessage] = useState(false);
   const returnedMessageShownRef = useRef(false);
@@ -1982,9 +1997,14 @@ export default function Home() {
       <View style={[styles.newTickleRow, { gap: HOME_BUTTON_GAP }]}>
         {/* TEMP R&R Pssst! pill: today's Quick Quests ticked "after
             hearing a Pssst!", red to green; tap to see what it is. */}
-        <ReflectPssstPill userId={session?.user?.id} />
-        <NewTickleButton home onPress={() => router.push('/create')} />
+        <View onLayout={measureRowItem('home-r-pssst')}>
+          <ReflectPssstPill userId={session?.user?.id} />
+        </View>
+        <View onLayout={measureRowItem('home-r-new-tickle')}>
+          <NewTickleButton home onPress={() => router.push('/create')} />
+        </View>
         <TouchableOpacity
+          onLayout={measureRowItem('home-r-quick-tickle')}
           ref={quickDotRef}
           onPress={openQuickPopover}
           disabled={quickSaving}
@@ -2008,6 +2028,7 @@ export default function Home() {
         {/* Quick Quest (app/quick-quest.js): a round 30dp button in the
             Quick Tickle pill's look, 8dp after it (the row's gap less 2). */}
         <TouchableOpacity
+          onLayout={measureRowItem('home-r-dice')}
           onPress={() => router.push('/quick-quest')}
           activeOpacity={0.8}
           hitSlop={{ ...HOME_BUTTON_HIT_SLOP, left: 7, right: 7 }}
@@ -2222,6 +2243,21 @@ export default function Home() {
             one slim pill look (components/NewTickleButton.js). The popup
             measures the visible Quick Tickle pill when it opens, so it
             stays anchored above it. */}
+        {/* The R&R Home tour (components/HintCard.js, lib/hints.js
+            TOURS['home-reflect']): one card above the row, its pointer
+            moving to each step's button. Only the current step shows. */}
+        {TOURS['home-reflect'].steps.map((key) => (
+          <HintCard
+            key={key}
+            hintKey={key}
+            tourKey="home-reflect"
+            userId={session?.user?.id}
+            mode="reflect"
+            pointer="down"
+            pointerX={rowCentres[key]}
+            style={styles.homeHint}
+          />
+        ))}
         {renderNewTickleRow()}
 
         {loading && <ActivityIndicator color={C.rust} style={styles.loader} />}
@@ -2232,6 +2268,12 @@ export default function Home() {
 
         {!loading && entries.length === 0 && loadError && (
           <Text style={styles.emptyText}>Couldn't load your Tickles — please try again later.</Text>
+        )}
+
+        {/* One-time hint for the card pile (a later visit than the tour:
+            one hint per visit). */}
+        {cardsChosen && deckCards.length > 0 && (
+          <HintCard hintKey="home-r-cards" userId={session?.user?.id} mode="reflect" style={styles.homeHint} />
         )}
 
         {/* Not chosen yet: the Pick your cards card, the deck's size, in
@@ -2323,6 +2365,8 @@ export default function Home() {
 }
 
 const styles = StyleSheet.create({
+  // Hint cards on Home (the tour above the New Tickle row, the cards hint).
+  homeHint: { marginTop: 12 },
   container: { flex: 1 },
   content: { padding: HOME_SIDE_PADDING, paddingBottom: CONTENT_BOTTOM_EXTRA, alignItems: 'center' },
   contentInner: { width: '100%', maxWidth: HOME_CONTENT_MAX_WIDTH },

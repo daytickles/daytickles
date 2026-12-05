@@ -30,6 +30,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { C } from '../lib/theme';
 import { SHARE_CAPTIONS } from '../lib/sharing';
 import CornerNav from './CornerNav';
+import HintCard, { HINT_SPACING } from './HintCard';
 import WallpaperBackground from './WallpaperBackground';
 import PhotoEnlargeModal from './PhotoEnlargeModal';
 import AddPhotoActionSheet from './AddPhotoActionSheet';
@@ -193,6 +194,7 @@ export default function ExploreTicklePics({
               <Text style={styles.title} numberOfLines={1} accessibilityRole="header">Tickle Pics</Text>
               <CornerNav style={styles.cornerNavInline} />
             </View>
+            <HintCard hintKey="tickle-pics" userId={profile?.id} mode="explore" pointerAlign="left" style={HINT_SPACING} />
             <Text style={styles.caption} maxFontSizeMultiplier={1.3}>{CAPTION}</Text>
 
             {showNote && (

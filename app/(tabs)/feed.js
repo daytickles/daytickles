@@ -39,6 +39,7 @@ import { makePhotoTicklePublic, makePhotoTicklePrivate, deletePhotoTickleMedia }
 import { ENTRY_SELECT } from '../../lib/stashEntries';
 import { useExploreMode } from '../../lib/modeChoice';
 import ExploreStash from '../../components/ExploreStash';
+import HintCard, { HINT_SPACING } from '../../components/HintCard';
 
 // Tab pills (Task 3 S1): dusk blue with cream text when active, warm
 // white with a sand border otherwise. Fixed colours, not the accent theme.
@@ -1273,6 +1274,7 @@ export default function Feed() {
         <Text style={styles.title} numberOfLines={1}>Tickle Stash</Text>
         <CornerNav style={styles.cornerNavInline} />
       </View>
+      <HintCard hintKey="stash" userId={session?.user?.id} mode={exploreMode} pointerAlign="left" style={HINT_SPACING} />
       {highlightedEntryId && (
         <TouchableOpacity
           onPress={() => router.back()}

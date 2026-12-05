@@ -18,6 +18,7 @@ import WallpaperBackground from '../../components/WallpaperBackground';
 import CornerNav from '../../components/CornerNav';
 // TEMP Explore "Your Week" (testers in Explore mode only) - remove before production.
 import ExploreWeek from '../../components/ExploreWeek';
+import HintCard, { HINT_SPACING } from '../../components/HintCard';
 import NatureIcon from '../../components/NatureIcon';
 import GoalTargetCircle from '../../components/GoalTargetCircle';
 import AwardBadges from '../../components/AwardBadges';
@@ -445,6 +446,7 @@ export default function WeeklySummary() {
           <CornerNav style={styles.cornerNavInline} />
         </View>
         <Text style={styles.weekRange}>{formatWeekRange(weekStartDate)}</Text>
+        <HintCard hintKey="your-week" userId={session?.user?.id} mode={exploreMode} style={HINT_SPACING} />
         {!loading && loadError && (
           <Text style={styles.loadErrorText}>Some of this week's numbers couldn't load — please try again later.</Text>
         )}

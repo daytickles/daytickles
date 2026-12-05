@@ -110,6 +110,8 @@ import QuickTicklePopover from './QuickTicklePopover';
 import QuickTickleToast from './QuickTickleToast';
 import NatureIcon from './NatureIcon';
 import ExploreRing from './ExploreRing';
+import HintCard from './HintCard';
+import { TOURS } from '../lib/hints';
 import ExploreVarietySheet from './ExploreVarietySheet';
 import VibeProgressCircles, { stateLevel } from './VibeProgressCircles';
 import ExploreMyQuests, { rewardCostText, rewardShortText } from './ExploreMyQuests';
@@ -142,6 +144,25 @@ const TAP = 44;
 const CONTENT_MAX_WIDTH = 600;
 const SIDE_PADDING = 20;
 const CONTENT_BOTTOM_EXTRA = 8;
+
+// The E&E Home tour's pointers (components/HintCard.js pointerX): an
+// onLayout box, the ring's centre, and the last (Pssst!) circle's centre
+// in VibeProgressCircles' centred row (columns up to 52dp, 6dp apart).
+function layoutBox(e) {
+  const { x, width } = e.nativeEvent.layout;
+  return { x, width };
+}
+function ringCentre(box) {
+  return box ? Math.round(box.x + box.width / 2) : undefined;
+}
+const CIRCLE_COLUMN = 52;
+const CIRCLE_GAP = 6;
+function lastCircleCentre(box, count) {
+  if (!box || !count) return undefined;
+  const col = Math.min(CIRCLE_COLUMN, (box.width - CIRCLE_GAP * (count - 1)) / count);
+  const rowWidth = count * col + CIRCLE_GAP * (count - 1);
+  return Math.round(box.x + (box.width - rowWidth) / 2 + (count - 1) * (col + CIRCLE_GAP) + col / 2);
+}
 
 const TABS = [
   { key: 'today', label: "Today's" },
@@ -369,6 +390,11 @@ export function useReminderPulse({ loaded, moments, popupOpen, onRemind, onStop 
 export default function ExploreHome() {
   const { session, profile, refreshProfile } = useAuth();
   const userId = session?.user?.id;
+  // The E&E Home tour points at the ring and at the Pssst! circle: the
+  // ring column's and the circles' place in the top row (dp, from its
+  // left edge).
+  const [ringBox, setRingBox] = useState(null);
+  const [circlesBox, setCirclesBox] = useState(null);
   const tabBarHeight = useBottomTabBarHeight();
   const insets = useSafeAreaInsets();
   const scrollRef = useRef(null);
@@ -1718,8 +1744,23 @@ export default function ExploreHome() {
             <CornerNav style={styles.cornerNavInline} />
           </View>
 
+          {/* The E&E Home tour (components/HintCard.js, lib/hints.js
+              TOURS['home-explore']): steps 1-3 above the ring and circles,
+              step 4 above the Quick Tickle row. Only the current step shows. */}
+          {TOURS['home-explore'].steps.slice(0, 3).map((key) => (
+            <HintCard
+              key={key}
+              hintKey={key}
+              tourKey="home-explore"
+              userId={userId}
+              mode="explore"
+              pointer="down"
+              pointerX={key === 'home-e-pssst' ? lastCircleCentre(circlesBox, circleItems.length) : ringCentre(ringBox)}
+              style={styles.homeHint}
+            />
+          ))}
           <View style={styles.topArea}>
-            <View style={styles.ringColumn}>
+            <View style={styles.ringColumn} onLayout={(e) => setRingBox(layoutBox(e))}>
               <ExploreRing
                 vibes={ringVibes}
                 senses={ringSenses}
@@ -1730,7 +1771,9 @@ export default function ExploreHome() {
                 centreLabel={varietyCentreLabel(varietyNow)}
               />
             </View>
-            <VibeProgressCircles items={circleItems} style={styles.circles} />
+            <View style={styles.circles} onLayout={(e) => setCirclesBox(layoutBox(e))}>
+              <VibeProgressCircles items={circleItems} />
+            </View>
           </View>
 
           {entriesError && (
@@ -1764,6 +1807,14 @@ export default function ExploreHome() {
             <>
               {/* "Quick Tickle" (was "Tickle your day"): the same heading look as Quests' "Tickle your Zest" and Sense's "Tickle your senses". */}
               <Text style={styles.todayHeading} accessibilityRole="header" maxFontSizeMultiplier={1.3}>Quick Tickle</Text>
+              <HintCard
+                hintKey="home-e-quick-tickle"
+                tourKey="home-explore"
+                userId={userId}
+                mode="explore"
+                pointer="down"
+                style={styles.quickVibeHint}
+              />
               {/* Quick Vibe row: three permanent buttons, one tap logs a Quick
                   Tickle with that Vibe (logVibe; the circles no longer log).
                   Above the chips, so on every chip; not in the chip counts. */}
@@ -1790,6 +1841,8 @@ export default function ExploreHome() {
                   </TouchableOpacity>
                 ))}
               </View>
+              {/* One-time hint for Today's list (a later visit than the tour). */}
+              <HintCard hintKey="todays-list" userId={userId} mode="explore" pointerAlign="left" style={styles.todaysHint} />
               <ExploreTodayChips selected={shownChip} onSelect={setTodayChip} counts={chipCounts} />
             </>
           )}
@@ -1900,6 +1953,12 @@ export default function ExploreHome() {
 }
 
 const styles = StyleSheet.create({
+  // Hint cards: the tour above the top row, its last step under the
+  // "Quick Tickle" heading (which pulls the row up by 10), Today's above
+  // the chips.
+  homeHint: { marginTop: 12 },
+  quickVibeHint: { marginTop: 18, marginBottom: -8 },
+  todaysHint: { marginTop: 12 },
   container: { flex: 1 },
   content: { padding: SIDE_PADDING, paddingBottom: CONTENT_BOTTOM_EXTRA, alignItems: 'center' },
   contentInner: { width: '100%', maxWidth: CONTENT_MAX_WIDTH },

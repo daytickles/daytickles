@@ -50,6 +50,7 @@ import {
   loadMonthMoments, loadMonthTokens, loadNextReward, loadMomentsRange,
 } from '../lib/exploreCalendarData';
 import CornerNav from './CornerNav';
+import HintCard, { HINT_SPACING } from './HintCard';
 import WallpaperBackground from './WallpaperBackground';
 import ExploreCalendarDay from './ExploreCalendarDay';
 import ExploreCalendarResults from './ExploreCalendarResults';
@@ -707,6 +708,7 @@ export default function ExploreCalendar({ userId, weekStartDay = DEFAULT_WEEK_ST
             <Text style={styles.title} numberOfLines={1} accessibilityRole="header">Calendar</Text>
             <CornerNav style={styles.cornerNavInline} />
           </View>
+          <HintCard hintKey="calendar" userId={userId} mode="explore" style={HINT_SPACING} />
 
           {tab === 'week' && weekStart ? renderWeekHeader() : (
             <View style={styles.monthRow}>

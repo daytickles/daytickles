@@ -34,6 +34,7 @@ import { makePhotoTicklePublic, makePhotoTicklePrivate, deletePhotoTickleMedia }
 // TEMP Explore Calendar (closed testing) - remove before production.
 import { useExploreMode } from '../../lib/modeChoice';
 import ExploreCalendar from '../../components/ExploreCalendar';
+import HintCard, { HINT_SPACING } from '../../components/HintCard';
 
 // Indexed like Date.getDay() (0 = Sunday). The header is rotated to the
 // person's "Week starts on" setting (profiles.week_start_day, same 0-6
@@ -760,6 +761,7 @@ export default function Calendar() {
           <Text style={styles.title} numberOfLines={1}>Calendar</Text>
           <CornerNav style={styles.cornerNavInline} />
         </View>
+        <HintCard hintKey="calendar" userId={profile?.id} mode={exploreMode} style={HINT_SPACING} />
 
         <View style={styles.monthNavRow}>
           <TouchableOpacity onPress={() => goToMonth(-1)} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>

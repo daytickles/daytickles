@@ -462,6 +462,8 @@ export default function ExploreWeek({ userId, weekStartDay = DEFAULT_WEEK_START_
                 </Pressable>
               </View>
 
+              {/* One-time hint for the week strip (a later visit than the rings hint). */}
+              <HintCard hintKey="rhythm-weeks" userId={userId} mode="explore" style={styles.hint} />
               {strip.status !== 'error' && (
                 <View style={styles.strip}>
                   <Text style={styles.stripHeading} maxFontSizeMultiplier={1.3}>{STRIP_HEADING}</Text>

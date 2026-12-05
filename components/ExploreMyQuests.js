@@ -60,6 +60,7 @@ import { useGoalCap, goalLimitMessage } from '../lib/goalCap';
 import { RNR_SLOT_LABELS } from '../lib/rnrs';
 import { emptyPicks, picksFromItems } from '../lib/exploreHome';
 import ExploreTodayChips from './ExploreTodayChips';
+import HintCard, { HINT_SPACING } from './HintCard';
 
 // Quests' own row of tabs, in Today's order, in Today's chip style
 // (components/ExploreTodayChips.js). Rewards only while Tokens & Rewards
@@ -314,6 +315,7 @@ export default function ExploreMyQuests({
   return (
     <View style={styles.wrap}>
       <Text style={styles.heading} accessibilityRole="header" maxFontSizeMultiplier={1.3}>Tickle your Zest</Text>
+      <HintCard hintKey="quests-tab" userId={profile?.id} mode="explore" pointerAlign="left" style={HINT_SPACING} />
 
       <View style={styles.chipsRow}>
         <ExploreTodayChips selected={shown} onSelect={setChip} counts={chipCounts} chips={chips} />

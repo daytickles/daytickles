@@ -8,6 +8,7 @@ import { useAuth } from '../../contexts/AuthContext';
 import { C, accentFor, darken, withAlpha, NATURE_LABELS } from '../../lib/theme';
 // TEMP Explore wording - remove before production.
 import { useExploreMode } from '../../lib/modeChoice';
+import HintCard, { HINT_SPACING } from '../../components/HintCard';
 import { EXPLORE_VIBE_LABELS } from '../../lib/vibeProgress';
 import { localDateString, parseLocalDateString, toLocalDateString } from '../../lib/week';
 import { RNR_SLOTS, RNR_SLOT_LABELS, fetchMyTiles } from '../../lib/rnrs';
@@ -280,6 +281,7 @@ export default function RnrsPage() {
             <Text style={styles.title} accessibilityRole="header">Nudges & Notes</Text>
           </View>
           <Text style={styles.subtitle}>Plan a few small things for each part of your day.</Text>
+          <HintCard hintKey="nudges-notes" userId={userId} mode={exploreMode} style={HINT_SPACING} />
 
           <View style={styles.dayRow}>
             <TouchableOpacity

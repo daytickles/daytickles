@@ -720,6 +720,8 @@ export default function QuickQuest() {
 
         {renderMessage()}
 
+        {/* One-time hint, just above the buttons. */}
+        <HintCard hintKey="quick-quest-pick" userId={userId} mode={exploreMode} style={styles.pssstHint} />
         <View style={styles.buttons}>
           <PrimaryButton title="Give me a quest" onPress={handleGiveQuest} />
           <OutlineButton title="Notice three things (2 min)" onPress={handleNoticeThree} />
