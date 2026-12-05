@@ -91,9 +91,9 @@ import {
 import { useRnrDay } from '../lib/useRnrDay';
 import { RNR_SLOTS, RNR_SLOT_LABELS, addPlacement, removePlacement, fetchMyTiles } from '../lib/rnrs';
 import {
-  loadPins, savePins, unpinItem, placementTargetFor, findOpenPlacement,
+  loadPins, savePins, unpinItem, placementTargetFor,
   slotForNow, buildShelfItems,
-  ownIdOfPin, findOpenOwnPlacement, tickNote, noteReadToday,
+  ownIdOfPin,
 } from '../lib/explorePins';
 import {
   isSensePlacement, senseLabelFor, senseNameOfPlacement, senseIdeaParamFor, senseStarterKey, isDuplicatePlan,
@@ -258,17 +258,12 @@ function CardTop({ icon, kind, title, detail, tick }) {
 }
 
 // Today's Nudges & Notes chip: a flat labelled divider above each
-// non-empty group ("Pinned", "Morning", "Afternoon", "Evening", "Done"). The label
+// non-empty group ("Morning", "Afternoon", "Evening", "Done"). The label
 // is a header for TalkBack and carries the slot (the nudge cards no longer
-// show it); the pin icon and the hairline are hidden from TalkBack.
-function TodayDivider({ label, pinned }) {
+// show it); the hairline is hidden from TalkBack.
+function TodayDivider({ label }) {
   return (
     <View style={styles.todayDivider}>
-      {pinned && (
-        <View style={styles.todayDividerIcon} accessible={false} importantForAccessibility="no-hide-descendants">
-          <Ionicons name="pin-outline" size={16} color={TEXT} />
-        </View>
-      )}
       <Text style={styles.todayDividerText} accessibilityRole="header" maxFontSizeMultiplier={1.3}>{label}</Text>
       <View style={styles.todayDividerLine} accessible={false} importantForAccessibility="no" />
     </View>
@@ -753,7 +748,7 @@ export default function ExploreHome() {
   // read, then { items }. myTiles: the user's own tiles after a good read
   // (labels follow a rename; an archived tile's pin drops), null before
   // one or after a failed read (nothing is dropped then). pinBusyRef: pin
-  // ids with a use on its way (two quick taps make one placement).
+  // ids with a Quests switch on its way (two quick taps make one placement).
   // pinsRef: the latest pins, for the earn alert's buttons.
   const [pins, setPins] = useState(null);
   const [myTiles, setMyTiles] = useState(null);
@@ -1009,18 +1004,6 @@ export default function ExploreHome() {
     if (mountedRef.current) setOwnIdeas(Array.isArray(list) ? list : []);
   }
 
-  // Slice 2: a pinned Note's "Read": marks it read for today on this phone
-  // only, once a day. It counts toward nothing (no moment, ring, circle,
-  // calendar, chip, token, placement or server write).
-  function handleNoteRead(pin) {
-    if (!userId || !pin?.id || pinsRef.current === null) return;
-    const todayNow = localDateString(0);
-    if (noteReadToday(pinsRef.current, pin.id, todayNow)) return;
-    const next = tickNote(pinsRef.current, pin.id, todayNow);
-    setPins(next);
-    savePins(userId, next);
-  }
-
   // The user's own tiles (lib/rnrs.js, not archived). A failed read keeps
   // what was there, so no pin is dropped because of it.
   async function loadMyTilesNow() {
@@ -1101,85 +1084,6 @@ export default function ExploreHome() {
     } finally {
       pinBusyRef.current.delete(pin.id);
     }
-  }
-
-  // A pinned card's "Done" / "Again". Today is read at the tap. Today's
-  // open placement for this pin is used when there is one; otherwise a new
-  // one is added for today in the slot for the time of day (a nudge earns
-  // only when tokens are on and the pin was set to earn; a sense idea
-  // never). Then the existing steps: a nudge opens the Vibe pop-up
-  // (lib/useRnrDay.js requestDone, unchanged); a sense idea opens Try it
-  // with sensePlacement, as the planned idea's tick does. Not planIdea /
-  // isDuplicatePlan: a done sense idea must not block the next use.
-  async function runPin(pin) {
-    if (!userId || !pin?.id || pinBusyRef.current.has(pin.id)) return;
-    pinBusyRef.current.add(pin.id);
-    try {
-      const todayNow = localDateString(0);
-      // Slice 2: an own sense idea (see runOwnPin).
-      if (ownIdOfPin(pin.id)) {
-        await runOwnPin(pin, todayNow);
-        return;
-      }
-      let row = findOpenPlacement(day.placements, todayNow, pin.id);
-      if (!row) {
-        const { starterKey, tileId } = placementTargetFor(pin);
-        const earnsTokens = pin.kind === 'nudge' && tokensOn && pin.earns === true;
-        const { data, error } = await addPlacement(userId, {
-          planDate: todayNow, slot: slotForNow(new Date()), starterKey, tileId, earnsTokens,
-        });
-        if (error || !data) {
-          console.warn('ExploreHome: using a pin failed', error?.code || error?.message);
-          showSaveFailed();
-          return;
-        }
-        day.setPlacements((prev) => [...prev, data]);
-        row = data;
-      }
-      if (pin.kind === 'sense') {
-        router.push({
-          pathname: '/quick-quest',
-          params: { senseIdea: senseIdeaParamFor(row, planMap), sensePlacement: row.id },
-        });
-        return;
-      }
-      await day.requestDone(row);
-      loadWeekMoments();
-      loadRewardsNow();
-    } finally {
-      pinBusyRef.current.delete(pin.id);
-    }
-  }
-
-  // Slice 2: a pinned own sense idea. Today's open placement for THIS own
-  // idea (plan map) is used when there is one; otherwise a new one is added
-  // the way the Nudge pill's planIdea does it: starter_key
-  // 'sense-own-<sense>', earns_tokens false, and the own idea's id and
-  // words in this phone's plan map by the new placement id. Then Try it
-  // with sensePlacement. Called inside runPin's busy guard.
-  async function runOwnPin(pin, todayNow) {
-    const ownId = ownIdOfPin(pin.id);
-    const idea = (ownIdeas || []).find((o) => o && o.id === ownId);
-    if (!idea) return;
-    let row = findOpenOwnPlacement(day.placements, todayNow, ownId, planMap);
-    if (!row) {
-      const { data, error } = await addPlacement(userId, {
-        planDate: todayNow, slot: slotForNow(new Date()), starterKey: `sense-own-${idea.sense}`, tileId: null, earnsTokens: false,
-      });
-      if (error || !data) {
-        console.warn('ExploreHome: using a pin failed', error?.code || error?.message);
-        showSaveFailed();
-        return;
-      }
-      day.setPlacements((prev) => [...prev, data]);
-      if (data.id) {
-        const entry = { ownId, sense: idea.sense, text: idea.text };
-        setPlanMap((m) => ({ ...m, [data.id]: entry }));
-        rememberSensePlan(userId, { placementId: data.id, ...entry }).catch(() => {});
-      }
-      row = data;
-    }
-    router.push({ pathname: '/quick-quest', params: { senseIdea: ownId, sensePlacement: row.id } });
   }
 
   async function handleRefresh() {
@@ -1375,8 +1279,7 @@ export default function ExploreHome() {
   // Slice 3 (Pinned N&N's): pins are no longer cards on Today's. Every
   // nudge and Note planned for today shows as an ordinary card; a pin
   // shows on Today's only through what its Quests switch put on today
-  // (an ordinary placement or Note). pinnedItems stays [] here.
-  const pinnedItems = [];
+  // (an ordinary placement or Note).
   const todayGroups = orderTodayGroups(buildTodayGroups({
     placements: day.placements, trackers: loadedTrackers, goals: loadedGoals, picks: picks || null, planMap: livePlanMap,
   }), isTodayItemDone);
@@ -1569,85 +1472,8 @@ export default function ExploreHome() {
     );
   }
 
-  // A pinned nudge or sense idea: its words, "Any time" (and "<n> today"
-  // once used), a small filled tick once used today, and a "Done" pill
-  // that reads "Again" after the first use (R&R pill: 30dp, 7dp slop
-  // above and below, radius 15).
-  function renderPinned(item) {
-    const { pin, label, uses, detail } = item;
-    const again = uses > 0;
-    return (
-      <View key={item.id} style={styles.card}>
-        <CardTop
-          icon="pin-outline"
-          kind={pin.kind === 'sense' ? 'Pinned · Tickle your senses' : 'Pinned nudge'}
-          title={label}
-          detail={detail}
-          tick={(
-            <View style={styles.pinUseRow}>
-              {again && (
-                <View style={styles.pinDoneMark} accessible={false} importantForAccessibility="no-hide-descendants">
-                  <Ionicons name="checkmark" size={12} color={C.card} />
-                </View>
-              )}
-              <View style={styles.useWrap}>
-                <TouchableOpacity
-                  style={styles.usePill}
-                  hitSlop={PILL_HIT_SLOP}
-                  onPress={() => runPin(pin)}
-                  activeOpacity={0.7}
-                  accessibilityRole="button"
-                  accessibilityLabel={again ? `Use ${label} again` : `Use ${label}`}
-                >
-                  <Text style={styles.usePillText} maxFontSizeMultiplier={1.3} numberOfLines={1}>
-                    {again ? 'Again' : 'Done'}
-                  </Text>
-                </TouchableOpacity>
-              </View>
-            </View>
-          )}
-        />
-      </View>
-    );
-  }
-
-  // Slice 2: a pinned Note, in the Note card's dotted style: its copied
-  // words and a "Read" pill (R&R pill) that marks it read for today, once a
-  // day; then it reads "Read today" and does nothing. Counts toward nothing.
-  function renderPinnedNote(item) {
-    const { pin, label, read } = item;
-    return (
-      <View key={item.id} style={[styles.card, styles.noteCard]}>
-        <CardTop
-          icon="pin-outline"
-          kind="Pinned Note"
-          title={label}
-          tick={(
-            <View style={styles.useWrap}>
-              <TouchableOpacity
-                style={[styles.usePill, read && styles.usePillDisabled]}
-                hitSlop={PILL_HIT_SLOP}
-                onPress={read ? undefined : () => handleNoteRead(pin)}
-                activeOpacity={read ? 1 : 0.7}
-                accessibilityRole="button"
-                accessibilityState={{ disabled: !!read }}
-                accessibilityLabel={read ? `Read today: ${label}` : `Mark as read today: ${label}`}
-              >
-                <Text style={styles.usePillText} maxFontSizeMultiplier={1.3} numberOfLines={1}>
-                  {read ? 'Read today' : 'Read'}
-                </Text>
-              </TouchableOpacity>
-            </View>
-          )}
-        />
-      </View>
-    );
-  }
-
   function renderItem(item) {
-    if (item.type === 'divider') return <TodayDivider key={item.id} label={item.label} pinned={item.pinned} />;
-    if (item.type === 'pin' && item.pin.kind === 'note') return renderPinnedNote(item);
-    if (item.type === 'pin') return renderPinned(item);
+    if (item.type === 'divider') return <TodayDivider key={item.id} label={item.label} />;
     if (item.type === 'reward') return renderReward(item);
     if (item.type === 'note') return renderNote(item);
     if (item.type === 'nudge') return renderNudge(item);
@@ -1701,17 +1527,18 @@ export default function ExploreHome() {
   }
 
   function renderTodayTab() {
-    // Nudges & Notes: every pinned card (ticked ones last), then Morning,
+    // Nudges & Notes: Morning,
     // Afternoon, Evening (each slot's Notes, then its nudges, not ticked),
     // then Done (ticked Notes and nudges, same order), then the switched-on
     // Rewards. A divider sits above each non-empty section; none for an
     // empty one or the Rewards.
     if (shownChip === 'nudges') {
       const sections = [];
-      const sorted = todayNudgesNotesSections({ pinned: pinnedItems, nudges: todayGroups.nudges, notes: noteItems }, isTodayItemDone);
+      // No pinned list: pins are not cards on Today's (its section stays empty).
+      const sorted = todayNudgesNotesSections({ nudges: todayGroups.nudges, notes: noteItems }, isTodayItemDone);
       for (const s of sorted) {
-        if (s.key === 'pinned') sections.push({ type: 'divider', id: 'divider-pinned', label: 'Pinned', pinned: true });
-        else if (s.key === 'done') sections.push({ type: 'divider', id: 'divider-done', label: 'Done' });
+        if (s.key === 'pinned') continue;
+        if (s.key === 'done') sections.push({ type: 'divider', id: 'divider-done', label: 'Done' });
         else if (s.key) sections.push({ type: 'divider', id: `divider-${s.key}`, label: RNR_SLOT_LABELS[s.key] });
         // Under a Morning / Afternoon / Evening divider a Note leaves out its
         // slot word (the divider says it); in Done it keeps it.
@@ -2024,7 +1851,6 @@ const styles = StyleSheet.create({
   list: { gap: 10, marginTop: 12 },
   // The list's 10dp gap + 4 = 14dp above a divider; 10 - 2 = 8dp below.
   todayDivider: { flexDirection: 'row', alignItems: 'center', marginTop: 4, marginBottom: -2, marginHorizontal: 4 },
-  todayDividerIcon: { marginRight: 4 },
   todayDividerText: { fontSize: 14, fontWeight: '500', color: TEXT },
   todayDividerLine: { flex: 1, height: 1, backgroundColor: '#E3D6BF', marginLeft: 8 },
   card: {
@@ -2073,9 +1899,4 @@ const styles = StyleSheet.create({
   },
   usePillDisabled: { opacity: 0.45 },
   usePillText: { fontSize: 14, fontWeight: '700', color: CONTROL },
-  // Pins: the small filled tick (used today) beside the Done / Again pill.
-  pinUseRow: { flexDirection: 'row', alignItems: 'center', flexShrink: 0 },
-  pinDoneMark: {
-    width: 18, height: 18, borderRadius: 9, backgroundColor: CONTROL, alignItems: 'center', justifyContent: 'center',
-  },
 });
