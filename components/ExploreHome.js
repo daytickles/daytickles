@@ -114,7 +114,7 @@ import InviteThanksNotice from './InviteThanksNotice';
 import { TOURS } from '../lib/hints';
 import ExploreVarietySheet from './ExploreVarietySheet';
 import VibeProgressCircles from './VibeProgressCircles';
-import ExploreMyQuests, { rewardCostText, rewardShortText } from './ExploreMyQuests';
+import ExploreMyQuests, { rewardCostText } from './ExploreMyQuests';
 import ExploreTodayChips, { DEFAULT_TODAY_CHIP, todayChipOrDefault } from './ExploreTodayChips';
 import ExploreSenses from './ExploreSenses';
 import { sensesTriedOn, loadOwnIdeas } from '../lib/exploreSenses';
@@ -1337,21 +1337,20 @@ export default function ExploreHome() {
   }
 
   // A Reward: its icon, name and cost, and a "Use it" pill (R&R pill:
-  // 30dp, 7dp slop above and below, radius 15). Out of reach: the pill is
-  // off and the detail says how many more tokens. Every pill waits while
-  // a use is on its way.
+  // 30dp, 7dp slop above and below, radius 15). Only Rewards the balance
+  // covers are listed (buildTodayRewards). Every pill waits while a use
+  // is on its way.
   function renderReward(item) {
     const r = item.reward;
     const costText = rewardCostText(r.cost);
-    const detail = item.affordable ? costText : rewardShortText(item.short);
-    const disabled = !item.affordable || !!rewardsData.using;
+    const disabled = !!rewardsData.using;
     return (
       <View key={item.id} style={styles.card}>
         <CardTop
           icon={r.icon || 'gift-outline'}
           kind="Reward"
           title={r.label}
-          detail={detail}
+          detail={costText}
           tick={(
             <View style={styles.useWrap}>
               <TouchableOpacity
@@ -1361,7 +1360,7 @@ export default function ExploreHome() {
                 activeOpacity={disabled ? 1 : 0.7}
                 accessibilityRole="button"
                 accessibilityState={{ disabled }}
-                accessibilityLabel={item.affordable ? `Use ${r.label}, ${costText}` : `Use ${r.label}, ${costText}, ${detail}`}
+                accessibilityLabel={`Use ${r.label}, ${costText}`}
               >
                 <Text style={styles.usePillText} maxFontSizeMultiplier={1.3} numberOfLines={1}>Use it</Text>
               </TouchableOpacity>
@@ -1427,11 +1426,11 @@ export default function ExploreHome() {
   }
 
   function renderTodayTab() {
-    // Nudges & Notes: Morning,
+    // Nudges & Notes: first the switched-on Rewards the balance covers
+    // (never "done": they stay on top while the tokens last), then Morning,
     // Afternoon, Evening (each slot's Notes, then its nudges, not ticked),
-    // then Done (ticked Notes and nudges, same order), then the switched-on
-    // Rewards. A divider sits above each non-empty section; none for an
-    // empty one or the Rewards.
+    // then Done (ticked Notes and nudges, same order). A divider sits above
+    // each non-empty section; none for an empty one or the Rewards.
     if (shownChip === 'nudges') {
       const sections = [];
       // No pinned list: pins are not cards on Today's (its section stays empty).
@@ -1445,7 +1444,7 @@ export default function ExploreHome() {
         const underSlot = !!RNR_SLOT_LABELS[s.key];
         sections.push(...(underSlot ? s.items.map((it) => (it.type === 'note' ? { ...it, underSlot: true } : it)) : s.items));
       }
-      return renderTodayGroup([...sections, ...rewardItems]);
+      return renderTodayGroup([...rewardItems, ...sections]);
     }
     return renderTodayGroup(todayGroups[shownChip]);
   }
