@@ -1,6 +1,7 @@
 import { Modal, View, Text, StyleSheet, TouchableOpacity, ScrollView } from 'react-native';
 import { C } from '../lib/theme';
 import Button from './Button';
+import { FULL_USE_DAYS, NEVER_LIMITED_LINE } from '../lib/freemiumCaps';
 
 const FEATURES = [
   'Save the moments that made your day, and keep anything else from it as a Jot.',
@@ -59,6 +60,13 @@ export default function AboutModal({ visible, onClose, showGuideLink }) {
             <Text style={styles.body}>
               The Vibes count on your Home screen isn't there to judge — it's simply there to
               inspire you. Miss a day? Nothing happens.
+            </Text>
+
+            <Text style={styles.heading}>Free to start, no surprises</Text>
+            <Text style={styles.body}>
+              Everything in DayTickles is yours to use for your first {Math.round(FULL_USE_DAYS / 30)} months.
+              After that, a few things you add or give each week get gentle limits, shown in
+              Settings under Your plan. {NEVER_LIMITED_LINE}
             </Text>
 
             <Text style={styles.bodyEmphasis}>Your moments. Your pace. Your memories.</Text>

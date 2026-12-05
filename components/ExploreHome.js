@@ -111,6 +111,7 @@ import QuickTickleToast from './QuickTickleToast';
 import NatureIcon from './NatureIcon';
 import ExploreRing from './ExploreRing';
 import HintCard from './HintCard';
+import FullUseNotice from './FullUseNotice';
 import { TOURS } from '../lib/hints';
 import ExploreVarietySheet from './ExploreVarietySheet';
 import VibeProgressCircles, { stateLevel } from './VibeProgressCircles';
@@ -1571,6 +1572,8 @@ export default function ExploreHome() {
             <CornerNav style={styles.cornerNavInline} />
           </View>
 
+          <FullUseNotice profile={profile} style={styles.fullUseNotice} />
+
           {/* The E&E Home tour (components/HintCard.js, lib/hints.js
               TOURS['home-explore']): steps 1-3 above the ring and circles,
               step 4 above the Quick Tickle row. Only the current step shows. */}
@@ -1797,6 +1800,7 @@ const styles = StyleSheet.create({
 
   // Room above and below for the ring's and circles' shadows.
   topArea: { flexDirection: 'row', alignItems: 'center', marginTop: 12, paddingVertical: 4 },
+  fullUseNotice: { marginTop: 12, marginBottom: 0 },
   // The ring (112dp).
   ringColumn: { alignItems: 'center', flexShrink: 0 },
   circles: { flex: 1, marginLeft: 8 },

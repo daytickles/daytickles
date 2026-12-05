@@ -9,7 +9,7 @@ import { useAuth } from '../../contexts/AuthContext';
 import { C, ACCENT_THEMES, accentFor, darken, textOn, withAlpha, NATURE_ORDER } from '../../lib/theme';
 import { showAlert, showSaveFailed } from '../../lib/themedAlert';
 import { DEFAULT_WEEK_START_DAY } from '../../lib/week';
-import { allowedAccentThemeIds, alertCapBlocked, capFor } from '../../lib/freemiumCaps';
+import { allowedAccentThemeIds, alertCapBlocked, capFor, planStatus, planDateText, NEVER_LIMITED_LINE } from '../../lib/freemiumCaps';
 import { flagEmoji, countryNameFor } from '../../lib/country';
 import Button from '../../components/Button';
 import HomeGuide from '../../components/HomeGuide';
@@ -129,6 +129,20 @@ function questDiceLine(choice) {
     : (QUEST_KINDS.find((k) => k.key === choice.kind)?.label || '').toLowerCase();
   const length = choice.maxMinutes === QUEST_TIME_ANY ? 'any length' : `up to ${minutesLabel(choice.maxMinutes)}`;
   return `Straight to a quest: ${kind}, ${length}`;
+}
+
+// Settings > Account > Your plan: where this account stands
+// (lib/freemiumCaps.js planStatus).
+function planLine(profile) {
+  if (!profile) return '';
+  const st = planStatus(profile);
+  if (st.kind === 'paid') return 'Full use, with no limits. Thank you for supporting DayTickles.';
+  if (st.kind === 'full') {
+    return st.endsAt
+      ? `Full use until ${planDateText(st.endsAt)}. After that, a few things you add or give each week get gentle limits.`
+      : 'Full use for your first 3 months. After that, a few things you add or give each week get gentle limits.';
+  }
+  return `Gentle weekly limits since ${planDateText(st.since)}, on a few things you add or give.`;
 }
 
 export default function Settings() {
@@ -1430,6 +1444,11 @@ export default function Settings() {
       </SettingsSection>
 
       <SettingsSection title="Account" open={!!openSections.account} onToggle={() => toggleSection('account')}>
+        <Text style={styles.planTitle}>Your plan</Text>
+        <Text style={styles.planText}>{planLine(profile)}</Text>
+        <Text style={styles.explainerText}>{NEVER_LIMITED_LINE}</Text>
+        <View style={styles.spacer} />
+
         <Button title="Backup & Restore Photos" onPress={() => router.push('/photo-backup')} variant="secondary" />
         <Text style={styles.explainerText}>
           Save your Tickle Pics and private photos to a file, so you don't lose them if you switch devices.
@@ -1563,6 +1582,8 @@ const styles = StyleSheet.create({
   },
   countryValue: { fontSize: 15, color: C.text },
   explainerText: { fontSize: 12, color: C.subtext, lineHeight: 16 },
+  planTitle: { fontSize: 15, fontWeight: '700', color: C.text, marginBottom: 4 },
+  planText: { fontSize: 14, color: C.text, lineHeight: 20, marginBottom: 4 },
   spacer: { height: 12 },
   // Between two stacked buttons: 14, so their 7dp tap-area slops
   // (lib/buttonSize.js) meet without overlapping.

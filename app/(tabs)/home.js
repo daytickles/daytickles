@@ -32,6 +32,7 @@ import WallpaperBackground from '../../components/WallpaperBackground';
 // TEMP R&R Pssst! pill (closed testing) - remove before production.
 import ReflectPssstPill from '../../components/ReflectPssstPill';
 import HintCard from '../../components/HintCard';
+import FullUseNotice from '../../components/FullUseNotice';
 import { setHintsPaused, TOURS } from '../../lib/hints';
 // TEMP mode choice (mockup M1) - remove before production.
 import { needsModeChoice, useExploreMode } from '../../lib/modeChoice';
@@ -1994,6 +1995,8 @@ export default function Home() {
             </Text>
           </View>
         )}
+
+        <FullUseNotice profile={profile} />
 
         {showReturnedMessage && (
           <TouchableOpacity
