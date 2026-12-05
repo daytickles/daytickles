@@ -6,7 +6,8 @@
 //   outer -- five senses (See, Hear, Smell, Taste, Touch). An arc is drawn
 //            in its sense colour (flat) when `senses` has it on, else
 //            unlit. Explore Home passes the senses with a Try it today.
-//   inner -- the three Vibes (Grin, Give, Glow). Each arc fills from its
+//   inner -- the three Vibes. Grin is the BOTTOM arc (a smile), Give the
+//            top-right one, Glow the top-left one (ARC_VIBE). Each arc fills from its
 //            start, in the Vibe colour over a track, by that Vibe's
 //            progress (lib/vibeProgress.js vibeFraction). 1 = target
 //            reached. A vibe with `sweep` ({ id, from }) sweeps its arc
@@ -75,6 +76,10 @@ const INNER_R = 34;
 const SENSE_UNLIT = '#E3D6BF';
 const VIBE_TRACK = '#E8DCC8';
 const VIBE_COUNT = 3;
+// Which Vibe (index into `vibes`: 0 Grin, 1 Give, 2 Glow) each inner arc
+// shows. Arcs run clockwise from the top: 0 top-right, 1 bottom, 2
+// top-left. Grin on the bottom arc reads as a smile (2026-12-05).
+export const ARC_VIBE = [1, 0, 2];
 
 // The gap you see between arcs, in degrees. Round caps reach half a stroke
 // past each end of a path, so the path itself leaves the visible gap plus
@@ -463,7 +468,7 @@ export default function ExploreRing({ vibes, senses: sensesProp, variety, pulse,
                 />
               );
             }
-            const v = vibes[t.index];
+            const v = vibes[ARC_VIBE[t.index]];
             const fraction = Math.max(0, Math.min(1, v?.fraction || 0));
             // Optional sweep ({ id, from }) after a log: only upwards.
             const sweepFrom = v?.sweep ? Math.max(0, Math.min(1, v.sweep.from || 0)) : null;
