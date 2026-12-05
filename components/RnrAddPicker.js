@@ -10,6 +10,7 @@ import {
 } from '../lib/rnrs';
 import { BUTTON_HEIGHT, BUTTON_HIT_SLOP, BUTTON_RADIUS } from '../lib/buttonSize';
 import { NOTE_MAX } from '../lib/rnrNotes';
+import { alertCapBlocked, checkAndConsumeWeeklyCap } from '../lib/freemiumCaps';
 
 // The Note counter shows from this many characters on.
 const NOTE_COUNTER_FROM = 180;
@@ -100,6 +101,18 @@ export default function RnrAddPicker({ slot, onAdd, onClose, onAddNote }) {
     const label = newLabel.trim();
     if (!label || creating) return;
     setCreating(true);
+    // Weekly allowance for new Nudges (lib/freemiumCaps.js). If the
+    // count can't be read, don't stand in the way.
+    try {
+      const block = await checkAndConsumeWeeklyCap(profile, 'nudgesAdded');
+      if (block.blocked) {
+        setCreating(false);
+        alertCapBlocked(block, profile);
+        return;
+      }
+    } catch (err) {
+      console.warn('RnrAddPicker: nudge allowance check failed', err);
+    }
     const { data, error } = await createTile(userId, label);
     setCreating(false);
     if (error || !data) {

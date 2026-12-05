@@ -27,6 +27,7 @@ import Button from '../components/Button';
 import WallpaperBackground from '../components/WallpaperBackground';
 import TrackerControl from '../components/TrackerControl';
 import { useExploreMode } from '../lib/modeChoice';
+import { capFor, capBlockedMessage } from '../lib/freemiumCaps';
 
 const METHODS = [
   { id: 'words', title: 'Words', sub: TRACKER_WORDS.join(', ') },
@@ -90,6 +91,12 @@ export default function NewTracker() {
     if (!userId || !name.trim() || saving) return;
     if (existing != null && existing >= TRACKER_LIMIT) {
       setStatus(TRACKER_LIMIT_MESSAGE);
+      return;
+    }
+    // Gentle limit after full use (lib/freemiumCaps.js).
+    const trackerCap = capFor(profile, 'trackers');
+    if (existing != null && existing >= trackerCap) {
+      setStatus(capBlockedMessage({ feature: 'trackers', cap: trackerCap }, profile).message);
       return;
     }
     setStatus('');

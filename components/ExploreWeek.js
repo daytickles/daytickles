@@ -55,6 +55,9 @@ import Svg, { Path } from 'react-native-svg';
 import { Ionicons } from '@expo/vector-icons';
 import { useFocusEffect } from 'expo-router';
 import HintCard from './HintCard';
+import { useAuth } from '../contexts/AuthContext';
+import { earlierWeeksLocked } from '../lib/freemiumCaps';
+import { showAlert } from '../lib/themedAlert';
 import { useBottomTabBarHeight } from '@react-navigation/bottom-tabs';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { C } from '../lib/theme';
@@ -128,6 +131,8 @@ export function legendA11y() {
 }
 export const BACK_TO_THIS_WEEK = 'Back to this week';
 export const STRIP_HEADING = 'Recent weeks';
+export const EARLIER_LOCKED_TITLE = 'Earlier weeks';
+export const EARLIER_LOCKED_LINE = 'With the gentle limits, Rhythm shows this week. All your earlier weeks are still in your Calendar.';
 // Gap between the strip's small rings.
 const STRIP_GAP = 8;
 const STRIP_MAX = 56;
@@ -245,6 +250,9 @@ export default function ExploreWeek({ userId, weekStartDay = DEFAULT_WEEK_START_
   const [selected, setSelected] = useState(null);
   // Weeks from the current one: 0 = this week, -1 = last week, ... (never > 0).
   const [offset, setOffset] = useState(0);
+  // Gentle limits (lib/freemiumCaps.js): this week only, no strip.
+  const { profile } = useAuth();
+  const locked = earlierWeeksLocked(profile);
   // A late answer from an older read is dropped.
   const requestRef = useRef(0);
 
@@ -375,12 +383,12 @@ export default function ExploreWeek({ userId, weekStartDay = DEFAULT_WEEK_START_
           <View style={styles.weekRow}>
             <TouchableOpacity
               style={styles.arrow}
-              onPress={() => goToWeek(offset - 1)}
+              onPress={locked ? () => showAlert(EARLIER_LOCKED_TITLE, EARLIER_LOCKED_LINE) : () => goToWeek(offset - 1)}
               activeOpacity={0.7}
               accessibilityRole="button"
-              accessibilityLabel="Previous week"
+              accessibilityLabel={locked ? 'Previous week, locked: see why' : 'Previous week'}
             >
-              <Ionicons name="chevron-back" size={22} color={CONTROL} />
+              <Ionicons name={locked ? 'lock-closed-outline' : 'chevron-back'} size={locked ? 18 : 22} color={CONTROL} />
             </TouchableOpacity>
             <Text
               style={styles.range}
@@ -401,7 +409,7 @@ export default function ExploreWeek({ userId, weekStartDay = DEFAULT_WEEK_START_
               <Ionicons name="chevron-forward" size={22} color={CONTROL} />
             </TouchableOpacity>
           </View>
-          {offset < 0 && (
+          {offset < 0 && !locked && (
             <TouchableOpacity
               style={styles.backLink}
               onPress={() => goToWeek(0)}
@@ -463,8 +471,8 @@ export default function ExploreWeek({ userId, weekStartDay = DEFAULT_WEEK_START_
               </View>
 
               {/* One-time hint for the week strip (a later visit than the rings hint). */}
-              <HintCard hintKey="rhythm-weeks" userId={userId} mode="explore" style={styles.hint} />
-              {strip.status !== 'error' && (
+              {!locked && <HintCard hintKey="rhythm-weeks" userId={userId} mode="explore" style={styles.hint} />}
+              {strip.status !== 'error' && !locked && (
                 <View style={styles.strip}>
                   <Text style={styles.stripHeading} maxFontSizeMultiplier={1.3}>{STRIP_HEADING}</Text>
                   {stripWeeks ? (
