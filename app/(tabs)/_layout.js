@@ -103,13 +103,6 @@ export default function TabsLayout() {
           }}
         />
         <Tabs.Screen
-          name="founding-member"
-          options={{
-            title: 'Home',
-            href: null,
-          }}
-        />
-        <Tabs.Screen
           name="settings"
           options={{
             title: 'Settings',

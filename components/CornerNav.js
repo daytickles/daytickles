@@ -13,8 +13,7 @@ import { useExploreMode } from '../lib/modeChoice';
 // neighbouring icons' tap areas meet without overlapping.
 const TOP_BAR_HIT_SLOP = { top: 12, bottom: 12, left: 8, right: 8 };
 
-// Shared Calendar / Weekly Summary / Notifications / Founding Member /
-// Settings row, rendered identically at the top of the tab screens (Home,
+// Shared Calendar / Weekly Summary / Notifications / Settings row, rendered identically at the top of the tab screens (Home,
 // Tickle Stash, Tickle Pics, Calendar) and the Routines and Reminders
 // page. These used to live only in Home's own header row; now that the
 // other screens are peer tabs rather than screens only reached via Home,

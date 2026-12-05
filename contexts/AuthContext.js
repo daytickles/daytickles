@@ -24,12 +24,6 @@ const RENDER_RELEVANT_FIELDS = [
   'subscription_expires_at',
   'trial_started_at',
   'week_start_day',
-  'is_founding_member',
-  'founding_member_number',
-  'founding_member_taking_part',
-  'founding_member_reminders_enabled',
-  'founding_member_failure_message_seen',
-  'founding_member_reminder_dismissed_at',
   'referral_code',
   'full_use_until',
   'invited_by',
@@ -150,7 +144,7 @@ export function AuthProvider({ children }) {
   // previously a plain function, recreated on every AuthProvider
   // re-render (i.e. every single profile update, including its own).
   // Any consumer with this in a useCallback/effect dependency array
-  // (e.g. founding-member.js's load()) would get spuriously re-created
+  // (any load() in a useFocusEffect) would get spuriously re-created
   // -- and re-fired, if wired into a useFocusEffect -- on every
   // refresh, not just when session truly changes.
   const refreshProfile = useCallback(async () => {
