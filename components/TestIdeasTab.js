@@ -11,8 +11,11 @@
 // 0071 -- feedback_day_messages -- dropped by a later migration).
 //
 // useTestIdeas() (called once, in the tabs layout) loads today's ideas:
-// when the user is known, whenever the app comes back to the front, and
-// each time the sheet opens. The button shows only while there are
+// when the user is known, whenever the app comes back to the front, when
+// the mode changes, and each time the sheet opens. Only the ideas for the
+// phone's current mode show (feedback_tasks.mode, migration 0090):
+// 'reflect' ideas in R&R, 'explore' ideas in E&E, and ideas with no mode
+// in both. The button shows only while there are
 // ideas today -- for a non-tester, a day without ideas or a failed load
 // the bar keeps its four icons. Answers save on every tap (optimistic),
 // only ever to the tester's own feedback_answers rows; never to profiles.
@@ -24,6 +27,7 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { fetchTodayTasks, fetchTodayMessage, saveAnswer } from '../lib/testerFeedback';
+import { readExploreMode, useExploreMode } from '../lib/modeChoice';
 import { C, withAlpha } from '../lib/theme';
 
 // Deliberately not a theme token -- this button should read as "not part
@@ -35,6 +39,11 @@ const ANSWERS = [
   { value: 'problem', label: 'Problem' },
   { value: 'skipped', label: "Didn't try" },
 ];
+
+// Pure: the ideas a phone in `mode` ('reflect' | 'explore') shows.
+export function ideasForMode(rows, mode) {
+  return (rows || []).filter((r) => !r.mode || r.mode === mode);
+}
 
 // The note box sits this far below the top of the visible list when it
 // is scrolled into view for the keyboard.
@@ -74,6 +83,8 @@ export function useTestIdeas(userId) {
   const sentNote = useRef(new Map());
   // Which note box has focus (task id), for choose().
   const focusedNote = useRef(null);
+  // The phone's mode, re-read on focus; a change re-loads (below).
+  const modeNow = useExploreMode(userId);
 
   const load = useCallback(() => {
     if (!userId) {
@@ -89,11 +100,13 @@ export function useTestIdeas(userId) {
       if (mSeq === messageSeq.current) setMessage(text);
     });
     const seq = ++loadSeq.current;
-    fetchTodayTasks().then((rows) => {
+    // The mode is read fresh with the ideas, so a load never filters by
+    // a stale one.
+    Promise.all([fetchTodayTasks(), readExploreMode(userId)]).then(([rows, mode]) => {
       if (seq !== loadSeq.current) return;
       setTasks((prev) => {
         const byId = new Map(prev.map((t) => [t.id, t]));
-        return rows.map((r) => {
+        return ideasForMode(rows, mode).map((r) => {
           const local = byId.get(r.id);
           // A save still queued for this task wins over the server copy,
           // which may predate it.
@@ -114,6 +127,11 @@ export function useTestIdeas(userId) {
     });
     return () => sub.remove();
   }, [load]);
+
+  // The mode changed (or was first read): load that mode's ideas.
+  useEffect(() => {
+    if (modeNow !== 'unknown') load();
+  }, [modeNow, load]);
 
   // No ideas any more (a new day, or signed out): close the sheet.
   useEffect(() => {
