@@ -72,7 +72,7 @@ import { useBottomTabBarHeight } from '@react-navigation/bottom-tabs';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAuth } from '../contexts/AuthContext';
 import { supabase } from '../lib/supabase';
-import { C, withAlpha, NATURE_ORDER, NATURE_LABELS } from '../lib/theme';
+import { C, withAlpha } from '../lib/theme';
 import { showSaveFailed, showAlert } from '../lib/themedAlert';
 import { localDateString, currentWeekStartISO, currentWeekStartDate, DEFAULT_WEEK_START_DAY } from '../lib/week';
 import { loadMomentsRange } from '../lib/exploreCalendarData';
@@ -81,7 +81,6 @@ import {
   allFiveLit, celebrateNow, reminderNow, REMINDER_GAP_MS, varietyCount,
 } from '../lib/exploreMoments';
 import { listRecentGoalLogs } from '../lib/goalLogs';
-import { insertQuickTickle, forgetQuickTickle } from '../lib/quickTickle';
 import { fetchTokenBalance, fetchWishlistItems, redeemWishlistItem } from '../lib/tokens';
 import { removeUntouchedQuickNote, exploreUndoNote } from '../lib/exploreNudgeUntick';
 import {
@@ -108,14 +107,13 @@ import WallpaperBackground from './WallpaperBackground';
 import TrackerControl from './TrackerControl';
 import QuickTicklePopover from './QuickTicklePopover';
 import QuickTickleToast from './QuickTickleToast';
-import NatureIcon from './NatureIcon';
 import ExploreRing from './ExploreRing';
 import HintCard from './HintCard';
 import FullUseNotice from './FullUseNotice';
 import InviteThanksNotice from './InviteThanksNotice';
 import { TOURS } from '../lib/hints';
 import ExploreVarietySheet from './ExploreVarietySheet';
-import VibeProgressCircles, { stateLevel } from './VibeProgressCircles';
+import VibeProgressCircles from './VibeProgressCircles';
 import ExploreMyQuests, { rewardCostText, rewardShortText } from './ExploreMyQuests';
 import ExploreTodayChips, { DEFAULT_TODAY_CHIP, todayChipOrDefault } from './ExploreTodayChips';
 import ExploreSenses from './ExploreSenses';
@@ -177,6 +175,8 @@ const TABS = [
 // shared file isn't touched): 30dp, and 7dp of hitSlop above and below
 // for a 44dp tap.
 const PILL_HEIGHT = 30;
+// Side padding inside the nav card (tabs + chips).
+const NAV_CARD_PADDING_X = 8;
 const PILL_HIT_SLOP = { top: 7, bottom: 7 };
 
 function TabBar({ tab, onChange }) {
@@ -555,9 +555,6 @@ export default function ExploreHome() {
       setMomentsState((prev) => (prev === 'loaded' ? 'loaded' : 'error'));
       return;
     }
-    // Which read these moments came from (tap-to-log's sweep waits for
-    // the read that follows its log; the ref is declared with that code).
-    loadedMomentsRequestRef.current = request;
     setWeekMoments(moments);
     setMomentsState('loaded');
   }, [userId, weekStartDay]);
@@ -633,10 +630,6 @@ export default function ExploreHome() {
         setGoalToast(null);
         setPlanToast(null);
         setRewardToast(null);
-        // Tap to log: no toast or sweep left over on return.
-        setQuickToast(null);
-        pendingSweepRef.current = null;
-        setVibeSweep(null);
       };
     }, [loadEntries, reloadDay, loadTrackers, loadPicksNow, loadGoals, loadGoalLogs, loadWeekMoments, dismissNote])
   );
@@ -648,7 +641,6 @@ export default function ExploreHome() {
     if (day.noteToast) {
       setGoalToast(null);
       setPlanToast(null);
-      setQuickToast(null);
       setRewardToast(null);
       lastNoteRef.current = { id: day.noteToast.id, placementId: day.noteToast.placementId };
     }
@@ -690,45 +682,11 @@ export default function ExploreHome() {
   const planBusyRef = useRef(false);
   const [planToast, setPlanToast] = useState(null);
 
-  // --- Tap to log on Grin / Give / Glow ---------------------------------
-  // After every other hook, so their order is unchanged. A tap on a Vibe
-  // circle logs one plain Quick Tickle (lib/quickTickle.js, private, today,
-  // no text, no token); it is a moment (lib/exploreMoments.js
-  // quick_tickle), so the moments reload moves the circle and the ring.
-  // quickToast: { id, label } for "Logged to Grin" (Undo, no Tickle it),
-  // or null. quickBusyRef: a log on its way (a double tap logs once).
-  // pendingSweepRef: { key, fromState, fromFraction, request } before a
-  // log, waiting for the moments read that follows it (request).
-  // vibeSweep: { id, key, fromState, fromFraction } while a RISE from that
-  // log is shown; any later read, Undo or leaving Home clears it, so
-  // nothing else ever animates. With reduce motion no sweep is set.
-  const [quickToast, setQuickToast] = useState(null);
-  const quickBusyRef = useRef(false);
-  const pendingSweepRef = useRef(null);
-  const loadedMomentsRequestRef = useRef(0);
-  const [vibeSweep, setVibeSweep] = useState(null);
+  // False once Home unmounts (late answers are dropped).
   const mountedRef = useRef(true);
   useEffect(() => () => {
     mountedRef.current = false;
   }, []);
-  useEffect(() => {
-    const pending = pendingSweepRef.current;
-    if (pending && loadedMomentsRequestRef.current < pending.request) return;
-    pendingSweepRef.current = null;
-    if (!pending) {
-      setVibeSweep(null);
-      return;
-    }
-    const entriesNow = momentsToVibeEntries(weekMoments);
-    const countsNow = vibeCounts(entriesNow, weekStartDay, localDateString(0));
-    const stateNow = vibeState(pending.key, profile, entriesNow, countsNow);
-    const rose = stateLevel(stateNow) > stateLevel(pending.fromState);
-    setVibeSweep(rose ? {
-      id: pending.request, key: pending.key, fromState: pending.fromState, fromFraction: pending.fromFraction,
-    } : null);
-    // Only a new moments answer decides.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [weekMoments]);
 
   // --- Rewards (the Reward List) on Today's ------------------------------
   // After every other hook, so their order is unchanged. Only while Tokens
@@ -831,7 +789,6 @@ export default function ExploreHome() {
       clearNoteToast();
       setGoalToast(null);
       setPlanToast(null);
-      setQuickToast(null);
       setRewardToast({
         id: `${Date.now()}`,
         label: reward.label,
@@ -839,59 +796,6 @@ export default function ExploreHome() {
       });
     }
     loadRewardsNow();
-  }
-
-  // label (optional): the toast's name, e.g. the Quick Vibe row's
-  // "Made me smile"; the circles leave it out (Grin / Give / Glow).
-  async function logVibe(key, label) {
-    if (!userId || quickBusyRef.current) return;
-    quickBusyRef.current = true;
-    // The circle and arc before this log (for the sweep's start).
-    const entriesBefore = momentsToVibeEntries(weekMoments);
-    const countsBefore = vibeCounts(entriesBefore, weekStartDay, localDateString(0));
-    const fromState = vibeState(key, profile, entriesBefore, countsBefore);
-    const fromFraction = vibeFraction(key, profile, entriesBefore, countsBefore);
-    const canSweep = momentsState === 'loaded';
-    const [{ data, error }, reduceMotion] = await Promise.all([
-      insertQuickTickle(userId, key, 'id, tickle_nature'),
-      Promise.resolve(AccessibilityInfo.isReduceMotionEnabled?.()).then((on) => !!on, () => false),
-    ]);
-    quickBusyRef.current = false;
-    if (!mountedRef.current) return;
-    if (error || !data) {
-      console.warn('ExploreHome: Quick Tickle failed', error?.code || error?.message);
-      showSaveFailed();
-      return;
-    }
-    // Only one toast at a time: this one replaces the others.
-    clearNoteToast();
-    setGoalToast(null);
-    setPlanToast(null);
-    setRewardToast(null);
-    setQuickToast({ id: data.id, label: label || EXPLORE_VIBE_LABELS[key] });
-    pendingSweepRef.current = canSweep && !reduceMotion
-      ? { key, fromState, fromFraction, request: momentsRequestRef.current + 1 }
-      : null;
-    loadWeekMoments();
-  }
-
-  // Undo: deletes just that row by id, as Home's Quick Tickle Undo does,
-  // and drops back with no sweep.
-  async function quickUndo() {
-    const toast = quickToast;
-    if (!toast) return;
-    setQuickToast(null);
-    pendingSweepRef.current = null;
-    setVibeSweep(null);
-    const { error } = await supabase.from('tickle_entries').delete().eq('id', toast.id);
-    if (!mountedRef.current) return;
-    if (error) {
-      showSaveFailed();
-    } else {
-      AccessibilityInfo.announceForAccessibility('Removed');
-      forgetQuickTickle(toast.id);
-    }
-    loadWeekMoments();
   }
 
   async function loadSensePlanNow() {
@@ -903,7 +807,6 @@ export default function ExploreHome() {
   function showPlanToast(slot) {
     clearNoteToast();
     setGoalToast(null);
-    setQuickToast(null);
     setRewardToast(null);
     setPlanToast({ id: `${Date.now()}`, label: RNR_SLOT_LABELS[slot] });
   }
@@ -1117,7 +1020,6 @@ export default function ExploreHome() {
     }
     clearNoteToast();
     setPlanToast(null);
-    setQuickToast(null);
     setRewardToast(null);
     setGoalToast({ id: data.id, label: EXPLORE_VIBE_LABELS[nature] });
     loadEntries();
@@ -1200,8 +1102,6 @@ export default function ExploreHome() {
     // noTarget keeps it out of the ring's "targets reached" label. Its
     // circle stays empty (vibeState: nothing to reach).
     ...(profile && hasNoTarget(key, profile) ? { fraction: counts.week[key] > 0 ? 1 : 0, noTarget: true } : {}),
-    // Tap to log: the arc sweeps up with its circle (a rise only).
-    ...(vibeSweep?.key === key ? { sweep: { id: vibeSweep.id, from: vibeSweep.fromFraction } } : {}),
   }));
   // TEMP Explore Pssst! steps: the fourth circle shows 0 to 3, the moments
   // tagged Pssst! saved today (the same `today` as the Vibe circles, so it
@@ -1227,10 +1127,8 @@ export default function ExploreHome() {
       color: VIBE_COLOURS[key],
       icon: VIBE_ICONS[key],
       state: vibeState(key, profile, vibeEntries, counts),
-      // No tap to log and no "+" (removed 2026-12-05): the Quick Vibe row
-      // under "Quick Tickle" does that now. A log there still sweeps this
-      // circle up (fill).
-      ...(vibeSweep?.key === key ? { fill: { id: vibeSweep.id, from: vibeSweep.fromState } } : {}),
+      // No tap to log (removed 2026-12-05) and no Quick Tickle row
+      // (removed 2026-12-06: E&E is about doing things).
     })),
     {
       key: 'wildcard',
@@ -1577,9 +1475,9 @@ export default function ExploreHome() {
           <InviteThanksNotice profile={profile} style={styles.fullUseNotice} />
 
           {/* The E&E Home tour (components/HintCard.js, lib/hints.js
-              TOURS['home-explore']): steps 1-3 above the ring and circles,
-              step 4 above the Quick Tickle row. Only the current step shows. */}
-          {TOURS['home-explore'].steps.slice(0, 3).map((key) => (
+              TOURS['home-explore']): its three steps above the ring and
+              circles. Only the current step shows. */}
+          {TOURS['home-explore'].steps.map((key) => (
             <HintCard
               key={key}
               hintKey={key}
@@ -1617,68 +1515,42 @@ export default function ExploreHome() {
             <Text style={styles.quiet}>Couldn't load your moments — please try again later.</Text>
           )}
 
-          {/* "Quick Tickle" (was "Tickle your day"): the same heading look as Quests' "Tickle your Zest" and Sense's "Tickle your senses". */}
-          <Text style={styles.todayHeading} accessibilityRole="header" maxFontSizeMultiplier={1.3}>Quick Tickle</Text>
-          <HintCard
-            hintKey="home-e-quick-tickle"
-            tourKey="home-explore"
-            userId={userId}
-            mode="explore"
-            pointer="down"
-            style={styles.quickVibeHint}
-          />
-          {/* Quick Vibe row: three permanent buttons, one tap logs a Quick
-              Tickle with that Vibe (logVibe; the circles no longer log).
-              Above the tabs, so on every tab; not in the chip counts. */}
-          <View style={styles.quickVibeRow}>
-            {NATURE_ORDER.map((key) => (
+          {/* One-time hint for Today's list (a later visit than the tour),
+              above the nav card, pointing down at it. */}
+          {tab === 'today' && (
+            <HintCard hintKey="todays-list" userId={userId} mode="explore" pointerAlign="left" style={styles.todaysHint} />
+          )}
+          {/* The two nav rows (tabs + dice, and on Today's the chips) on
+              Settings' tinted card. */}
+          <View style={[styles.navCard, tab === 'today' && styles.navCardToday]}>
+            <View style={[styles.tabRow, tab === 'today' && styles.tabRowToday]}>
+              <TabBar tab={tab} onChange={setTab} />
+              {/* The dice: a Quick Quest. */}
               <TouchableOpacity
-                key={key}
-                style={styles.quickVibePill}
-                onPress={() => logVibe(key, NATURE_LABELS[key])}
+                style={styles.dice}
+                onPress={() => router.push('/quick-quest')}
                 activeOpacity={0.7}
                 accessibilityRole="button"
-                accessibilityLabel={`Log ${NATURE_LABELS[key]}. A quick Tickle, no writing.`}
+                accessibilityLabel="Quick Quest: a small thing to try"
               >
-                <View style={[styles.quickVibeDot, { backgroundColor: VIBE_COLOURS[key] }]}>
-                  <NatureIcon nature={key} size={15} color="#FFFFFF" />
+                {/* R&R's 30dp round dice as a flat outline circle, in a
+                    44 x 44 touch area. */}
+                <View style={styles.diceCircle}>
+                  <Ionicons name="dice-outline" size={16} color={CONTROL} />
                 </View>
-                <Text
-                  style={[styles.quickVibeText, { color: VIBE_COLOURS[key] }]}
-                  numberOfLines={2}
-                  maxFontSizeMultiplier={1.3}
-                >
-                  {NATURE_LABELS[key]}
-                </Text>
               </TouchableOpacity>
-            ))}
-          </View>
+            </View>
 
-          <View style={[styles.tabRow, tab === 'today' && styles.tabRowToday]}>
-            <TabBar tab={tab} onChange={setTab} />
-            {/* The dice: a Quick Quest. */}
-            <TouchableOpacity
-              style={styles.dice}
-              onPress={() => router.push('/quick-quest')}
-              activeOpacity={0.7}
-              accessibilityRole="button"
-              accessibilityLabel="Quick Quest: a small thing to try"
-            >
-              {/* R&R's 30dp round dice as a flat outline circle, in a
-                  44 x 44 touch area. */}
-              <View style={styles.diceCircle}>
-                <Ionicons name="dice-outline" size={16} color={CONTROL} />
-              </View>
-            </TouchableOpacity>
+            {tab === 'today' && (
+              <ExploreTodayChips
+                selected={shownChip}
+                onSelect={setTodayChip}
+                counts={chipCounts}
+                inset={NAV_CARD_PADDING_X}
+                hairline={false}
+              />
+            )}
           </View>
-
-          {tab === 'today' && (
-            <>
-              {/* One-time hint for Today's list (a later visit than the tour). */}
-              <HintCard hintKey="todays-list" userId={userId} mode="explore" pointerAlign="left" style={styles.todaysHint} />
-              <ExploreTodayChips selected={shownChip} onSelect={setTodayChip} counts={chipCounts} />
-            </>
-          )}
 
           {tab === 'today' && renderTodayTab()}
           {tab === 'quests' && (
@@ -1742,14 +1614,6 @@ export default function ExploreHome() {
         onTimeout={() => setPlanToast(null)}
         style={[styles.noteToast, styles.planToast, { bottom: tabBarHeight + 12 }]}
       />
-      {/* A Vibe circle tapped: "Logged to Grin" with Undo, no Tickle it,
-          flat. */}
-      <QuickTickleToast
-        toast={quickToast}
-        onUndo={quickUndo}
-        onTimeout={() => setQuickToast(null)}
-        style={[styles.noteToast, styles.quickLogToast, { bottom: tabBarHeight + 12 }]}
-      />
       {/* A Reward used: "Used <name>" (or "Not enough tokens right now."),
           no Undo (there is no refund), no Tickle it, flat. */}
       <QuickTickleToast
@@ -1790,7 +1654,6 @@ const styles = StyleSheet.create({
   // "Quick Tickle" heading (which pulls the row up by 10), Today's above
   // the chips.
   homeHint: { marginTop: 12 },
-  quickVibeHint: { marginTop: 18, marginBottom: -8 },
   todaysHint: { marginTop: 12 },
   container: { flex: 1 },
   content: { padding: SIDE_PADDING, paddingBottom: CONTENT_BOTTOM_EXTRA, alignItems: 'center' },
@@ -1811,28 +1674,21 @@ const styles = StyleSheet.create({
 
   // The tabs' pill fills the row; the dice (44 x 44 touch, 30dp circle)
   // sits at its right end.
-  tabRow: { flexDirection: 'row', alignItems: 'center', marginTop: 12, marginBottom: 12, gap: 4 },
+  tabRow: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   // On Today's the chips tuck up under the tabs: the chips' 14dp of tap
   // room above them (ExploreTodayChips SLOP_ABOVE) overlaps the tab row's
   // own 7dp below the pills, leaving 14dp between pills and chips. Each
   // chip keeps its 44dp target; the tabs keep 37dp (7dp above them).
   tabRowToday: { marginBottom: -7 },
-  // ExploreMyQuests / ExploreSenses heading look: uppercase, 13, bold.
-  // The chips row starts with 14dp of touch room above its chips
-  // (ExploreTodayChips SLOP_ABOVE); -10 leaves the same 4dp the other two
-  // tabs have between their heading and what follows.
-  todayHeading: { fontSize: 13, fontWeight: '700', color: CONTROL, textTransform: 'uppercase', letterSpacing: 0.6, marginTop: 12, marginBottom: -10 },
-  // Quick Vibe row: the heading's -10 bottom margin + 18 = 8dp above;
-  // the chips row's own 14dp touch room below. Each pill 44dp (grows with
-  // large text), three to a row, names wrap to two lines.
-  quickVibeRow: { flexDirection: 'row', gap: 6, marginTop: 18 },
-  quickVibePill: {
-    flex: 1, minWidth: 0, minHeight: TAP, borderRadius: TAP / 2, backgroundColor: C.card,
-    borderWidth: 1, borderColor: C.border, flexDirection: 'row', alignItems: 'center',
-    paddingLeft: 5, paddingRight: 8, paddingVertical: 4, gap: 5,
+  // Settings' card look (tinted, hairline border, 16 round). The tab row
+  // brings its own 7dp above and below its pills; on Today's the chips'
+  // underline gets 4dp before the card's edge.
+  navCard: {
+    borderRadius: 16, borderWidth: 1, paddingHorizontal: NAV_CARD_PADDING_X,
+    marginTop: 12, marginBottom: 12,
+    backgroundColor: withAlpha(C.subtext, 0.1), borderColor: C.border,
   },
-  quickVibeDot: { width: 26, height: 26, borderRadius: 13, alignItems: 'center', justifyContent: 'center', flexShrink: 0 },
-  quickVibeText: { flex: 1, minWidth: 0, fontSize: 12, fontWeight: '700', lineHeight: 14 },
+  navCardToday: { paddingBottom: 4, marginBottom: 0 },
   dice: { width: TAP, height: TAP, alignItems: 'center', justifyContent: 'center', flexShrink: 0 },
   diceCircle: {
     width: PILL_HEIGHT, height: PILL_HEIGHT, borderRadius: PILL_HEIGHT / 2,
@@ -1901,7 +1757,6 @@ const styles = StyleSheet.create({
   // and flat (no shadow or elevation).
   planToast: { minHeight: 44, paddingRight: 16, shadowOpacity: 0, elevation: 0 },
   // Tap-to-log toast: the shared toast, flat.
-  quickLogToast: { shadowOpacity: 0, elevation: 0 },
   // Reward card's "Use it": the R&R pill (30dp, radius 15, outlined), its
   // 7dp slop above and below kept inside the card's 10dp padding.
   useWrap: { marginLeft: 8, marginRight: 8, flexShrink: 0 },

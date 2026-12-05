@@ -46,13 +46,19 @@ export function todayChipOrDefault(key) {
   return TODAY_CHIPS.some((chip) => chip.key === key) ? key : DEFAULT_TODAY_CHIP;
 }
 
-export default function ExploreTodayChips({ selected, onSelect, counts, chips = TODAY_CHIPS }) {
+// inset: how far the row reaches out to each side and its chips start
+// in (the page's padding by default; a card's padding inside a card).
+// hairline: the thin line under the row (off inside a card, whose own
+// edge is enough).
+export default function ExploreTodayChips({
+  selected, onSelect, counts, chips = TODAY_CHIPS, inset = SIDE_PADDING, hairline = true,
+}) {
   return (
-    <View style={styles.row}>
+    <View style={[styles.row, { marginHorizontal: -inset }, !hairline && styles.rowNoHairline]}>
       <ScrollView
         horizontal
         showsHorizontalScrollIndicator={false}
-        contentContainerStyle={styles.scrollContent}
+        contentContainerStyle={[styles.scrollContent, { paddingHorizontal: inset }]}
         accessibilityRole="tablist"
       >
         {chips.map((chip) => {
@@ -95,11 +101,11 @@ const styles = StyleSheet.create({
   // margin above 36dp chips: the row takes the same 44dp in all).
   row: {
     marginTop: 0,
-    marginHorizontal: -SIDE_PADDING,
     borderBottomWidth: StyleSheet.hairlineWidth,
     borderBottomColor: HAIRLINE,
   },
-  scrollContent: { paddingHorizontal: SIDE_PADDING, paddingTop: SLOP_ABOVE, gap: 4 },
+  rowNoHairline: { borderBottomWidth: 0 },
+  scrollContent: { paddingTop: SLOP_ABOVE, gap: 4 },
   chip: {
     height: CHIP_HEIGHT,
     paddingHorizontal: 10,
