@@ -6,6 +6,7 @@ import { C, accentFor, darken } from '../lib/theme';
 import { useNotifications } from '../contexts/NotificationsContext';
 import { useAuth } from '../contexts/AuthContext';
 import CountBadge from './CountBadge';
+import { useExploreMode } from '../lib/modeChoice';
 
 // The top-bar icons are 20dp with 16dp between them: 12 above and below
 // makes them 44dp tall to tap; the sides stay at 8 (half the gap), so
@@ -27,6 +28,12 @@ export default function CornerNav({ style }) {
   const { unreadCount, refreshUnreadCount } = useNotifications();
   const { profile, refreshProfile } = useAuth();
   const pathname = usePathname();
+  // TEMP Explore: E&E has nothing that makes a notification (they come
+  // from R&R's likes, comments, favourites, awards, streaks and Blogbit
+  // chapters), so in E&E the bell is hidden and its count isn't read.
+  // Nothing is deleted: back in R&R the bell and its count return.
+  const exploreMode = useExploreMode(profile?.id);
+  const showBell = exploreMode !== 'explore';
   // The darker accent shade the app uses for accent-coloured controls on
   // cream (3.9-4.7:1 across the five themes; the raw accents are ~2:1).
   const activeColor = darken(accentFor(profile?.accent_theme).card, 0.35);
@@ -68,9 +75,9 @@ export default function CornerNav({ style }) {
   // next Home visit.
   useFocusEffect(
     useCallback(() => {
-      refreshUnreadCount();
+      if (showBell) refreshUnreadCount();
       refreshProfile();
-    }, [refreshUnreadCount, refreshProfile])
+    }, [showBell, refreshUnreadCount, refreshProfile])
   );
 
   return (
@@ -89,15 +96,17 @@ export default function CornerNav({ style }) {
       >
         <Ionicons name="stats-chart-outline" size={20} color={colorFor('/weekly-summary')} />
       </TouchableOpacity>
-      <TouchableOpacity
-        {...pressProps('/notifications')}
-        style={styles.bellButton}
-        hitSlop={TOP_BAR_HIT_SLOP}
-        accessibilityLabel={unreadCount > 0 ? `Notifications, ${unreadCount} unread` : 'Notifications'}
-      >
-        <Ionicons name="notifications-outline" size={20} color={colorFor('/notifications')} />
-        <CountBadge count={unreadCount} />
-      </TouchableOpacity>
+      {showBell && (
+        <TouchableOpacity
+          {...pressProps('/notifications')}
+          style={styles.bellButton}
+          hitSlop={TOP_BAR_HIT_SLOP}
+          accessibilityLabel={unreadCount > 0 ? `Notifications, ${unreadCount} unread` : 'Notifications'}
+        >
+          <Ionicons name="notifications-outline" size={20} color={colorFor('/notifications')} />
+          <CountBadge count={unreadCount} />
+        </TouchableOpacity>
+      )}
       {showFoundingMember && (
         <TouchableOpacity
           {...pressProps('/founding-member')}

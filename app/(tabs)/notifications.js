@@ -1,10 +1,11 @@
 import { useCallback, useState } from 'react';
 import { View, Text, StyleSheet, FlatList, ActivityIndicator, TouchableOpacity, RefreshControl } from 'react-native';
-import { router, useFocusEffect } from 'expo-router';
+import { router, useFocusEffect, Redirect } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useBottomTabBarHeight } from '@react-navigation/bottom-tabs';
 import { useAuth } from '../../contexts/AuthContext';
 import { useNotifications } from '../../contexts/NotificationsContext';
+import { useExploreMode } from '../../lib/modeChoice';
 import { supabase } from '../../lib/supabase';
 import { C } from '../../lib/theme';
 import { showSaveFailed } from '../../lib/themedAlert';
@@ -23,6 +24,9 @@ const MARK_ALL_HIT_SLOP = { top: 13, bottom: 13, left: 8, right: 8 };
 export default function Notifications() {
   const { session } = useAuth();
   const { refreshUnreadCount } = useNotifications();
+  // TEMP Explore: no Notifications in E&E (components/CornerNav.js hides
+  // the bell); a link straight here goes Home. After every hook below.
+  const exploreMode = useExploreMode(session?.user?.id);
   const insets = useSafeAreaInsets();
   const tabBarHeight = useBottomTabBarHeight();
   const [notifications, setNotifications] = useState([]);
@@ -109,6 +113,8 @@ export default function Notifications() {
       refreshUnreadCount();
     }
   }
+
+  if (exploreMode === 'explore') return <Redirect href="/home" />;
 
   const unreadInList = notifications.filter((x) => !x.is_read).length;
   const items = buildNotificationItems(notifications);
