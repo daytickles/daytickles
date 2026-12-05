@@ -54,6 +54,7 @@ import {
 import Svg, { Path } from 'react-native-svg';
 import { Ionicons } from '@expo/vector-icons';
 import { useFocusEffect } from 'expo-router';
+import HintCard from './HintCard';
 import { useBottomTabBarHeight } from '@react-navigation/bottom-tabs';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { C } from '../lib/theme';
@@ -417,6 +418,9 @@ export default function ExploreWeek({ userId, weekStartDay = DEFAULT_WEEK_START_
 
           {loaded && (
             <>
+              {/* One-time hint (components/HintCard.js), before the ring so
+                  TalkBack reads it first, pointing down at it. */}
+              <HintCard hintKey="rhythm-rings" userId={userId} mode="explore" pointer="down" style={styles.hint} />
               <View style={[styles.ringBox, { width: box, height: box }]}>
                 {ring.dates.map((date, i) => {
                   const a = (dayAngle(i) * Math.PI) / 180;
@@ -562,6 +566,8 @@ export default function ExploreWeek({ userId, weekStartDay = DEFAULT_WEEK_START_
 }
 
 const styles = StyleSheet.create({
+  // The Rhythm hint, above the ring.
+  hint: { marginTop: 12 },
   container: { flex: 1 },
   content: { padding: SIDE_PADDING, alignItems: 'center' },
   contentInner: { width: '100%', maxWidth: CONTENT_MAX_WIDTH },

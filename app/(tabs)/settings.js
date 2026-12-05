@@ -42,6 +42,7 @@ import { isTester, clearModeChoice, useExploreMode } from '../../lib/modeChoice'
 import { EXPLORE_VIBE_LABELS } from '../../lib/vibeProgress';
 // TEMP Explore picks - remove before production.
 import { clearExploreLocal } from '../../lib/exploreHome';
+import { resetHints } from '../../lib/hints';
 
 // The Delete Account text link (about 26dp tall): 7 above (it sits 14dp
 // under Sign Out, whose own slop is 7) and 11 below makes it 44dp to tap.
@@ -350,6 +351,15 @@ export default function Settings() {
     // pushed to dismiss: only dismiss when something can be.
     if (router.canDismiss()) router.dismissAll();
     router.replace('/login');
+  }
+
+  // Hints (components/HintCard.js): every hint shows again, on this phone.
+  async function replayHints() {
+    const ok = await resetHints(profile?.id);
+    showAlert(
+      ok ? 'Hints will show again' : "Couldn't reset hints",
+      ok ? 'You will see each hint again the next time you open its screen.' : 'Please try again.',
+    );
   }
 
   function confirmDeleteAccount() {
@@ -1402,6 +1412,8 @@ export default function Settings() {
 
       <SettingsSection title="Help and about" open={!!openSections.help} onToggle={() => toggleSection('help')}>
         <Button title="How DayTickles works" onPress={() => setShowGuide(true)} variant="secondary" />
+        <View style={styles.buttonSpacer} />
+        <Button title="Replay hints" onPress={replayHints} variant="secondary" />
         <View style={styles.buttonSpacer} />
         <Button title="About DayTickles" onPress={() => setShowAbout(true)} variant="secondary" />
         <View style={styles.buttonSpacer} />

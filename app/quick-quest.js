@@ -79,6 +79,7 @@ import {
 import { useExploreMode } from '../lib/modeChoice';
 import { EXPLORE_VIBE_LABELS } from '../lib/vibeProgress';
 import { EXPLORE_VIBE_COLOURS } from '../lib/exploreVibeColours';
+import HintCard from '../components/HintCard';
 import ExplorePssstChip, { PSSST_LINE_REFLECT } from '../components/ExplorePssstChip';
 import { ideaByKey, senseLabel, SENSE_KEYS } from '../lib/exploreSenseIdeas';
 import { loadOwnIdeas, rememberSenseQuestText } from '../lib/exploreSenses';
@@ -639,12 +640,23 @@ export default function QuickQuest() {
   function renderPssst() {
     if (exploreMode !== 'explore' && exploreMode !== 'reflect') return null;
     return (
-      <ExplorePssstChip
-        checked={pssst}
-        onToggle={() => setPssst((v) => !v)}
-        disabled={busy}
-        {...(exploreMode === 'reflect' ? { line: PSSST_LINE_REFLECT } : {})}
-      />
+      <>
+        {/* One-time hint (components/HintCard.js), just above the tick. */}
+        <HintCard
+          hintKey="pssst-tick"
+          userId={userId}
+          mode={exploreMode}
+          pointer="down"
+          pointerAlign="left"
+          style={styles.pssstHint}
+        />
+        <ExplorePssstChip
+          checked={pssst}
+          onToggle={() => setPssst((v) => !v)}
+          disabled={busy}
+          {...(exploreMode === 'reflect' ? { line: PSSST_LINE_REFLECT } : {})}
+        />
+      </>
     );
   }
 
@@ -958,6 +970,9 @@ export default function QuickQuest() {
 }
 
 const styles = StyleSheet.create({
+  // The Pssst! hint: the tick's own 16dp top gap stays, so the card sits
+  // close above it with the pointer reaching down.
+  pssstHint: { marginTop: 16, marginBottom: -2 },
   container: { flex: 1 },
   content: { paddingHorizontal: 20 },
   closeButton: {
