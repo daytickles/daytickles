@@ -1,11 +1,11 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { View, Text, StyleSheet, TouchableOpacity, Modal, ScrollView, TextInput, ActivityIndicator, Switch } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useAuth } from '../contexts/AuthContext';
 import { C, textOn } from '../lib/theme';
 import { showAlert, showSaveFailed } from '../lib/themedAlert';
 import {
-  STARTER_TILES, RNR_SLOT_LABELS, RNR_TILE_MAX_LENGTH,
+  pickStarterIdeas, RNR_SLOT_LABELS, RNR_TILE_MAX_LENGTH,
   fetchMyTiles, createTile, renameTile, archiveTile,
 } from '../lib/rnrs';
 import { BUTTON_HEIGHT, BUTTON_HIT_SLOP, BUTTON_RADIUS } from '../lib/buttonSize';
@@ -24,7 +24,8 @@ const MY_TILE_PILL_HIT_SLOP = { top: BUTTON_HIT_SLOP.top, bottom: 2 };
 // Add a tile to one slot of a day. Three parts, top to bottom:
 //   Make a new tile -- a text field (80 characters) and Add. It sits at
 //     the top so the keyboard never covers it inside the Modal.
-//   Ideas -- the starter tiles suggested for this slot.
+//   Ideas -- a random 4 of the starter tiles suggested for this slot,
+//     picked afresh each time the picker opens.
 //   My tiles -- the user's own tiles; tap one to add it, or Rename /
 //     Delete it. Delete archives: the tile leaves this list, and days it
 //     was already placed on keep it with its label.
@@ -97,7 +98,9 @@ export default function RnrAddPicker({ slot, onAdd, onClose, onAddNote }) {
     if (!res || !res.ok) showSaveFailed();
   }
 
-  const ideas = STARTER_TILES.filter((t) => t.slot === slot);
+  // A fresh random few of this slot's ideas each time the picker opens
+  // (slot goes from null to a slot on every open).
+  const ideas = useMemo(() => (slot ? pickStarterIdeas(slot) : []), [slot]);
 
   async function handleCreate() {
     const label = newLabel.trim();
