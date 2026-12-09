@@ -19,6 +19,10 @@
 //   onToggle -- (rewardId) switches one on or off
 //   onUse    -- (reward) asks to use it
 //   using    -- id of the reward being used, or null (every pill waits)
+//   show / onChangeShow (2026-12-10, step 3) -- what Today's shows of the
+//               Rewards: 'rewards' (the switched-on ones), 'card' (one
+//               "Rewards ready" card) or 'none'. The show-on-Today's
+//               switches are there only with 'rewards'.
 
 import { View, Text, StyleSheet, TouchableOpacity, Switch } from 'react-native';
 import { router } from 'expo-router';
@@ -30,6 +34,14 @@ const CONTROL = '#756B63';
 const LIGHTER = '#A69A8D';
 const PILL_HEIGHT = 30;
 const PILL_HIT_SLOP = { top: 7, bottom: 7 };
+const SELECTED_TEXT = '#FFF8EC';
+
+// The choice's three options, in this order.
+export const SHOW_CHOICES = [
+  { key: 'rewards', label: 'The rewards', a11y: "Show the rewards themselves on Today's" },
+  { key: 'card', label: 'One card', a11y: "Show one Rewards ready card on Today's" },
+  { key: 'none', label: 'Nothing', a11y: "Show nothing on Today's; the Rewards tab counter is enough" },
+];
 
 // Pure: how many rewards on the list the balance covers (the tab's badge).
 export function usableRewardCount(rewards, balance) {
@@ -37,7 +49,10 @@ export function usableRewardCount(rewards, balance) {
   return (Array.isArray(rewards) ? rewards : []).filter((r) => r && have >= (Number(r.cost) || 0)).length;
 }
 
-export default function ExploreRewards({ rewards, balance, onIds = [], onToggle, onUse, using = null }) {
+export default function ExploreRewards({
+  rewards, balance, onIds = [], onToggle, onUse, using = null, show = 'card', onChangeShow,
+}) {
+  const switches = show === 'rewards';
   const list = Array.isArray(rewards) ? rewards : null;
   const have = Number.isFinite(balance) ? balance : 0;
   return (
@@ -59,6 +74,29 @@ export default function ExploreRewards({ rewards, balance, onIds = [], onToggle,
         {`Your tokens: ${have}`}
       </Text>
 
+      <Text style={styles.choiceLabel} maxFontSizeMultiplier={1.3}>On Today's, show:</Text>
+      <View style={styles.choiceRow} accessibilityRole="radiogroup">
+        {SHOW_CHOICES.map((c) => {
+          const selected = c.key === show;
+          return (
+            <TouchableOpacity
+              key={c.key}
+              style={[styles.choice, selected && styles.choiceSelected]}
+              hitSlop={PILL_HIT_SLOP}
+              onPress={() => onChangeShow && onChangeShow(c.key)}
+              activeOpacity={0.7}
+              accessibilityRole="radio"
+              accessibilityState={{ checked: selected }}
+              accessibilityLabel={c.a11y}
+            >
+              <Text style={[styles.choiceText, selected && styles.choiceTextSelected]} maxFontSizeMultiplier={1.3} numberOfLines={1}>
+                {c.label}
+              </Text>
+            </TouchableOpacity>
+          );
+        })}
+      </View>
+
       {list && list.length === 0 && (
         <Text style={styles.none} maxFontSizeMultiplier={1.3}>No rewards yet. Add some in your Reward List.</Text>
       )}
@@ -70,6 +108,7 @@ export default function ExploreRewards({ rewards, balance, onIds = [], onToggle,
         const busy = !!using;
         return (
           <View key={r.id} style={styles.row}>
+            {switches ? (
             <TouchableOpacity
               style={styles.rowMain}
               onPress={() => onToggle && onToggle(r.id)}
@@ -91,6 +130,14 @@ export default function ExploreRewards({ rewards, balance, onIds = [], onToggle,
                 />
               </View>
             </TouchableOpacity>
+            ) : (
+              <View style={styles.rowMain} accessible accessibilityLabel={`${r.label}, ${subtitle}`}>
+                <View style={styles.rowText}>
+                  <Text style={styles.rowName} maxFontSizeMultiplier={1.3}>{r.label}</Text>
+                  <Text style={styles.rowSub} maxFontSizeMultiplier={1.3}>{subtitle}</Text>
+                </View>
+              </View>
+            )}
             {usable && (
               <TouchableOpacity
                 style={[styles.usePill, busy && styles.usePillDisabled]}
@@ -107,7 +154,7 @@ export default function ExploreRewards({ rewards, balance, onIds = [], onToggle,
           </View>
         );
       })}
-      {list && list.length > 0 && (
+      {list && list.length > 0 && switches && (
         <Text style={styles.hint} maxFontSizeMultiplier={1.3}>
           Switch one on to show it on Today's while you have enough tokens.
         </Text>
@@ -129,6 +176,17 @@ const styles = StyleSheet.create({
   chipText: { fontSize: 13, fontWeight: '600', color: CONTROL },
   balance: { fontSize: 14, fontWeight: '600', color: TEXT, marginBottom: 10 },
   none: { fontSize: 14, color: TEXT, marginBottom: 8 },
+  // The choice: three equal outline pills (30dp, 7dp slop), the picked one
+  // filled like the top tabs' selected segment.
+  choiceLabel: { fontSize: 13, fontWeight: '600', color: CONTROL, marginBottom: 6 },
+  choiceRow: { flexDirection: 'row', gap: 6, marginBottom: 14 },
+  choice: {
+    flex: 1, minHeight: PILL_HEIGHT, borderRadius: PILL_HEIGHT / 2, borderWidth: 1, borderColor: CONTROL,
+    alignItems: 'center', justifyContent: 'center', paddingHorizontal: 6,
+  },
+  choiceSelected: { backgroundColor: CONTROL },
+  choiceText: { fontSize: 13, fontWeight: '700', color: CONTROL },
+  choiceTextSelected: { color: SELECTED_TEXT },
   row: {
     flexDirection: 'row', alignItems: 'center', minHeight: 56, gap: 8,
     backgroundColor: C.card, borderRadius: 14, borderWidth: 1, borderColor: C.border,
