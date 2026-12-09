@@ -86,8 +86,8 @@ import { fetchTokenBalance, fetchWishlistItems, redeemWishlistItem } from '../li
 import { removeUntouchedQuickNote, exploreUndoNote } from '../lib/exploreNudgeUntick';
 import {
   loadPicks, savePicks, insertGoalStep, deleteGoalStep, buildTodayList, buildTodayGroups, goalActivity,
-  orderTodayGroups, joinTodayGroups, todayItemDone, buildTodayNotes, todayNudgesNotesSections,
-  emptyPicks, picksFromItems, buildTodayRewardsShown, loadRewardsShow, saveRewardsShow, DEFAULT_REWARDS_SHOW,
+  orderTodayGroups, joinTodayGroups, todayItemDone, buildTodayNotes, buildTodayRewards, todayNudgesNotesSections,
+  emptyPicks, picksFromItems,
 } from '../lib/exploreHome';
 import { useRnrDay } from '../lib/useRnrDay';
 import { RNR_SLOTS, RNR_SLOT_LABELS, addPlacement, removePlacement, fetchMyTiles } from '../lib/rnrs';
@@ -774,23 +774,6 @@ export default function ExploreHome() {
   // Evening, or null.
   const [senseSlotFor, setSenseSlotFor] = useState(null);
 
-  // --- What Today's shows of the Rewards (2026-12-10) -----------------
-  // After every other hook, so their order is unchanged. 'rewards' |
-  // 'card' | 'none' (lib/exploreHome.js), chosen on the Rewards tab and
-  // kept on this phone; read once per user.
-  const [rewardsShow, setRewardsShow] = useState(DEFAULT_REWARDS_SHOW);
-  useEffect(() => {
-    let live = true;
-    if (userId) loadRewardsShow(userId).then((v) => { if (live) setRewardsShow(v); });
-    return () => {
-      live = false;
-    };
-  }, [userId]);
-  function changeRewardsShow(v) {
-    setRewardsShow(v);
-    saveRewardsShow(userId, v);
-  }
-
   // The balance and the Reward List in one go (lib/tokens.js, as R&R
   // Home and the Reward List read them). Tokens off: nothing is read. A
   // failure keeps what was there (Rewards are optional; no error line).
@@ -1248,9 +1231,7 @@ export default function ExploreHome() {
     : null;
   // Today's switched-on Rewards (after the Notes, same chip), only while
   // tokens are on and the list has loaded. Not in chipCounts.
-  // By the Rewards tab's choice: the rewards themselves, one "Rewards
-  // ready" card, or nothing (buildTodayRewardsShown).
-  const rewardItems = buildTodayRewardsShown(rewardsShow, picks || null, rewardsData.items || [], rewardsData.balance, tokensOn);
+  const rewardItems = buildTodayRewards(picks || null, rewardsData.items || [], rewardsData.balance, tokensOn);
   const chipCounts = {
     nudges: todayGroups.nudges.length,
     goals: todayGroups.goals.length,
@@ -1427,39 +1408,9 @@ export default function ExploreHome() {
     );
   }
 
-  // The "Rewards ready" card (choice 'card'): how many the balance covers,
-  // and an "Open" pill to the Rewards tab (the same pill as "Use it").
-  function renderRewardsReady(item) {
-    const words = `${item.count} you can use`;
-    return (
-      <View key={item.id} style={styles.card}>
-        <CardTop
-          icon="gift-outline"
-          kind="Rewards ready"
-          title={words}
-          tick={(
-            <View style={styles.useWrap}>
-              <TouchableOpacity
-                style={styles.usePill}
-                hitSlop={PILL_HIT_SLOP}
-                onPress={() => setTab('rewards')}
-                activeOpacity={0.7}
-                accessibilityRole="button"
-                accessibilityLabel={`Rewards ready, ${words}. Open Rewards`}
-              >
-                <Text style={styles.usePillText} maxFontSizeMultiplier={1.3} numberOfLines={1}>Open</Text>
-              </TouchableOpacity>
-            </View>
-          )}
-        />
-      </View>
-    );
-  }
-
   function renderItem(item) {
     if (item.type === 'divider') return <TodayDivider key={item.id} label={item.label} />;
     if (item.type === 'reward') return renderReward(item);
-    if (item.type === 'rewardsReady') return renderRewardsReady(item);
     if (item.type === 'note') return renderNote(item);
     if (item.type === 'nudge') return renderNudge(item);
     if (item.type === 'goal') return renderGoal(item);
@@ -1667,8 +1618,6 @@ export default function ExploreHome() {
               onToggle={toggleRewardPick}
               onUse={(reward) => confirmUseReward({ reward })}
               using={rewardsData.using}
-              show={rewardsShow}
-              onChangeShow={changeRewardsShow}
             />
           )}
           {shownTab === 'explore' && <ExploreSenses userId={userId} scrollRef={scrollRef} onPlanIdea={planIdea} />}
