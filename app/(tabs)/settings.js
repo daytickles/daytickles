@@ -157,7 +157,7 @@ export default function Settings() {
   const vibeTargetLabels = exploreMode === 'explore' ? EXPLORE_VIBE_LABELS : NATURE_LABELS;
   // TEMP E&E (2026-12-10): settings that only apply to R&R are hidden
   // while this phone shows E&E (Look and feel, Manage Blogbits, Notify me
-  // of new likes). Their values stay and show again in R&R.
+  // of new likes, How DayTickles works). Their values stay and show again in R&R.
   const showRrOnly = exploreMode !== 'explore';
   const insets = useSafeAreaInsets();
   const tabBarHeight = useBottomTabBarHeight();
@@ -1483,8 +1483,13 @@ export default function Settings() {
       </SettingsSection>
 
       <SettingsSection title="Help and about" open={!!openSections.help} onToggle={() => toggleSection('help')}>
-        <Button title="How DayTickles works" onPress={() => setShowGuide(true)} variant="secondary" />
-        <View style={styles.buttonSpacer} />
+        {/* TEMP E&E: the guide is about R&R, so hidden in E&E (Replay hints stays). */}
+        {showRrOnly && (
+          <>
+            <Button title="How DayTickles works" onPress={() => setShowGuide(true)} variant="secondary" />
+            <View style={styles.buttonSpacer} />
+          </>
+        )}
         <Button title="Replay hints" onPress={replayHints} variant="secondary" />
         <View style={styles.buttonSpacer} />
         <Button title="About DayTickles" onPress={() => setShowAbout(true)} variant="secondary" />
