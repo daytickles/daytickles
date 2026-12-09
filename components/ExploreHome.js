@@ -52,11 +52,12 @@
 //
 // Rewards: while Tokens & Rewards is on, the Reward List and the balance
 // are read with lib/tokens.js (on focus, refresh and after anything that
-// can earn a token). A reward switched on (the Rewards top tab,
-// components/ExploreRewards.js, since 2026-12-10) shows under the
-// Nudges & Notes chip after the Notes with "Use it": a confirm, then the
-// existing redeem (once), a flat "Used <name>" toast, no Undo (there is no
-// refund). A use counts toward nothing (no moment, light or chip number).
+// can earn a token). Since 2026-12-10 they show only on the Rewards top
+// tab (components/ExploreRewards.js), never on Today's; its counter
+// (components/CountBadge.js, R&R's green) says how many can be used now.
+// "Use it": a confirm, then the existing redeem (once), a flat "Used
+// <name>" toast, no Undo (there is no refund). A use counts toward nothing
+// (no moment, light or chip number).
 //
 // Grin / Give / Glow are display names in this mode only; the stored
 // values stay received / given / self (NATURE_LABELS is unchanged).
@@ -86,8 +87,7 @@ import { fetchTokenBalance, fetchWishlistItems, redeemWishlistItem } from '../li
 import { removeUntouchedQuickNote, exploreUndoNote } from '../lib/exploreNudgeUntick';
 import {
   loadPicks, savePicks, insertGoalStep, deleteGoalStep, buildTodayList, buildTodayGroups, goalActivity,
-  orderTodayGroups, joinTodayGroups, todayItemDone, buildTodayNotes, buildTodayRewards, todayNudgesNotesSections,
-  emptyPicks, picksFromItems,
+  orderTodayGroups, joinTodayGroups, todayItemDone, buildTodayNotes, todayNudgesNotesSections,
 } from '../lib/exploreHome';
 import { useRnrDay } from '../lib/useRnrDay';
 import { RNR_SLOTS, RNR_SLOT_LABELS, addPlacement, removePlacement, fetchMyTiles } from '../lib/rnrs';
@@ -105,6 +105,7 @@ import {
   VIBE_KEYS, EXPLORE_VIBE_LABELS, vibeCounts, vibeState, vibeFraction, hasNoTarget,
 } from '../lib/vibeProgress';
 import CornerNav from './CornerNav';
+import CountBadge from './CountBadge';
 import WallpaperBackground from './WallpaperBackground';
 import TrackerControl from './TrackerControl';
 import QuickTicklePopover from './QuickTicklePopover';
@@ -182,10 +183,6 @@ export function tabsFor(tokensOn) {
   return tokensOn ? TABS : TABS.filter((t) => t.key !== 'rewards');
 }
 
-// The badge on a tab: a number up to 9, then "9+".
-export function badgeText(n) {
-  return n > 9 ? '9+' : String(n);
-}
 
 // R&R's pill height (lib/buttonSize.js BUTTON_HEIGHT, copied so the
 // shared file isn't touched): 30dp, and 7dp of hitSlop above and below
@@ -226,11 +223,8 @@ function TabBar({ tab, onChange, tabs = TABS, badges = {} }) {
             >
               {t.label}
             </Text>
-            {badge > 0 && (
-              <View style={styles.tabBadge} pointerEvents="none">
-                <Text style={styles.tabBadgeText} maxFontSizeMultiplier={1.2}>{badgeText(badge)}</Text>
-              </View>
-            )}
+            {/* R&R's counter (the bell's and Tickle Stash's), unchanged. */}
+            <CountBadge count={badge} />
           </TouchableOpacity>
         );
       })}
@@ -530,18 +524,6 @@ export default function ExploreHome() {
   function changePicks(next) {
     setPicks(next);
     savePicks(userId, next);
-  }
-
-  // The Rewards tab's switch (show on Today's): the same picks list Quests
-  // used. Before the first change the picks are what Today's shows by
-  // default (as Quests' toggle does), then the change.
-  function toggleRewardPick(rewardId) {
-    if (picks === undefined) return;
-    // defaultToday: this render's default list (declared further down).
-    const base = picks || picksFromItems(defaultToday.items);
-    const list = base.rewards || [];
-    const next = { ...emptyPicks(), ...base, rewards: list.includes(rewardId) ? list.filter((v) => v !== rewardId) : [...list, rewardId] };
-    changePicks(next);
   }
 
   // --- Goals and this week's Nailed it! taps ----------------------------
@@ -1229,9 +1211,6 @@ export default function ExploreHome() {
   const shelfItems = pins
     ? buildShelfItems(pins, { placements: day.placements, notes: todayNotes, myTiles, ownIdeas, planMap, today })
     : null;
-  // Today's switched-on Rewards (after the Notes, same chip), only while
-  // tokens are on and the list has loaded. Not in chipCounts.
-  const rewardItems = buildTodayRewards(picks || null, rewardsData.items || [], rewardsData.balance, tokensOn);
   const chipCounts = {
     nudges: todayGroups.nudges.length,
     goals: todayGroups.goals.length,
@@ -1373,44 +1352,8 @@ export default function ExploreHome() {
     );
   }
 
-  // A Reward: its icon, name and cost, and a "Use it" pill (R&R pill:
-  // 30dp, 7dp slop above and below, radius 15). Only Rewards the balance
-  // covers are listed (buildTodayRewards). Every pill waits while a use
-  // is on its way.
-  function renderReward(item) {
-    const r = item.reward;
-    const costText = rewardCostText(r.cost);
-    const disabled = !!rewardsData.using;
-    return (
-      <View key={item.id} style={styles.card}>
-        <CardTop
-          icon={r.icon || 'gift-outline'}
-          kind="Reward"
-          title={r.label}
-          detail={costText}
-          tick={(
-            <View style={styles.useWrap}>
-              <TouchableOpacity
-                style={[styles.usePill, disabled && styles.usePillDisabled]}
-                hitSlop={PILL_HIT_SLOP}
-                onPress={disabled ? undefined : () => confirmUseReward(item)}
-                activeOpacity={disabled ? 1 : 0.7}
-                accessibilityRole="button"
-                accessibilityState={{ disabled }}
-                accessibilityLabel={`Use ${r.label}, ${costText}`}
-              >
-                <Text style={styles.usePillText} maxFontSizeMultiplier={1.3} numberOfLines={1}>Use it</Text>
-              </TouchableOpacity>
-            </View>
-          )}
-        />
-      </View>
-    );
-  }
-
   function renderItem(item) {
     if (item.type === 'divider') return <TodayDivider key={item.id} label={item.label} />;
-    if (item.type === 'reward') return renderReward(item);
     if (item.type === 'note') return renderNote(item);
     if (item.type === 'nudge') return renderNudge(item);
     if (item.type === 'goal') return renderGoal(item);
@@ -1463,11 +1406,10 @@ export default function ExploreHome() {
   }
 
   function renderTodayTab() {
-    // Nudges & Notes: first the switched-on Rewards the balance covers
-    // (never "done": they stay on top while the tokens last), then Morning,
-    // Afternoon, Evening (each slot's Notes, then its nudges, not ticked),
-    // then Done (ticked Notes and nudges, same order). A divider sits above
-    // each non-empty section; none for an empty one or the Rewards.
+    // Nudges & Notes: Morning, Afternoon, Evening (each slot's Notes, then
+    // its nudges, not ticked), then Done (ticked Notes and nudges, same
+    // order). A divider sits above each non-empty section; none for an
+    // empty one. No Rewards here since 2026-12-10 (the Rewards tab only).
     if (shownChip === 'nudges') {
       const sections = [];
       // No pinned list: pins are not cards on Today's (its section stays empty).
@@ -1481,7 +1423,7 @@ export default function ExploreHome() {
         const underSlot = !!RNR_SLOT_LABELS[s.key];
         sections.push(...(underSlot ? s.items.map((it) => (it.type === 'note' ? { ...it, underSlot: true } : it)) : s.items));
       }
-      return renderTodayGroup([...rewardItems, ...sections]);
+      return renderTodayGroup(sections);
     }
     return renderTodayGroup(todayGroups[shownChip]);
   }
@@ -1614,8 +1556,6 @@ export default function ExploreHome() {
             <ExploreRewards
               rewards={rewardsData.items}
               balance={rewardsData.balance}
-              onIds={(picks || picksFromItems(defaultToday.items)).rewards || []}
-              onToggle={toggleRewardPick}
               onUse={(reward) => confirmUseReward({ reward })}
               using={rewardsData.using}
             />
@@ -1775,13 +1715,6 @@ const styles = StyleSheet.create({
   tabSelected: { backgroundColor: CONTROL },
   tabText: { fontSize: 14, fontWeight: '700', color: TAB_TEXT, textAlign: 'center' },
   tabTextSelected: { color: TAB_SELECTED_TEXT },
-  // The Rewards tab's counter: a small rust circle sitting on the pill's
-  // top-right edge (over the track's border), white number.
-  tabBadge: {
-    position: 'absolute', top: -6, right: -2, minWidth: 16, height: 16, borderRadius: 8,
-    paddingHorizontal: 3, backgroundColor: C.rust, alignItems: 'center', justifyContent: 'center',
-  },
-  tabBadgeText: { fontSize: 10, fontWeight: '700', color: '#FFFFFF' },
 
   list: { gap: 10, marginTop: 12 },
   // The list's 10dp gap + 4 = 14dp above a divider; 10 - 2 = 8dp below.
@@ -1823,14 +1756,4 @@ const styles = StyleSheet.create({
   // The Nudge toast has no button: 44dp tall all the same, even padding,
   // and flat (no shadow or elevation).
   planToast: { minHeight: 44, paddingRight: 16, shadowOpacity: 0, elevation: 0 },
-  // Tap-to-log toast: the shared toast, flat.
-  // Reward card's "Use it": the R&R pill (30dp, radius 15, outlined), its
-  // 7dp slop above and below kept inside the card's 10dp padding.
-  useWrap: { marginLeft: 8, marginRight: 8, flexShrink: 0 },
-  usePill: {
-    minHeight: PILL_HEIGHT, paddingHorizontal: 16, borderRadius: PILL_HEIGHT / 2, borderWidth: 1,
-    borderColor: CONTROL, alignItems: 'center', justifyContent: 'center',
-  },
-  usePillDisabled: { opacity: 0.45 },
-  usePillText: { fontSize: 14, fontWeight: '700', color: CONTROL },
 });

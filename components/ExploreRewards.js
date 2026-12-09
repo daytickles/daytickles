@@ -2,44 +2,90 @@
 //
 // TEMPORARY (closed testing) -- E&E Home, the "Rewards" top tab (moved out
 // of Quests, 2026-12-10). Only shown while Tokens & Rewards is on
-// (components/ExploreHome.js decides). Lists the whole Reward List in cost
-// order with the token balance:
-//   - a reward the balance covers has a "Use it" pill (the parent's
-//     confirm + redeem, the same as on Today's);
-//   - one out of reach says how many more tokens it needs;
-//   - each row's switch says whether it shows on Today's (stored in the
-//     picks' `rewards` list, lib/exploreHome.js; it shows there only while
-//     the balance covers it).
+// (components/ExploreHome.js decides). The only place E&E shows rewards:
+// Today's has none, and the tab's counter (R&R's CountBadge) says how many
+// can be used now. With the token balance it lists the Reward List:
+//   - first the rewards the balance covers, each with a "Use it" pill (the
+//     parent's confirm + redeem), in the list's (cost) order;
+//   - then the ones out of reach, dimmed, each saying how many more tokens
+//     it needs (something to aim for), in the same order.
 // Nothing here writes to the database except through onUse.
 //
 //   rewards  -- the Reward List (lib/tokens.js fetchWishlistItems), or null
 //               before it has loaded
 //   balance  -- the token balance
-//   onIds    -- ids of the rewards switched on for Today's
-//   onToggle -- (rewardId) switches one on or off
 //   onUse    -- (reward) asks to use it
 //   using    -- id of the reward being used, or null (every pill waits)
 
-import { View, Text, StyleSheet, TouchableOpacity, Switch } from 'react-native';
+import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
 import { router } from 'expo-router';
 import { C, withAlpha } from '../lib/theme';
 import { rewardCostText, rewardShortText } from './ExploreMyQuests';
 
 const TEXT = '#685F58';
 const CONTROL = '#756B63';
-const LIGHTER = '#A69A8D';
 const PILL_HEIGHT = 30;
 const PILL_HIT_SLOP = { top: 7, bottom: 7 };
 
-// Pure: how many rewards on the list the balance covers (the tab's badge).
-export function usableRewardCount(rewards, balance) {
-  const have = Number.isFinite(balance) ? balance : 0;
-  return (Array.isArray(rewards) ? rewards : []).filter((r) => r && have >= (Number(r.cost) || 0)).length;
+function costOf(r) {
+  return Number(r?.cost) || 0;
 }
 
-export default function ExploreRewards({ rewards, balance, onIds = [], onToggle, onUse, using = null }) {
+// Pure: how many rewards on the list the balance covers (the tab's counter).
+export function usableRewardCount(rewards, balance) {
+  const have = Number.isFinite(balance) ? balance : 0;
+  return (Array.isArray(rewards) ? rewards : []).filter((r) => r && have >= costOf(r)).length;
+}
+
+// Pure: { usable, later }: the rewards the balance covers, then the rest,
+// each in the given order.
+export function splitRewards(rewards, balance) {
+  const have = Number.isFinite(balance) ? balance : 0;
+  const list = (Array.isArray(rewards) ? rewards : []).filter((r) => r && typeof r.id === 'string');
+  return { usable: list.filter((r) => have >= costOf(r)), later: list.filter((r) => have < costOf(r)) };
+}
+
+export default function ExploreRewards({ rewards, balance, onUse, using = null }) {
   const list = Array.isArray(rewards) ? rewards : null;
   const have = Number.isFinite(balance) ? balance : 0;
+  const { usable, later } = splitRewards(list, have);
+  const busy = !!using;
+
+  function renderUsable(r) {
+    const costText = rewardCostText(costOf(r));
+    return (
+      <View key={r.id} style={styles.row}>
+        <View style={styles.rowText} accessible accessibilityLabel={`${r.label}, ${costText}`}>
+          <Text style={styles.rowName} maxFontSizeMultiplier={1.3}>{r.label}</Text>
+          <Text style={styles.rowSub} maxFontSizeMultiplier={1.3}>{costText}</Text>
+        </View>
+        <TouchableOpacity
+          style={[styles.usePill, busy && styles.usePillDisabled]}
+          hitSlop={PILL_HIT_SLOP}
+          onPress={busy ? undefined : () => onUse && onUse(r)}
+          activeOpacity={busy ? 1 : 0.7}
+          accessibilityRole="button"
+          accessibilityState={{ disabled: busy }}
+          accessibilityLabel={`Use ${r.label}, ${costText}`}
+        >
+          <Text style={styles.usePillText} maxFontSizeMultiplier={1.3} numberOfLines={1}>Use it</Text>
+        </TouchableOpacity>
+      </View>
+    );
+  }
+
+  function renderLater(r) {
+    const shortText = rewardShortText(costOf(r) - have);
+    return (
+      <View key={r.id} style={[styles.row, styles.rowLater]} accessible accessibilityLabel={`${r.label}, ${shortText}`}>
+        <View style={styles.rowText}>
+          <Text style={styles.rowName} maxFontSizeMultiplier={1.3}>{r.label}</Text>
+          <Text style={styles.rowSub} maxFontSizeMultiplier={1.3}>{shortText}</Text>
+        </View>
+      </View>
+    );
+  }
+
   return (
     <View style={styles.wrap}>
       <View style={styles.head}>
@@ -62,56 +108,11 @@ export default function ExploreRewards({ rewards, balance, onIds = [], onToggle,
       {list && list.length === 0 && (
         <Text style={styles.none} maxFontSizeMultiplier={1.3}>No rewards yet. Add some in your Reward List.</Text>
       )}
-      {(list || []).map((r) => {
-        const cost = Number(r.cost) || 0;
-        const usable = have >= cost;
-        const subtitle = usable ? rewardCostText(cost) : rewardShortText(cost - have);
-        const on = onIds.includes(r.id);
-        const busy = !!using;
-        return (
-          <View key={r.id} style={styles.row}>
-            <TouchableOpacity
-              style={styles.rowMain}
-              onPress={() => onToggle && onToggle(r.id)}
-              activeOpacity={0.7}
-              accessibilityRole="switch"
-              accessibilityLabel={`Show on Today's: ${r.label}, ${subtitle}`}
-              accessibilityState={{ checked: on }}
-            >
-              <View style={styles.rowText}>
-                <Text style={styles.rowName} maxFontSizeMultiplier={1.3}>{r.label}</Text>
-                <Text style={styles.rowSub} maxFontSizeMultiplier={1.3}>{subtitle}</Text>
-              </View>
-              <View importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>
-                <Switch
-                  value={on}
-                  onValueChange={() => onToggle && onToggle(r.id)}
-                  trackColor={{ false: withAlpha(LIGHTER, 0.5), true: CONTROL }}
-                  thumbColor={C.card}
-                />
-              </View>
-            </TouchableOpacity>
-            {usable && (
-              <TouchableOpacity
-                style={[styles.usePill, busy && styles.usePillDisabled]}
-                hitSlop={PILL_HIT_SLOP}
-                onPress={busy ? undefined : () => onUse && onUse(r)}
-                activeOpacity={busy ? 1 : 0.7}
-                accessibilityRole="button"
-                accessibilityState={{ disabled: busy }}
-                accessibilityLabel={`Use ${r.label}, ${rewardCostText(cost)}`}
-              >
-                <Text style={styles.usePillText} maxFontSizeMultiplier={1.3} numberOfLines={1}>Use it</Text>
-              </TouchableOpacity>
-            )}
-          </View>
-        );
-      })}
-      {list && list.length > 0 && (
-        <Text style={styles.hint} maxFontSizeMultiplier={1.3}>
-          Switch one on to show it on Today's while you have enough tokens.
-        </Text>
+      {list && list.length > 0 && usable.length === 0 && (
+        <Text style={styles.none} maxFontSizeMultiplier={1.3}>None you can use yet.</Text>
       )}
+      {usable.map(renderUsable)}
+      {later.map(renderLater)}
     </View>
   );
 }
@@ -134,7 +135,8 @@ const styles = StyleSheet.create({
     backgroundColor: C.card, borderRadius: 14, borderWidth: 1, borderColor: C.border,
     paddingVertical: 8, paddingHorizontal: 12, marginBottom: 8,
   },
-  rowMain: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 10, alignSelf: 'stretch' },
+  // Out of reach: the same row, dimmed.
+  rowLater: { opacity: 0.55 },
   rowText: { flex: 1 },
   rowName: { fontSize: 15, fontWeight: '700', color: TEXT },
   rowSub: { fontSize: 13, color: CONTROL, marginTop: 2 },
@@ -144,5 +146,4 @@ const styles = StyleSheet.create({
   },
   usePillDisabled: { opacity: 0.45 },
   usePillText: { fontSize: 14, fontWeight: '700', color: CONTROL },
-  hint: { fontSize: 13, color: CONTROL, marginTop: 2, marginBottom: 4 },
 });
