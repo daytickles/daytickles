@@ -21,6 +21,8 @@ import { loadOwnIdeas } from '../../lib/exploreSenses';
 import { useRnrDay } from '../../lib/useRnrDay';
 // TEMP Explore "Tickle your senses" planned ideas - remove before production.
 import { isSensePlacement, senseLabelFor, senseIdeaParamFor, loadSensePlan } from '../../lib/exploreSensePlan';
+// TEMP Explore: E&E's toast grey (instead of the brown) - remove before production.
+import { EXPLORE_TOAST_COLOUR } from '../../lib/exploreVibeColours';
 import { fetchDayNotes, addNote, setNoteDone, deleteNote } from '../../lib/rnrNotes';
 import { BUTTON_HEIGHT, BUTTON_HIT_SLOP, BUTTON_RADIUS } from '../../lib/buttonSize';
 import CornerNav from '../../components/CornerNav';
@@ -432,7 +434,8 @@ export default function RnrsPage() {
           // TEMP Explore: no Tickle it on the toast (Undo only).
           onTickleIt={exploreMode === 'explore' ? undefined : handleNoteTickleIt}
           onTimeout={day.clearNoteToast}
-          style={[styles.noteToast, { bottom: tabBarHeight + 12 }]}
+          // TEMP Explore: E&E's toast grey instead of the brown.
+          style={[styles.noteToast, { bottom: tabBarHeight + 12 }, isExplore && { backgroundColor: EXPLORE_TOAST_COLOUR }]}
         />
       </WallpaperBackground>
 

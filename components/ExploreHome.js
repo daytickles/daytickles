@@ -123,7 +123,9 @@ import ExploreSenses, { PlanChooser } from './ExploreSenses';
 import ExploreRewards, { usableRewardCount } from './ExploreRewards';
 import { sensesTriedOn, loadOwnIdeas } from '../lib/exploreSenses';
 import { fetchDayNotes, setNoteDone, addNote, deleteNote } from '../lib/rnrNotes';
-import { EXPLORE_VIBE_COLOURS, EXPLORE_PSSST_STEP_COLOURS, EXPLORE_PSSST_STEP_TINTS } from '../lib/exploreVibeColours';
+import {
+  EXPLORE_VIBE_COLOURS, EXPLORE_PSSST_STEP_COLOURS, EXPLORE_PSSST_STEP_TINTS, EXPLORE_TOAST_COLOUR,
+} from '../lib/exploreVibeColours';
 
 // Explore's own Vibe colours ("D"), shared with the Calendar and Your Week.
 const VIBE_COLOURS = EXPLORE_VIBE_COLOURS;
@@ -1752,7 +1754,8 @@ const styles = StyleSheet.create({
   loader: { marginTop: 16 },
   chipEmpty: { alignItems: 'center' },
   chipEmptyLink: { minHeight: TAP, minWidth: TAP, justifyContent: 'center', paddingHorizontal: 8 },
-  noteToast: { position: 'absolute', left: SIDE_PADDING, right: SIDE_PADDING },
+  // Every toast here: E&E's toast grey, not R&R's brown.
+  noteToast: { position: 'absolute', left: SIDE_PADDING, right: SIDE_PADDING, backgroundColor: EXPLORE_TOAST_COLOUR },
   // The Nudge toast has no button: 44dp tall all the same, even padding,
   // and flat (no shadow or elevation).
   planToast: { minHeight: 44, paddingRight: 16, shadowOpacity: 0, elevation: 0 },
