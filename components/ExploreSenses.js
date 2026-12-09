@@ -55,7 +55,7 @@
 // spacer and any pending scroll go when the keyboard hides, the field
 // loses focus, the form closes or the tab unmounts.
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { Fragment, useCallback, useEffect, useRef, useState } from 'react';
 import { View, Text, StyleSheet, TouchableOpacity, TextInput, Keyboard, Dimensions, Modal } from 'react-native';
 import { useFocusEffect, router } from 'expo-router';
 import { SENSE_KEYS, senseLabel } from '../lib/exploreSenseIdeas';
@@ -621,17 +621,19 @@ export default function ExploreSenses({ userId, scrollRef, onPlanIdea }) {
           {anyOn ? (
             <>
               <View style={styles.rows}>
-                {data.ideas.map((idea) => (
-                  <IdeaRow
-                    key={idea.key}
-                    idea={idea}
-                    confirming={confirmId === idea.key}
-                    onTry={() => tryIdea(idea)}
-                    onAskRemove={() => setConfirmId(idea.key)}
-                    onRemove={() => removeIdea(idea.key)}
-                    onKeep={() => setConfirmId(null)}
-                    onNudge={onPlanIdea ? () => saveForLater(idea) : undefined}
-                  />
+                {data.ideas.map((idea, i) => (
+                  <Fragment key={idea.key}>
+                    {i > 0 && <View style={styles.separator} />}
+                    <IdeaRow
+                      idea={idea}
+                      confirming={confirmId === idea.key}
+                      onTry={() => tryIdea(idea)}
+                      onAskRemove={() => setConfirmId(idea.key)}
+                      onRemove={() => removeIdea(idea.key)}
+                      onKeep={() => setConfirmId(null)}
+                      onNudge={onPlanIdea ? () => saveForLater(idea) : undefined}
+                    />
+                  </Fragment>
                 ))}
               </View>
               <TouchableOpacity
@@ -760,7 +762,10 @@ const styles = StyleSheet.create({
     marginTop: 11, marginBottom: 2,
   },
   rows: {},
-  row: { paddingVertical: 10, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: LINE },
+  row: { paddingVertical: 10 },
+  // A clear line between ideas (2026-12-10; was a faint hairline under
+  // every row), none above the first or below the last.
+  separator: { height: 1, backgroundColor: 'rgba(117, 107, 99, 0.28)' },
   // Idea rows: the text and the pills (Try it, and Remove on own rows)
   // side by side (the 10dp row padding holds the pills' 7dp slop); they
   // wrap at narrow widths and large text sizes, 14dp apart.
