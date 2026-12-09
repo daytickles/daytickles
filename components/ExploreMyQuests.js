@@ -70,6 +70,8 @@ import HintCard, { HINT_SPACING } from './HintCard';
 const QUEST_CHIPS = [
   // Short, so all four fit on a 360dp phone.
   { key: 'nudges', label: "N&N's", counted: true },
+  // Sense ideas saved with "Later" (2026-12-10).
+  { key: 'sense', label: 'Sense', counted: true },
   { key: 'goals', label: 'Goals', counted: true },
   { key: 'trackers', label: 'Trackers', counted: true },
 ];
@@ -198,7 +200,15 @@ function ShelfRow({ name, subtitle, on, disabled, onToggle, onRemove, a11yLabel,
 
 // Slice 3: a Pinned N&N's row's subtitle: Note or not, its part of the
 // day, and what today holds.
+// A Sense row (2026-12-10) has no part of the day until it is switched
+// on: then the part picked for today's copy.
 function shelfSubtitle(item) {
+  if (item.pin?.kind === 'sense') {
+    const todaySlot = RNR_SLOT_LABELS[item.copies?.[0]?.placement?.slot];
+    if (!item.known) return 'Can no longer be used';
+    if (item.locked) return `${todaySlot ? `${todaySlot} · ` : ''}done today`;
+    return item.on ? `${todaySlot ? `${todaySlot} · ` : ''}on today` : 'Off today';
+  }
   const part = RNR_SLOT_LABELS[item.slot] || 'Any time';
   const state = !item.known ? 'can no longer be used' : item.locked ? 'done today' : item.on ? 'on today' : 'off today';
   return `${item.pin?.kind === 'note' ? 'Note · ' : ''}${part} · ${state}`;
@@ -215,7 +225,7 @@ function shelfSubtitle(item) {
 export default function ExploreMyQuests({
   trackers, trackersState, goals, goalsState, weekCounts,
   picks, defaultItems, onChangePicks,
-  shelf, onToggleShelf, onUnpin,
+  shelf, onToggleShelf, onUnpin, onOpenSense,
 }) {
   // The Goals screen's own cap (lib/goalCap.js), for the limit line under
   // "+ Add a Goal". goals are the active Goals ExploreHome loaded.
@@ -231,8 +241,13 @@ export default function ExploreMyQuests({
   const [chip, setChip] = useState('nudges');
   const chips = QUEST_CHIPS;
   const shown = chips.some((c) => c.key === chip) ? chip : 'nudges';
+  // The pins split in two (2026-12-10): sense ideas under Sense, the
+  // rest (nudges, Notes) under N&N's.
+  const nnShelf = Array.isArray(shelf) ? shelf.filter((i) => i.pin?.kind !== 'sense') : null;
+  const senseShelf = Array.isArray(shelf) ? shelf.filter((i) => i.pin?.kind === 'sense') : null;
   const chipCounts = {
-    nudges: Array.isArray(shelf) ? shelf.length : 0,
+    nudges: nnShelf ? nnShelf.length : 0,
+    sense: senseShelf ? senseShelf.length : 0,
     goals: goalRows.length,
     trackers: trackerRows.length,
   };
@@ -277,13 +292,13 @@ export default function ExploreMyQuests({
       <SectionHead title="Pinned N&N's">
         <Chip label="Nudges & Notes ›" a11yLabel="Opens Nudges & Notes" onPress={() => router.navigate('/rnrs')} />
       </SectionHead>
-      {Array.isArray(shelf) && shelf.length === 0 && (
+      {nnShelf && nnShelf.length === 0 && (
         <Text style={styles.none} maxFontSizeMultiplier={1.3}>
           Nothing here yet. Tap Quest on a card in Nudges & Notes to keep it here.
         </Text>
       )}
-      {Array.isArray(shelf) && shelf.map(renderShelfRow)}
-      {Array.isArray(shelf) && shelf.length > 0 && (
+      {nnShelf && nnShelf.map(renderShelfRow)}
+      {nnShelf && nnShelf.length > 0 && (
         <Text style={styles.hint} maxFontSizeMultiplier={1.3}>
           Switch one on to put it on today. Everything planned in Nudges & Notes shows on Today's by itself.
         </Text>
@@ -292,6 +307,23 @@ export default function ExploreMyQuests({
       <Text style={styles.footer} maxFontSizeMultiplier={1.3}>
         Anything you don't do drops off at midnight. Never marked as missed.
       </Text>
+      </>)}
+
+      {shown === 'sense' && (<>
+      <SectionHead title="Sense ideas">
+        {onOpenSense && <Chip label="Sense ›" a11yLabel="Opens the Sense tab" onPress={onOpenSense} />}
+      </SectionHead>
+      {senseShelf && senseShelf.length === 0 && (
+        <Text style={styles.none} maxFontSizeMultiplier={1.3}>
+          Nothing here yet. Tap Later on an idea in Sense to keep it here.
+        </Text>
+      )}
+      {senseShelf && senseShelf.map(renderShelfRow)}
+      {senseShelf && senseShelf.length > 0 && (
+        <Text style={styles.hint} maxFontSizeMultiplier={1.3}>
+          Switch one on and pick a time of day to put it on Today's, under Nudges & Notes. For today only.
+        </Text>
+      )}
       </>)}
 
       {shown === 'trackers' && (<>

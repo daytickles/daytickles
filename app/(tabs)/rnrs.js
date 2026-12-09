@@ -49,9 +49,12 @@ export default function RnrsPage() {
   // NATURE_LABELS otherwise, including while the mode is 'unknown'.
   const exploreMode = useExploreMode(userId);
   const vibeLabels = exploreMode === 'explore' ? EXPLORE_VIBE_LABELS : NATURE_LABELS;
-  // TEMP Explore: planned "Tickle your senses" ideas show only in Explore.
   const isExplore = exploreMode === 'explore';
-  const day = useRnrDay(userId, planDate, true, vibeLabels, isExplore);
+  // TEMP Explore: planned "Tickle your senses" ideas used to show here in
+  // Explore. Since 2026-12-10 they show only on E&E Today's (switched on
+  // from Quests > Sense), so this page leaves them out in every mode and
+  // the sense branch below is never reached.
+  const day = useRnrDay(userId, planDate, true, vibeLabels, false);
   const [moving, setMoving] = useState(null);
   const [dayPickerFor, setDayPickerFor] = useState(null);
   // The calendar button's own grid, apart from Move to's (dayPickerFor),
@@ -168,7 +171,10 @@ export default function RnrsPage() {
     if (!isExplore || pins === null) return null;
     return pinForNote(pins, n) ? 'pinned' : 'pin';
   }
-  const pinnedRows = isExplore && pins ? buildShelfItems(pins, { myTiles, ownIdeas }) : [];
+  // Sense ideas' pins live on Quests > Sense only (2026-12-10).
+  const pinnedRows = isExplore && pins
+    ? buildShelfItems(pins, { myTiles, ownIdeas }).filter((row) => row.pin.kind !== 'sense')
+    : [];
 
   const today = localDateString();
   const isToday = planDate === today;

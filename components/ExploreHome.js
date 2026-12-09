@@ -92,12 +92,12 @@ import {
 import { useRnrDay } from '../lib/useRnrDay';
 import { RNR_SLOTS, RNR_SLOT_LABELS, addPlacement, removePlacement, fetchMyTiles } from '../lib/rnrs';
 import {
-  loadPins, savePins, unpinItem, placementTargetFor,
+  loadPins, savePins, unpinItem, placementTargetFor, addSenseLater, isSensePin,
   slotForNow, buildShelfItems,
   ownIdOfPin,
 } from '../lib/explorePins';
 import {
-  isSensePlacement, senseLabelFor, senseNameOfPlacement, senseIdeaParamFor, senseStarterKey, isDuplicatePlan,
+  isSensePlacement, senseLabelFor, senseNameOfPlacement, senseIdeaParamFor,
   loadSensePlan, rememberSensePlan,
 } from '../lib/exploreSensePlan';
 import { listTrackers, listRatings, setRating, clearRating, ratingLabel } from '../lib/trackers';
@@ -118,7 +118,7 @@ import ExploreVarietySheet from './ExploreVarietySheet';
 import VibeProgressCircles from './VibeProgressCircles';
 import ExploreMyQuests, { rewardCostText } from './ExploreMyQuests';
 import ExploreTodayChips, { DEFAULT_TODAY_CHIP, todayChipOrDefault } from './ExploreTodayChips';
-import ExploreSenses from './ExploreSenses';
+import ExploreSenses, { PlanChooser } from './ExploreSenses';
 import ExploreRewards, { usableRewardCount } from './ExploreRewards';
 import { sensesTriedOn, loadOwnIdeas } from '../lib/exploreSenses';
 import { fetchDayNotes, setNoteDone, addNote, deleteNote } from '../lib/rnrNotes';
@@ -715,8 +715,8 @@ export default function ExploreHome() {
   // --- Planned "Tickle your senses" ideas (lib/exploreSensePlan.js) -----
   // After every other hook, so their order is unchanged. planMap: own
   // ideas' id and words by placement id, from this phone ({} until read).
-  // planBusyRef: a Nudge save on its way (no double insert). planToast:
-  // { id, label } for "Added to <slot> today.", or null.
+  // planBusyRef: a Later save on its way (no double save). planToast:
+  // { id } for "Saved to Quests, under Sense.", or null.
   const [planMap, setPlanMap] = useState({});
   const planBusyRef = useRef(false);
   const [planToast, setPlanToast] = useState(null);
@@ -767,6 +767,12 @@ export default function ExploreHome() {
     // Only a tab change or another user reads them again.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tab, userId]);
+
+  // --- Quests > Sense: the part-of-day question (2026-12-10) ------------
+  // After every other hook, so their order is unchanged. The Sense list
+  // row whose switch was just turned on, waiting for Morning / Afternoon /
+  // Evening, or null.
+  const [senseSlotFor, setSenseSlotFor] = useState(null);
 
   // The balance and the Reward List in one go (lib/tokens.js, as R&R
   // Home and the Reward List read them). Tokens off: nothing is read. A
@@ -843,51 +849,35 @@ export default function ExploreHome() {
   }
 
   // Only one toast at a time: this one replaces the others.
-  function showPlanToast(slot) {
+  function showPlanToast() {
     clearNoteToast();
     setGoalToast(null);
     setRewardToast(null);
-    setPlanToast({ id: `${Date.now()}`, label: RNR_SLOT_LABELS[slot] });
+    setPlanToast({ id: `${Date.now()}` });
   }
 
-  // The "Nudge" pill's slot pick (components/ExploreSenses.js onPlanIdea):
-  // puts the idea on TODAY in that slot as an ordinary placement
-  // (addPlacement, the same steps as useRnrDay's add, but keeping the new
-  // row so its id is at hand), starter_key = the idea key or
-  // 'sense-own-<sense>', earns_tokens false. Already there (same slot,
-  // not skipped): adds nothing, same toast. An own idea's id and words go
-  // in this phone's map by the new placement id (fire-and-forget).
-  // The idea is NOT switched on: it is listed in My quests' Nudges, off,
-  // until the person switches it on (or pins it); only then is it on
-  // Today's.
+  // The "Later" pill (components/ExploreSenses.js onPlanIdea), 2026-12-10:
+  // the idea goes on Quests > Sense (a pin of kind 'sense' on this phone,
+  // lib/explorePins.js), with no part of the day and nothing on the
+  // server. It shows nowhere else until its switch there is turned on
+  // (handleShelfToggle asks Morning / Afternoon / Evening then). Already on
+  // the list: nothing changes, same toast.
   // Returns 'added' | 'duplicate' | 'failed'.
-  async function planIdea(idea, slot) {
-    const starterKey = senseStarterKey(idea);
-    if (!userId || !starterKey || !RNR_SLOTS.includes(slot) || planBusyRef.current) return 'failed';
+  async function planIdea(idea) {
+    if (!userId || !idea?.key || planBusyRef.current) return 'failed';
     planBusyRef.current = true;
     try {
-      const planDate = localDateString(0);
-      if (isDuplicatePlan({ placements: day.placements, planMap, idea, slot, today: planDate })) {
-        showPlanToast(slot);
-        return 'duplicate';
-      }
-      const { data, error } = await addPlacement(userId, { planDate, slot, starterKey });
-      if (error || !data) {
-        console.warn('ExploreHome: planning an idea failed', error?.code || error?.message);
+      const current = pinsRef.current || await loadPins(userId, localDateString(0));
+      const { pins: next, result } = addSenseLater(current, idea);
+      if (result === 'duplicate') showPlanToast();
+      if (result !== 'added') return result;
+      setPins(next);
+      pinsRef.current = next;
+      if (!(await savePins(userId, next))) {
         showSaveFailed();
         return 'failed';
       }
-      day.setPlacements((prev) => [...prev, data]);
-      if (idea.own) {
-        if (data.id) {
-          const entry = { ownId: idea.key, sense: idea.sense, text: idea.text };
-          setPlanMap((m) => ({ ...m, [data.id]: entry }));
-          rememberSensePlan(userId, { placementId: data.id, ...entry }).catch(() => {});
-        } else {
-          console.warn('ExploreHome: planned own idea has no placement id; its words are not kept');
-        }
-      }
-      showPlanToast(slot);
+      showPlanToast();
       return 'added';
     } finally {
       planBusyRef.current = false;
@@ -976,9 +966,17 @@ export default function ExploreHome() {
   //     Note with the pin's words. It then shows on Today's and on Nudges &
   //     Notes like anything planned, and drops off at midnight if unused.
   //   Off: today's copies are removed, unless one is done (locked on).
-  async function handleShelfToggle(item) {
+  // Quests > Sense (2026-12-10): turning a sense idea on first asks Morning
+  // / Afternoon / Evening (slot); the pick calls this again with it. Its
+  // copy then shows only on Today's (Nudges & Notes): the Nudges & Notes
+  // page, Calendar and Your Week leave sense ideas out.
+  async function handleShelfToggle(item, slotPick = null) {
     const pin = item?.pin;
     if (!userId || !pin?.id || item.locked || pinBusyRef.current.has(pin.id)) return;
+    if (!item.on && isSensePin(pin) && !RNR_SLOTS.includes(slotPick)) {
+      setSenseSlotFor(item);
+      return;
+    }
     pinBusyRef.current.add(pin.id);
     try {
       const todayNow = localDateString(0);
@@ -995,7 +993,7 @@ export default function ExploreHome() {
         if (pin.kind === 'note') loadTodayNotes();
         return;
       }
-      const slot = pin.slot || slotForNow(new Date());
+      const slot = RNR_SLOTS.includes(slotPick) ? slotPick : (pin.slot || slotForNow(new Date()));
       if (pin.kind === 'note') {
         const res = await addNote({ userId, planDate: todayNow, slot, text: pin.text });
         if (!res?.ok) showSaveFailed();
@@ -1608,6 +1606,7 @@ export default function ExploreHome() {
               onChangePicks={changePicks}
               shelf={shelfItems}
               onToggleShelf={handleShelfToggle}
+              onOpenSense={() => setTab('explore')}
               onUnpin={handleUnpin}
             />
           )}
@@ -1656,11 +1655,11 @@ export default function ExploreHome() {
         onTimeout={() => setGoalToast(null)}
         style={[styles.noteToast, { bottom: tabBarHeight + 12 }]}
       />
-      {/* A sense idea planned with "Nudge": the message only (no Undo, no
+      {/* A sense idea saved with "Later": the message only (no Undo, no
           Tickle it), flat. */}
       <QuickTickleToast
         toast={planToast}
-        message={planToast ? `Added to ${planToast.label} today.` : undefined}
+        message={planToast ? 'Saved to Quests, under Sense.' : undefined}
         onTimeout={() => setPlanToast(null)}
         style={[styles.noteToast, styles.planToast, { bottom: tabBarHeight + 12 }]}
       />
@@ -1684,6 +1683,17 @@ export default function ExploreHome() {
         closeLabel="Close"
         vibeLabels={EXPLORE_VIBE_LABELS}
         vibeColours={VIBE_COLOURS}
+      />
+
+      {/* Quests > Sense: when to put the idea on today. */}
+      <PlanChooser
+        idea={senseSlotFor ? { text: senseSlotFor.label } : null}
+        onPick={(slot) => {
+          const item = senseSlotFor;
+          setSenseSlotFor(null);
+          if (item) handleShelfToggle(item, slot);
+        }}
+        onClose={() => setSenseSlotFor(null)}
       />
 
       <ExploreVarietySheet

@@ -28,10 +28,11 @@
 // reads an own idea's words from this phone itself, so they never go in
 // the route or to the server.
 //
-// "Nudge" (only with the optional onPlanIdea): a pill under "Try it" on
-// every idea row that asks "When would you like to try this?" (Morning /
-// Afternoon / Evening / Cancel); the parent puts the idea on today's
-// Nudges & Notes in that slot (lib/exploreSensePlan.js).
+// "Nudge" (only with the optional onPlanIdea), now "Later": a pill under
+// "Try it" on every idea row. Since 2026-12-10 it asks nothing: the parent
+// saves the idea to Quests > Sense, and the "When would you like to try
+// this?" chooser (PlanChooser, exported) opens when it is switched on
+// there.
 //
 // scrollRef (optional): Home's ScrollView. The app runs edge-to-edge, so
 // Android doesn't resize the window for the keyboard, and the form is the
@@ -230,7 +231,7 @@ function IdeaRow({ idea, confirming, onTry, onAskRemove, onRemove, onKeep, onNud
   const ownEnd = /[.!?]$/.test(idea.text) ? ' Yours' : '. Yours';
   const a11y = idea.own ? `${label}. ${idea.text}${ownEnd}` : `${label}. ${idea.text}`;
   const tryPill = <Pill label="Now" a11yLabel={`Now: try ${idea.text}`} onPress={onTry} />;
-  const nudgePill = onNudge ? <Pill label="Later" a11yLabel={`Later: add ${idea.text} to today`} onPress={onNudge} /> : null;
+  const nudgePill = onNudge ? <Pill label="Later" a11yLabel={`Later: save ${idea.text} to Quests, under Sense`} onPress={onNudge} /> : null;
   if (!idea.own) {
     return (
       <View style={[styles.row, styles.ownRow]}>
@@ -289,7 +290,7 @@ function IdeaRow({ idea, confirming, onTry, onAskRemove, onRemove, onKeep, onNud
 // Android), the idea's words under the title, three equal outline pills
 // and Cancel. The dimmed area, Cancel and Android Back close it and add
 // nothing. Flat: no shadow.
-function PlanChooser({ idea, onPick, onClose }) {
+export function PlanChooser({ idea, onPick, onClose }) {
   const visible = !!idea;
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
@@ -342,7 +343,7 @@ function tryIdea(idea) {
   router.push({ pathname: '/quick-quest', params: { senseIdea: idea.key } });
 }
 
-// onPlanIdea (optional, TEMP Explore "Nudge"): (idea, slot) -> Promise of
+// onPlanIdea (optional, TEMP Explore "Later"): (idea) -> Promise of
 // 'added' | 'duplicate' | 'failed'. The parent (components/ExploreHome.js)
 // saves it and shows the toast. Without it there is no Nudge pill and the
 // tab is exactly as before.
@@ -495,21 +496,13 @@ export default function ExploreSenses({ userId, scrollRef, onPlanIdea }) {
   // Leaving the tab: no scroll left pending.
   useEffect(() => () => clearReveal(), []);
 
-  // TEMP Explore "Nudge" (after every other hook, so their order is
-  // unchanged): the idea whose "when?" chooser is open, or null.
-  const [planFor, setPlanFor] = useState(null);
-
-  function openPlan(idea) {
+  // "Later" (2026-12-10): no question here any more; the parent saves the
+  // idea to Quests > Sense (its own in-flight guard stops a double tap) and
+  // shows the toast. The part of the day is asked when it is switched on
+  // there (PlanChooser, used by components/ExploreHome.js).
+  function saveForLater(idea) {
     setConfirmId(null);
-    setPlanFor(idea);
-  }
-
-  // A slot picked: close the chooser, then the parent saves it (its own
-  // in-flight guard stops a double tap) and shows the toast.
-  function pickPlanSlot(slot) {
-    const idea = planFor;
-    setPlanFor(null);
-    if (idea && onPlanIdea) Promise.resolve(onPlanIdea(idea, slot)).catch(() => {});
+    if (idea && onPlanIdea) Promise.resolve(onPlanIdea(idea)).catch(() => {});
   }
 
 
@@ -637,7 +630,7 @@ export default function ExploreSenses({ userId, scrollRef, onPlanIdea }) {
                     onAskRemove={() => setConfirmId(idea.key)}
                     onRemove={() => removeIdea(idea.key)}
                     onKeep={() => setConfirmId(null)}
-                    onNudge={onPlanIdea ? () => openPlan(idea) : undefined}
+                    onNudge={onPlanIdea ? () => saveForLater(idea) : undefined}
                   />
                 ))}
               </View>
@@ -735,14 +728,7 @@ export default function ExploreSenses({ userId, scrollRef, onPlanIdea }) {
       )}
     </View>
   );
-  // Without onPlanIdea: exactly the tab as before.
-  if (!onPlanIdea) return body;
-  return (
-    <>
-      {body}
-      <PlanChooser idea={planFor} onPick={pickPlanSlot} onClose={() => setPlanFor(null)} />
-    </>
-  );
+  return body;
 }
 
 const styles = StyleSheet.create({
