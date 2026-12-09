@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { View, Text, StyleSheet, TouchableOpacity, Modal, ScrollView, TextInput, ActivityIndicator, Switch } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useAuth } from '../contexts/AuthContext';
-import { C, accentFor, darken, textOn } from '../lib/theme';
+import { C, textOn } from '../lib/theme';
 import { showAlert, showSaveFailed } from '../lib/themedAlert';
 import {
   STARTER_TILES, RNR_SLOT_LABELS, RNR_TILE_MAX_LENGTH,
@@ -11,6 +11,8 @@ import {
 import { BUTTON_HEIGHT, BUTTON_HIT_SLOP, BUTTON_RADIUS } from '../lib/buttonSize';
 import { NOTE_MAX } from '../lib/rnrNotes';
 import { alertCapBlocked, checkAndConsumeWeeklyCap } from '../lib/freemiumCaps';
+// TEMP E&E: no browns while the app shows E&E (lib/exploreTheme.js).
+import { modeStyles, MC, accentDarkFor } from '../lib/exploreTheme';
 
 // The Note counter shows from this many characters on.
 const NOTE_COUNTER_FROM = 180;
@@ -44,7 +46,7 @@ const MY_TILE_PILL_HIT_SLOP = { top: BUTTON_HIT_SLOP.top, bottom: 2 };
 export default function RnrAddPicker({ slot, onAdd, onClose, onAddNote }) {
   const { session, profile } = useAuth();
   const userId = session?.user?.id;
-  const accentDark = darken(accentFor(profile?.accent_theme).card, 0.35);
+  const accentDark = accentDarkFor(profile?.accent_theme);
   const tokensOn = profile?.tokens_enabled !== false;
   const visible = !!slot;
   const [earnsTokens, setEarnsTokens] = useState(false);
@@ -302,7 +304,7 @@ export default function RnrAddPicker({ slot, onAdd, onClose, onAddNote }) {
             </View>
 
             <Text style={styles.sectionLabel} accessibilityRole="header">My tiles</Text>
-            {tilesLoading && myTiles.length === 0 && <ActivityIndicator color={C.rust} style={styles.loader} />}
+            {tilesLoading && myTiles.length === 0 && <ActivityIndicator color={MC.rust} style={styles.loader} />}
             {!tilesLoading && myTiles.length === 0 && (
               <Text style={styles.hint}>Tiles you make show up here.</Text>
             )}
@@ -360,7 +362,7 @@ function TextAction({ text, color, onPress, a11yLabel }) {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = modeStyles((C) => StyleSheet.create({
   backdrop: {
     flex: 1, backgroundColor: 'rgba(44,44,42,0.4)',
     justifyContent: 'flex-start', alignItems: 'center', padding: 16, paddingTop: 48,
@@ -425,4 +427,4 @@ const styles = StyleSheet.create({
     minHeight: BUTTON_HEIGHT, justifyContent: 'center', paddingHorizontal: 16,
     borderRadius: BUTTON_RADIUS, borderWidth: 1.5, backgroundColor: C.bg,
   },
-});
+}));

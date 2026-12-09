@@ -91,6 +91,8 @@ import {
   loadSeen, saveSeen, loadEveryTime, saveEveryTime, clearEveryTime,
   saveQuickQuest, linkQuestToEntry, notifyPssstSaved,
 } from '../lib/quickQuests';
+// TEMP E&E: no browns while the app shows E&E (lib/exploreTheme.js).
+import { modeStyles, MC } from '../lib/exploreTheme';
 
 const DUSK = '#425762';
 const CREAM = '#FFF8EC';
@@ -962,7 +964,7 @@ export default function QuickQuest() {
             accessibilityRole="button"
             accessibilityLabel="Close Quick Quest"
           >
-            <Ionicons name="close" size={26} color={C.rustDark} />
+            <Ionicons name="close" size={26} color={MC.rustDark} />
           </TouchableOpacity>
           {body}
         </ScrollView>
@@ -971,7 +973,7 @@ export default function QuickQuest() {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = modeStyles((C) => StyleSheet.create({
   // The Pssst! hint: the tick's own 16dp top gap stays, so the card sits
   // close above it with the pointer reaching down.
   pssstHint: { marginTop: 16, marginBottom: -2 },
@@ -1090,4 +1092,4 @@ const styles = StyleSheet.create({
     alignItems: 'center', justifyContent: 'center', flexGrow: 1,
   },
   vibeButtonText: { fontSize: BUTTON_FONT_SIZE, fontWeight: '700', textAlign: 'center' },
-});
+}));

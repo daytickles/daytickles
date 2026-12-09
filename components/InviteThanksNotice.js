@@ -13,6 +13,8 @@ import { useFocusEffect } from 'expo-router';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { C } from '../lib/theme';
 import { fetchInviteRewards } from '../lib/invites';
+// TEMP E&E: no browns while the app shows E&E (lib/exploreTheme.js).
+import { modeStyles, MC } from '../lib/exploreTheme';
 
 const storeKey = (userId) => `invite_thanks_seen_v1_${userId}`;
 
@@ -63,13 +65,13 @@ export default function InviteThanksNotice({ profile, style }) {
         accessibilityLabel="Close this note"
         style={styles.close}
       >
-        <Ionicons name="close" size={16} color={C.sparkleText} />
+        <Ionicons name="close" size={16} color={MC.sparkleText} />
       </TouchableOpacity>
     </View>
   );
 }
 
-const styles = StyleSheet.create({
+const styles = modeStyles((C) => StyleSheet.create({
   card: {
     flexDirection: 'row', alignItems: 'flex-start',
     backgroundColor: C.sparkleBg, borderRadius: 14,
@@ -77,4 +79,4 @@ const styles = StyleSheet.create({
   },
   text: { flex: 1, fontSize: 14, lineHeight: 20, color: C.sparkleText },
   close: { marginLeft: 10, paddingTop: 2 },
-});
+}));

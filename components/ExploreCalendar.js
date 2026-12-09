@@ -57,6 +57,8 @@ import ExploreCalendarResults from './ExploreCalendarResults';
 import {
   VIBE_COLOURS, LIGHT_RAMP, DAY_TEXT, EMPTY_OUTLINE, DOT_OFF, TEXT, CONTROL, TAP,
 } from './exploreCalendarStyle';
+// No browns in E&E (lib/exploreTheme.js).
+import { EXPLORE_GREY } from '../lib/exploreTheme';
 
 // Explore Home's segmented pill colours.
 const TAB_TEXT = '#5F5B52';
@@ -505,7 +507,7 @@ export default function ExploreCalendar({ userId, weekStartDay = DEFAULT_WEEK_ST
   // Loading / error, shared by Month, Day, Results and Week. null when
   // loaded. Week passes its own read's status and retry when it has one.
   function renderStatus(status = data.status, onRetry = retry) {
-    if (status === 'loading') return <ActivityIndicator color={C.rust} style={styles.loader} />;
+    if (status === 'loading') return <ActivityIndicator color={EXPLORE_GREY} style={styles.loader} />;
     if (status === 'error') {
       return (
         <View style={styles.errorBox}>

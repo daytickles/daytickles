@@ -18,7 +18,7 @@ import {
 } from 'react-native';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useAuth } from '../contexts/AuthContext';
-import { C, accentFor, darken, textOn } from '../lib/theme';
+import { C, textOn } from '../lib/theme';
 import { showAlert } from '../lib/themedAlert';
 import { localDateString } from '../lib/week';
 import {
@@ -28,6 +28,8 @@ import {
 import Button from '../components/Button';
 import WallpaperBackground from '../components/WallpaperBackground';
 import { TrackerTrail } from '../components/TrackerControl';
+// TEMP E&E: no browns while the app shows E&E (lib/exploreTheme.js).
+import { modeStyles, MC, accentDarkFor } from '../lib/exploreTheme';
 
 const RANGES = [
   { days: 7, label: '7 days' },
@@ -99,7 +101,7 @@ export default function TrackerDetail() {
   const { session, profile } = useAuth();
   const userId = session?.user?.id;
   const { id } = useLocalSearchParams();
-  const color = darken(accentFor(profile?.accent_theme).card, 0.35);
+  const color = accentDarkFor(profile?.accent_theme);
   const [tracker, setTracker] = useState(null);
   const [ratings, setRatings] = useState(new Map());
   const [loading, setLoading] = useState(true);
@@ -259,7 +261,7 @@ export default function TrackerDetail() {
             <Text style={styles.backLink}>‹ Back</Text>
           </TouchableOpacity>
 
-          {loading && !tracker && <ActivityIndicator color={C.rust} style={styles.loader} />}
+          {loading && !tracker && <ActivityIndicator color={MC.rust} style={styles.loader} />}
 
           {!loading && !tracker && (
             <Text style={styles.emptyText}>
@@ -382,7 +384,7 @@ export default function TrackerDetail() {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = modeStyles((C) => StyleSheet.create({
   flex: { flex: 1 },
   content: { padding: 20, paddingTop: 60, paddingBottom: 40 },
   backLink: { fontSize: 16, color: C.rust, marginBottom: 16 },
@@ -413,4 +415,4 @@ const styles = StyleSheet.create({
   statValue: { fontSize: 17, fontWeight: '700', color: C.text, textAlign: 'center' },
   statLabel: { fontSize: 12, color: C.subtext, marginTop: 2, textAlign: 'center' },
   nothingRated: { fontSize: 14, color: C.subtext, marginTop: 16, textAlign: 'center' },
-});
+}));

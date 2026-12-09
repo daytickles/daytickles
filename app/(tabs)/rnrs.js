@@ -5,7 +5,7 @@ import { router, useFocusEffect } from 'expo-router';
 import { useBottomTabBarHeight } from '@react-navigation/bottom-tabs';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAuth } from '../../contexts/AuthContext';
-import { C, accentFor, darken, withAlpha, NATURE_LABELS } from '../../lib/theme';
+import { C, withAlpha, NATURE_LABELS } from '../../lib/theme';
 // TEMP Explore wording - remove before production.
 import { useExploreMode } from '../../lib/modeChoice';
 import HintCard, { HINT_SPACING } from '../../components/HintCard';
@@ -34,6 +34,8 @@ import RnrAddPicker from '../../components/RnrAddPicker';
 import RnrNoteRow, { notesForSlot } from '../../components/RnrNoteRow';
 import QuickTicklePopover from '../../components/QuickTicklePopover';
 import QuickTickleToast from '../../components/QuickTickleToast';
+// TEMP E&E: no browns while the app shows E&E (lib/exploreTheme.js).
+import { modeStyles, MC, accentDarkFor } from '../../lib/exploreTheme';
 
 // Routines and Reminders, the full page: plan small things for Morning,
 // Afternoon and Evening of any day (Today by default), and mark them
@@ -45,7 +47,7 @@ export default function RnrsPage() {
   const userId = session?.user?.id;
   const insets = useSafeAreaInsets();
   const tabBarHeight = useBottomTabBarHeight();
-  const accentDark = darken(accentFor(profile?.accent_theme).card, 0.35);
+  const accentDark = accentDarkFor(profile?.accent_theme);
   const [planDate, setPlanDate] = useState(() => localDateString());
   // TEMP Explore wording: Grin / Give / Glow for testers in Explore only;
   // NATURE_LABELS otherwise, including while the mode is 'unknown'.
@@ -332,7 +334,7 @@ export default function RnrsPage() {
             </TouchableOpacity>
           )}
 
-          {day.loading && day.placements.length === 0 && <ActivityIndicator color={C.rust} style={styles.loader} />}
+          {day.loading && day.placements.length === 0 && <ActivityIndicator color={MC.rust} style={styles.loader} />}
           {!day.loading && day.loadError && (
             <Text style={styles.errorText}>Couldn't load your tiles — please try again later.</Text>
           )}
@@ -505,7 +507,7 @@ function dayName(planDate, today) {
   });
 }
 
-const styles = StyleSheet.create({
+const styles = modeStyles((C) => StyleSheet.create({
   container: { flex: 1 },
   content: { padding: 20, paddingBottom: 40 },
   titleRow: { flexDirection: 'row', alignItems: 'center', gap: 2, marginLeft: -12 },
@@ -545,4 +547,4 @@ const styles = StyleSheet.create({
   unpinText: { fontSize: 13, fontWeight: '700' },
   // Home's quickToast placement (bottom set inline, above the tab bar).
   noteToast: { position: 'absolute', left: 20, right: 20 },
-});
+}));

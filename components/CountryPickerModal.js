@@ -1,12 +1,14 @@
 import { useState } from 'react';
 import { Text, StyleSheet, TouchableOpacity, Modal, TextInput, FlatList } from 'react-native';
-import { C, accentFor, darken } from '../lib/theme';
+import { C } from '../lib/theme';
 import { useAuth } from '../contexts/AuthContext';
 import { COUNTRIES, flagEmoji } from '../lib/country';
+// TEMP E&E: no browns while the app shows E&E (lib/exploreTheme.js).
+import { modeStyles, accentDarkFor } from '../lib/exploreTheme';
 
 export default function CountryPickerModal({ visible, value, onSelect, onDismiss }) {
   const { profile } = useAuth();
-  const accentDark = darken(accentFor(profile?.accent_theme).card, 0.35);
+  const accentDark = accentDarkFor(profile?.accent_theme);
   const [query, setQuery] = useState('');
 
   const filtered = query.trim()
@@ -65,7 +67,7 @@ export default function CountryPickerModal({ visible, value, onSelect, onDismiss
   );
 }
 
-const styles = StyleSheet.create({
+const styles = modeStyles((C) => StyleSheet.create({
   modalBackdrop: {
     flex: 1, backgroundColor: 'rgba(44,44,42,0.4)',
     justifyContent: 'center', alignItems: 'center', padding: 32,
@@ -88,4 +90,4 @@ const styles = StyleSheet.create({
   rowLabel: { fontSize: 15, color: C.text },
   checkmark: { fontSize: 15, fontWeight: '700' },
   empty: { fontSize: 14, color: C.subtext, fontStyle: 'italic', paddingVertical: 8, textAlign: 'center' },
-});
+}));

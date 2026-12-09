@@ -2,6 +2,8 @@ import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { C, withAlpha } from '../lib/theme';
 import { RNR_SLOTS, RNR_SLOT_LABELS } from '../lib/rnrs';
+// TEMP E&E: no browns while the app shows E&E (lib/exploreTheme.js).
+import { modeStyles } from '../lib/exploreTheme';
 
 // The "+1 token" pill (same colours as the Vibe pop-up's).
 const TOKEN_FILL = '#F3E8D6';
@@ -194,7 +196,7 @@ function ActionButton({ text, icon, a11yLabel, a11yState, onPress, color, compac
   );
 }
 
-const styles = StyleSheet.create({
+const styles = modeStyles((C) => StyleSheet.create({
   // Home's goalPill shape (radius 20, 1dp border, 12dp sides), taller to
   // hold the choices row. A light card wash keeps the label readable over
   // the wallpaper; the border is the user's accent, like New Tickle.
@@ -231,4 +233,4 @@ const styles = StyleSheet.create({
   tokenPillOn: { backgroundColor: TOKEN_FILL, borderWidth: 1, borderColor: TOKEN_FILL },
   tokenPillOff: { backgroundColor: 'transparent', borderWidth: 1, borderColor: TOKEN_INK },
   tokenPillText: { fontSize: 13, fontWeight: '700', color: TOKEN_INK },
-});
+}));

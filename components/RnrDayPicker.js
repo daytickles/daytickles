@@ -2,8 +2,10 @@ import { useEffect, useState } from 'react';
 import { View, Text, StyleSheet, TouchableOpacity, Modal } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useAuth } from '../contexts/AuthContext';
-import { C, accentFor, darken, textOn } from '../lib/theme';
+import { C, textOn } from '../lib/theme';
 import { localDateString, parseLocalDateString, toLocalDateString, DEFAULT_WEEK_START_DAY } from '../lib/week';
+// TEMP E&E: no browns while the app shows E&E (lib/exploreTheme.js).
+import { modeStyles, accentDarkFor } from '../lib/exploreTheme';
 
 const WEEKDAY_LABELS = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
 
@@ -15,7 +17,7 @@ const WEEKDAY_LABELS = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
 // "Pick a date".
 export default function RnrDayPicker({ visible, currentDate, onPick, onClose, title = 'Move to another day' }) {
   const { profile } = useAuth();
-  const accentDark = darken(accentFor(profile?.accent_theme).card, 0.35);
+  const accentDark = accentDarkFor(profile?.accent_theme);
   const weekStartDay = profile?.week_start_day ?? DEFAULT_WEEK_START_DAY;
   const [view, setView] = useState(() => monthOf(currentDate));
 
@@ -127,7 +129,7 @@ function monthOf(dateStr) {
   return { year: d.getFullYear(), month: d.getMonth() };
 }
 
-const styles = StyleSheet.create({
+const styles = modeStyles((C) => StyleSheet.create({
   backdrop: {
     flex: 1, backgroundColor: 'rgba(44,44,42,0.4)',
     justifyContent: 'center', alignItems: 'center', padding: 16,
@@ -154,4 +156,4 @@ const styles = StyleSheet.create({
   dayText: { fontSize: 14, color: C.text },
   cancel: { minHeight: 44, justifyContent: 'center', alignItems: 'center', marginTop: 4 },
   cancelText: { fontSize: 14, fontWeight: '700', color: C.subtext },
-});
+}));

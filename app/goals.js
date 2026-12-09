@@ -8,10 +8,12 @@ import { Ionicons } from '@expo/vector-icons';
 import { router, useFocusEffect } from 'expo-router';
 import { supabase } from '../lib/supabase';
 import { useAuth } from '../contexts/AuthContext';
-import { C, GOAL_COLORS, accentFor, darken, lighten } from '../lib/theme';
+import { C, GOAL_COLORS, darken, lighten } from '../lib/theme';
 import { useGoalCap, goalFormState, goalLimitMessage } from '../lib/goalCap';
 import Button from '../components/Button';
 import WallpaperBackground from '../components/WallpaperBackground';
+// TEMP E&E: no browns while the app shows E&E (lib/exploreTheme.js).
+import { modeStyles, accentDarkFor } from '../lib/exploreTheme';
 
 // goals.weekly_target (migration 0072): the value the Switch turns on
 // with, and a client-side ceiling (the DB only checks >= 1).
@@ -20,7 +22,7 @@ const MAX_WEEKLY_TARGET = 99;
 
 export default function Goals() {
   const { session, profile } = useAuth();
-  const accentDark = darken(accentFor(profile?.accent_theme).card, 0.35);
+  const accentDark = accentDarkFor(profile?.accent_theme);
   const [goals, setGoals] = useState([]);
   const [loading, setLoading] = useState(true);
   const [label, setLabel] = useState('');
@@ -441,7 +443,7 @@ export default function Goals() {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = modeStyles((C) => StyleSheet.create({
   container: { flex: 1 },
   content: { padding: 20, paddingTop: 60, paddingBottom: 40 },
   backLink: { fontSize: 16, color: C.rust, marginBottom: 16 },
@@ -490,4 +492,4 @@ const styles = StyleSheet.create({
   },
   swatchDisabled: { opacity: 0.25 },
   status: { marginTop: 12, color: C.rust, textAlign: 'center' },
-});
+}));

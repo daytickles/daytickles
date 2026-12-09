@@ -15,6 +15,8 @@ import PhotoEnlargeModal from '../components/PhotoEnlargeModal';
 import GoalTargetCircle from '../components/GoalTargetCircle';
 import NailedItRow from '../components/NailedItRow';
 import WallpaperBackground from '../components/WallpaperBackground';
+// TEMP E&E: no browns while the app shows E&E (lib/exploreTheme.js).
+import { modeStyles, MC } from '../lib/exploreTheme';
 
 function formatEntryDate(entryDate) {
   return new Date(`${entryDate}T00:00:00Z`).toLocaleDateString('en-US', {
@@ -169,7 +171,7 @@ export default function Goal() {
           <Text style={styles.backLink}>‹ Back</Text>
         </TouchableOpacity>
 
-        {loading && !goal && <ActivityIndicator color={C.rust} style={styles.loader} />}
+        {loading && !goal && <ActivityIndicator color={MC.rust} style={styles.loader} />}
 
         {!loading && !goal && (
           <Text style={styles.emptyText}>
@@ -225,7 +227,7 @@ export default function Goal() {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = modeStyles((C) => StyleSheet.create({
   content: { padding: 20, paddingTop: 60, paddingBottom: 40 },
   backLink: { fontSize: 16, color: C.rust, marginBottom: 16 },
   loader: { marginTop: 12 },
@@ -259,4 +261,4 @@ const styles = StyleSheet.create({
     width: '100%', aspectRatio: 1, borderRadius: 12, marginBottom: 8, backgroundColor: C.border,
   },
   entryText: { fontSize: 15, color: C.text, lineHeight: 20 },
-});
+}));

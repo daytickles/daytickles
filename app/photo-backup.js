@@ -16,6 +16,8 @@ import {
   validManifestEntryIds,
   importPhotoBackupContainer,
 } from '../lib/photoBackup';
+// TEMP E&E: no browns while the app shows E&E (lib/exploreTheme.js).
+import { modeStyles } from '../lib/exploreTheme';
 
 function ProgressBar({ current, total }) {
   const pct = total > 0 ? Math.min(1, current / total) : 0;
@@ -242,7 +244,7 @@ export default function PhotoBackup() {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = modeStyles((C) => StyleSheet.create({
   container: { flex: 1 },
   content: { padding: 20, paddingTop: 60, paddingBottom: 40 },
   backLink: { fontSize: 16, color: C.rust, marginBottom: 16 },
@@ -262,4 +264,4 @@ const styles = StyleSheet.create({
   progressFill: {
     height: '100%', borderRadius: 4, backgroundColor: C.rust,
   },
-});
+}));

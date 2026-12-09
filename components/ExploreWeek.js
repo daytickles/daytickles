@@ -77,6 +77,8 @@ import {
   VIBE_COLOURS, NO_VIBE_ICON, EMPTY_OUTLINE, DOT_OFF, LIGHT_RAMP, TEXT, CONTROL, TAP,
 } from './exploreCalendarStyle';
 import { EXPLORE_POLAROID_COLOUR, EXPLORE_PSSST_COLOUR } from '../lib/exploreVibeColours';
+// No browns in E&E (lib/exploreTheme.js).
+import { EXPLORE_GREY } from '../lib/exploreTheme';
 
 const CONTENT_MAX_WIDTH = 600;
 const SIDE_PADDING = 16;
@@ -373,7 +375,7 @@ export default function ExploreWeek({ userId, weekStartDay = DEFAULT_WEEK_START_
       <ScrollView
         style={styles.container}
         contentContainerStyle={[styles.content, { paddingTop: insets.top + 12, paddingBottom: 40 + tabBarHeight }]}
-        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={handleRefresh} tintColor={C.rust} colors={[C.rust]} />}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={handleRefresh} tintColor={EXPLORE_GREY} colors={[EXPLORE_GREY]} />}
       >
         <View style={styles.contentInner}>
           <View style={styles.titleRow}>
@@ -421,7 +423,7 @@ export default function ExploreWeek({ userId, weekStartDay = DEFAULT_WEEK_START_
             </TouchableOpacity>
           )}
 
-          {week.status === 'loading' && <ActivityIndicator color={C.rust} style={styles.loader} />}
+          {week.status === 'loading' && <ActivityIndicator color={EXPLORE_GREY} style={styles.loader} />}
           {week.status === 'error' && <Text style={styles.quiet} maxFontSizeMultiplier={1.3}>{LOAD_ERROR_LINE}</Text>}
 
           {loaded && (
@@ -504,7 +506,7 @@ export default function ExploreWeek({ userId, weekStartDay = DEFAULT_WEEK_START_
                       })}
                     </View>
                   ) : (
-                    <ActivityIndicator color={C.rust} style={styles.stripLoader} />
+                    <ActivityIndicator color={EXPLORE_GREY} style={styles.stripLoader} />
                   )}
                 </View>
               )}

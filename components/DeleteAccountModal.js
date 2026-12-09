@@ -13,6 +13,8 @@ import {
   Text, TextInput, StyleSheet, Modal, TouchableOpacity, ActivityIndicator,
 } from 'react-native';
 import { C } from '../lib/theme';
+// TEMP E&E: no browns while the app shows E&E (lib/exploreTheme.js).
+import { modeStyles } from '../lib/exploreTheme';
 
 const CONFIRM_WORD = 'DELETE';
 
@@ -76,7 +78,7 @@ export default function DeleteAccountModal({ visible, deleting, error, onConfirm
   );
 }
 
-const styles = StyleSheet.create({
+const styles = modeStyles((C) => StyleSheet.create({
   backdrop: {
     flex: 1, backgroundColor: 'rgba(44,44,42,0.4)',
     justifyContent: 'center', alignItems: 'center', padding: 32,
@@ -100,4 +102,4 @@ const styles = StyleSheet.create({
   deleteButtonText: { color: C.bg, fontWeight: '700', fontSize: 15 },
   cancel: { alignItems: 'center' },
   cancelText: { fontSize: 14, color: C.subtext, fontWeight: '600' },
-});
+}));

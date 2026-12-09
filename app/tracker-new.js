@@ -18,7 +18,7 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useAuth } from '../contexts/AuthContext';
-import { C, accentFor, darken, withAlpha } from '../lib/theme';
+import { C, withAlpha } from '../lib/theme';
 import {
   listTrackers, createTracker, suggestPlural, TRACKER_LIMIT, TRACKER_LIMIT_MESSAGE,
   TRACKER_NAME_MAX, TRACKER_UNIT_MAX, TRACKER_WORDS,
@@ -28,6 +28,8 @@ import WallpaperBackground from '../components/WallpaperBackground';
 import TrackerControl from '../components/TrackerControl';
 import { useExploreMode } from '../lib/modeChoice';
 import { capFor, capBlockedMessage } from '../lib/freemiumCaps';
+// TEMP E&E: no browns while the app shows E&E (lib/exploreTheme.js).
+import { modeStyles, accentDarkFor } from '../lib/exploreTheme';
 
 const METHODS = [
   { id: 'words', title: 'Words', sub: TRACKER_WORDS.join(', ') },
@@ -43,7 +45,7 @@ export default function NewTracker() {
   // compact ones (pill size, one row). Everyone else: no compact prop.
   const exploreMode = useExploreMode(userId);
   const compactProps = exploreMode === 'explore' ? { compact: true } : null;
-  const color = darken(accentFor(profile?.accent_theme).card, 0.35);
+  const color = accentDarkFor(profile?.accent_theme);
   const [name, setName] = useState('');
   const [method, setMethod] = useState('words');
   const [unit, setUnit] = useState('');
@@ -217,7 +219,7 @@ export default function NewTracker() {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = modeStyles((C) => StyleSheet.create({
   flex: { flex: 1 },
   content: { padding: 20, paddingTop: 60, paddingBottom: 40 },
   titleRow: { flexDirection: 'row', alignItems: 'center', marginBottom: 18 },
@@ -244,4 +246,4 @@ const styles = StyleSheet.create({
   status: { color: C.error, marginTop: 14, textAlign: 'center' },
   buttons: { flexDirection: 'row', gap: 12, marginTop: 20 },
   buttonCell: { flex: 1 },
-});
+}));

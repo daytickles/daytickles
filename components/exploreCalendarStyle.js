@@ -4,8 +4,9 @@
 // views share (components/ExploreCalendar.js, ExploreCalendarDay.js,
 // ExploreCalendarResults.js), kept in one place so they can't drift.
 
-import { C } from '../lib/theme';
 import { EXPLORE_VIBE_COLOURS } from '../lib/exploreVibeColours';
+// No browns in E&E (lib/exploreTheme.js).
+import { EXPLORE_GREY_DARK } from '../lib/exploreTheme';
 
 // Explore's own Vibe colours ("D", lib/exploreVibeColours.js), the same as
 // Explore Home's ring and circles.
@@ -14,7 +15,7 @@ export const VIBE_COLOURS = EXPLORE_VIBE_COLOURS;
 export const LIGHT_RAMP = ['#F1E4C6', '#F0DC9E', '#EBC96A', '#E4B43C', '#D99A12'];
 // Day numbers and today's ring: the Calendar title's dark brown, which
 // keeps at least 5.9:1 on every level of the ramp.
-export const DAY_TEXT = C.rustDark;
+export const DAY_TEXT = EXPLORE_GREY_DARK;
 export const EMPTY_OUTLINE = '#B9AC99';
 export const DOT_OFF = '#E3D8C6';
 // Timeline icon circle for a moment with no Vibe: a neutral dusk grey

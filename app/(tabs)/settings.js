@@ -6,7 +6,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useBottomTabBarHeight } from '@react-navigation/bottom-tabs';
 import { supabase } from '../../lib/supabase';
 import { useAuth } from '../../contexts/AuthContext';
-import { C, ACCENT_THEMES, accentFor, darken, textOn, withAlpha, NATURE_ORDER } from '../../lib/theme';
+import { C, ACCENT_THEMES, textOn, withAlpha, NATURE_ORDER } from '../../lib/theme';
 import { showAlert, showSaveFailed } from '../../lib/themedAlert';
 import { DEFAULT_WEEK_START_DAY } from '../../lib/week';
 import { allowedAccentThemeIds, alertCapBlocked, capFor, planStatus, planDateText, NEVER_LIMITED_LINE } from '../../lib/freemiumCaps';
@@ -44,6 +44,8 @@ import { EXPLORE_VIBE_LABELS } from '../../lib/vibeProgress';
 // TEMP Explore picks - remove before production.
 import { clearExploreLocal } from '../../lib/exploreHome';
 import { resetHints } from '../../lib/hints';
+// TEMP E&E: no browns while the app shows E&E (lib/exploreTheme.js).
+import { modeStyles, accentDarkFor } from '../../lib/exploreTheme';
 
 // The Delete Account text link (about 26dp tall): 7 above (it sits 14dp
 // under Sign Out, whose own slop is 7) and 11 below makes it 44dp to tap.
@@ -155,7 +157,7 @@ export default function Settings() {
   const vibeTargetLabels = exploreMode === 'explore' ? EXPLORE_VIBE_LABELS : NATURE_LABELS;
   const insets = useSafeAreaInsets();
   const tabBarHeight = useBottomTabBarHeight();
-  const accentDark = darken(accentFor(profile?.accent_theme).card, 0.35);
+  const accentDark = accentDarkFor(profile?.accent_theme);
   // Accent colors this account's age tier allows (lib/freemiumCaps.js).
   const allowedThemeIds = profile ? allowedAccentThemeIds(profile) : ACCENT_THEMES.map((t) => t.id);
   const [showGuide, setShowGuide] = useState(false);
@@ -1568,7 +1570,7 @@ export default function Settings() {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = modeStyles((C) => StyleSheet.create({
   container: { flex: 1 },
   content: { padding: 20, paddingBottom: 40 },
   // Same title row as the Calendar's: the title (wraps to a second line
@@ -1670,4 +1672,4 @@ const styles = StyleSheet.create({
   deleteAccountLinkText: {
     fontSize: 13, color: C.subtext, fontWeight: '600', textDecorationLine: 'underline',
   },
-});
+}));

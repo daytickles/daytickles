@@ -1,6 +1,8 @@
 import { Text, StyleSheet, TouchableOpacity, Modal } from 'react-native';
 import { C } from '../lib/theme';
 import { capBlockedMessage } from '../lib/freemiumCaps';
+// TEMP E&E: no browns while the app shows E&E (lib/exploreTheme.js).
+import { modeStyles } from '../lib/exploreTheme';
 
 export default function ShareModal({ visible, captions, blocked, cap, profile, onConfirm, onDismiss }) {
   return (
@@ -34,7 +36,7 @@ export default function ShareModal({ visible, captions, blocked, cap, profile, o
   );
 }
 
-const styles = StyleSheet.create({
+const styles = modeStyles((C) => StyleSheet.create({
   modalBackdrop: {
     flex: 1, backgroundColor: 'rgba(44,44,42,0.4)',
     justifyContent: 'center', alignItems: 'center', padding: 32,
@@ -50,4 +52,4 @@ const styles = StyleSheet.create({
   },
   pickerRowLabel: { fontSize: 15, color: C.text },
   shareBlockedText: { fontSize: 14, color: C.subtext, lineHeight: 20 },
-});
+}));

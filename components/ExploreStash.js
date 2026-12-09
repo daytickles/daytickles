@@ -34,7 +34,6 @@ import { View, Text, StyleSheet, ScrollView, RefreshControl, ActivityIndicator, 
 import { router, useFocusEffect } from 'expo-router';
 import { useBottomTabBarHeight } from '@react-navigation/bottom-tabs';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { C } from '../lib/theme';
 import { localDateString } from '../lib/week';
 import { loadMomentsRange } from '../lib/exploreCalendarData';
 import { loadOwnEntries } from '../lib/stashEntries';
@@ -49,6 +48,8 @@ import HintCard, { HINT_SPACING } from './HintCard';
 import WallpaperBackground from './WallpaperBackground';
 import PhotoEnlargeModal from './PhotoEnlargeModal';
 import { VIBE_COLOURS, TEXT, CONTROL, TAP, DOT_OFF } from './exploreCalendarStyle';
+// No browns in E&E (lib/exploreTheme.js).
+import { EXPLORE_GREY } from '../lib/exploreTheme';
 
 const CONTENT_MAX_WIDTH = 600;
 const SIDE_PADDING = 16;
@@ -227,7 +228,7 @@ export default function ExploreStash({ userId }) {
       <ScrollView
         style={styles.container}
         contentContainerStyle={[styles.content, { paddingTop: insets.top + 12, paddingBottom: 40 + tabBarHeight }]}
-        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={handleRefresh} tintColor={C.rust} colors={[C.rust]} />}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={handleRefresh} tintColor={EXPLORE_GREY} colors={[EXPLORE_GREY]} />}
       >
         <View style={styles.contentInner}>
           <View style={styles.titleRow}>
@@ -268,7 +269,7 @@ export default function ExploreStash({ userId }) {
             <Text style={styles.addNoteText} maxFontSizeMultiplier={1.3}>Add Note</Text>
           </TouchableOpacity>
 
-          {stash.status === 'loading' && <ActivityIndicator color={C.rust} style={styles.loader} />}
+          {stash.status === 'loading' && <ActivityIndicator color={EXPLORE_GREY} style={styles.loader} />}
           {stash.status === 'error' && <Text style={styles.quiet} maxFontSizeMultiplier={1.3}>{LOAD_ERROR_LINE}</Text>}
 
           {loaded && (groups.length === 0 ? (

@@ -1,6 +1,8 @@
 import { useEffect, useRef } from 'react';
 import { View, Text, StyleSheet, TouchableOpacity, Animated, AccessibilityInfo } from 'react-native';
 import { C } from '../lib/theme';
+// TEMP E&E: no browns while the app shows E&E (lib/exploreTheme.js).
+import { modeStyles } from '../lib/exploreTheme';
 
 // How long the toast stays up when no screen reader is on. With TalkBack
 // on it doesn't hide by itself (WCAG 2.2.1) -- it closes on Undo, Tickle
@@ -80,7 +82,7 @@ export default function QuickTickleToast({ toast, message: messageProp, onUndo, 
   );
 }
 
-const styles = StyleSheet.create({
+const styles = modeStyles((C) => StyleSheet.create({
   // Same dark C.rustDark / light C.bg pairing as Home's stat tooltips.
   toast: {
     flexDirection: 'row', alignItems: 'center', gap: 4,
@@ -93,4 +95,4 @@ const styles = StyleSheet.create({
   // 44dp tall tap targets inside the toast.
   action: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 10 },
   actionText: { fontSize: 14, fontWeight: '700', color: C.bg },
-});
+}));

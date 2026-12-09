@@ -13,6 +13,8 @@
 import { useState } from 'react';
 import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
 import { C } from '../lib/theme';
+// TEMP E&E: no browns while the app shows E&E (lib/exploreTheme.js).
+import { modeStyles } from '../lib/exploreTheme';
 
 const PIN_LENGTH = 4;
 const KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '', '0', 'del'];
@@ -64,7 +66,7 @@ export default function PinPad({ title, subtitle, error, onComplete }) {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = modeStyles((C) => StyleSheet.create({
   container: { alignItems: 'center' },
   title: { fontSize: 18, fontWeight: '700', color: C.rustDark, marginBottom: 4, textAlign: 'center' },
   subtitle: { fontSize: 14, fontWeight: '600', color: C.subtext, marginBottom: 12, textAlign: 'center' },
@@ -86,4 +88,4 @@ const styles = StyleSheet.create({
   },
   keyHidden: { backgroundColor: 'transparent', borderWidth: 0 },
   keyText: { fontSize: 24, fontWeight: '600', color: C.text },
-});
+}));

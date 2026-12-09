@@ -29,6 +29,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { fetchTodayTasks, fetchTodayMessage, saveAnswer } from '../lib/testerFeedback';
 import { readExploreMode, useExploreMode } from '../lib/modeChoice';
 import { C, withAlpha } from '../lib/theme';
+// TEMP E&E: no browns while the app shows E&E (lib/exploreTheme.js).
+import { modeStyles, MC } from '../lib/exploreTheme';
 
 // Deliberately not a theme token -- this button should read as "not part
 // of the app" and go away with it.
@@ -239,7 +241,7 @@ export function TestIdeasTabButton({ barProps, ideas }) {
         : `Test ideas for today, ${unanswered} of ${count} to try.`}
     >
       <View style={[styles.tabPill, complete && styles.tabPillDone]}>
-        <Ionicons name="flask-outline" size={16} color={complete ? C.text : C.amberText} />
+        <Ionicons name="flask-outline" size={16} color={complete ? C.text : MC.amberText} />
         <View style={[styles.badge, complete && styles.badgeDone]}>
           {complete
             ? <Ionicons name="checkmark" size={12} color={C.text} />
@@ -431,7 +433,7 @@ export function TestIdeasSheet({ ideas }) {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = modeStyles((C) => StyleSheet.create({
   // The bar slot: the pill centred in it.
   slot: { alignItems: 'center', justifyContent: 'center' },
   // Amber like the old pill, a flask and the count (no word); 30dp tall
@@ -493,4 +495,4 @@ const styles = StyleSheet.create({
   noteHint: { flex: 1, fontSize: 11, color: C.subtext, marginRight: 8 },
   link: { fontSize: 13, fontWeight: '700', color: C.rust },
   errorText: { fontSize: 12, fontWeight: '600', color: C.error, marginTop: 6 },
-});
+}));

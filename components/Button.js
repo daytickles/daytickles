@@ -1,10 +1,12 @@
 import { TouchableOpacity, Text, StyleSheet } from 'react-native';
-import { C, accentFor, darken, textOn } from '../lib/theme';
+import { C, accentFor, textOn } from '../lib/theme';
 import { useAuth } from '../contexts/AuthContext';
 import {
   BUTTON_HEIGHT, BUTTON_HIT_SLOP, BUTTON_RADIUS, BUTTON_FONT_SIZE, BUTTON_PADDING_X,
   MAIN_BUTTON_HEIGHT, MAIN_BUTTON_RADIUS, MAIN_BUTTON_FONT_SIZE, MAIN_BUTTON_HIT_SLOP,
 } from '../lib/buttonSize';
+// TEMP E&E: no browns while the app shows E&E (lib/exploreTheme.js).
+import { modeStyles, accentDarkFor } from '../lib/exploreTheme';
 
 // No accent_theme yet (e.g. pre-auth on login) falls through
 // accentFor(undefined) to the rust theme — same shade this defaulted to
@@ -18,7 +20,7 @@ export default function Button({ title, onPress, variant = 'primary', size = 'pi
   const isPrimary = variant === 'primary';
   const isMain = size === 'main';
   const { profile } = useAuth();
-  const accentDark = darken(accentFor(profile?.accent_theme).card, 0.35);
+  const accentDark = accentDarkFor(profile?.accent_theme);
 
   const resolvedColor = color || accentDark;
   const resolvedTextColor = isPrimary ? textOn(resolvedColor) : resolvedColor;
@@ -44,7 +46,7 @@ export default function Button({ title, onPress, variant = 'primary', size = 'pi
   );
 }
 
-const styles = StyleSheet.create({
+const styles = modeStyles((C) => StyleSheet.create({
   base: {
     paddingVertical: 0,
     paddingHorizontal: BUTTON_PADDING_X,
@@ -58,4 +60,4 @@ const styles = StyleSheet.create({
   },
   pillText: { fontSize: BUTTON_FONT_SIZE, fontWeight: '600' },
   mainText: { fontSize: MAIN_BUTTON_FONT_SIZE, fontWeight: '600' },
-});
+}));

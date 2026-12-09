@@ -1,6 +1,8 @@
 import { Text, StyleSheet, TouchableOpacity, Modal } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { C } from '../lib/theme';
+// TEMP E&E: no browns while the app shows E&E (lib/exploreTheme.js).
+import { modeStyles, MC } from '../lib/exploreTheme';
 
 // Same Modal/backdrop/sheet shape as GoalTagModal, replacing the native
 // Alert.alert action sheet the Pin Board used to show — themed instead
@@ -14,12 +16,12 @@ export default function AddPhotoActionSheet({ visible, onTakePhoto, onChooseFrom
           <Text style={styles.title}>Add Photo</Text>
 
           <TouchableOpacity style={styles.optionRow} onPress={onTakePhoto}>
-            <Ionicons name="camera-outline" size={18} color={C.rustDark} />
+            <Ionicons name="camera-outline" size={18} color={MC.rustDark} />
             <Text style={styles.optionLabel}>Take Photo</Text>
           </TouchableOpacity>
 
           <TouchableOpacity style={styles.optionRow} onPress={onChooseFromLibrary}>
-            <Ionicons name="images-outline" size={18} color={C.rustDark} />
+            <Ionicons name="images-outline" size={18} color={MC.rustDark} />
             <Text style={styles.optionLabel}>Choose from Library</Text>
           </TouchableOpacity>
 
@@ -32,7 +34,7 @@ export default function AddPhotoActionSheet({ visible, onTakePhoto, onChooseFrom
   );
 }
 
-const styles = StyleSheet.create({
+const styles = modeStyles((C) => StyleSheet.create({
   backdrop: {
     flex: 1,
     backgroundColor: 'rgba(44,44,42,0.4)',
@@ -56,4 +58,4 @@ const styles = StyleSheet.create({
   optionLabel: { fontSize: 15, color: C.text, marginLeft: 12 },
   cancel: { alignItems: 'center', paddingVertical: 8, marginTop: 4 },
   cancelText: { fontSize: 14, color: C.subtext, fontWeight: '600' },
-});
+}));

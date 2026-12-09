@@ -24,11 +24,12 @@ import {
 import { router, useLocalSearchParams } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAuth } from '../contexts/AuthContext';
-import { C } from '../lib/theme';
 import { EXPLORE_VIBE_LABELS, VIBE_KEYS } from '../lib/vibeProgress';
 import { NOTE_MAX_LEN, clip, pickVibe, pickedChip, loadNote, saveNote, findPinnedPhoto } from '../lib/exploreNote';
 import WallpaperBackground from '../components/WallpaperBackground';
 import { VIBE_COLOURS, TEXT, CONTROL, TAP } from '../components/exploreCalendarStyle';
+// No browns in E&E (lib/exploreTheme.js).
+import { EXPLORE_GREY } from '../lib/exploreTheme';
 
 const CONTENT_MAX_WIDTH = 600;
 const SIDE_PADDING = 16;
@@ -100,7 +101,7 @@ export default function ExploreNote() {
     return (
       <WallpaperBackground>
         <View style={styles.loading}>
-          <ActivityIndicator color={C.rust} />
+          <ActivityIndicator color={EXPLORE_GREY} />
         </View>
       </WallpaperBackground>
     );

@@ -2,6 +2,8 @@ import { Modal, View, Text, StyleSheet, TouchableOpacity, ScrollView } from 'rea
 import { C } from '../lib/theme';
 import Button from './Button';
 import { FULL_USE_DAYS, NEVER_LIMITED_LINE } from '../lib/freemiumCaps';
+// TEMP E&E: no browns while the app shows E&E (lib/exploreTheme.js).
+import { modeStyles } from '../lib/exploreTheme';
 
 const FEATURES = [
   'Save the moments that made your day, and keep anything else from it as a Jot.',
@@ -88,7 +90,7 @@ export default function AboutModal({ visible, onClose, showGuideLink }) {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = modeStyles((C) => StyleSheet.create({
   overlay: {
     flex: 1, backgroundColor: 'rgba(44,44,42,0.4)',
     justifyContent: 'center', alignItems: 'center', padding: 32,
@@ -112,4 +114,4 @@ const styles = StyleSheet.create({
 
   navRow: { flexDirection: 'row', justifyContent: 'flex-end' },
   guideHint: { fontSize: 13, color: C.subtext, textAlign: 'center', marginTop: 16 },
-});
+}));

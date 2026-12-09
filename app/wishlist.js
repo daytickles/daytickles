@@ -7,12 +7,14 @@ import { showAlert } from '../lib/themedAlert';
 import { Ionicons } from '@expo/vector-icons';
 import { router, useFocusEffect } from 'expo-router';
 import { useAuth } from '../contexts/AuthContext';
-import { C, accentFor, darken } from '../lib/theme';
+import { C } from '../lib/theme';
 import {
   fetchTokenBalance, fetchWishlistItems, addWishlistItem, deleteWishlistItem, redeemWishlistItem,
 } from '../lib/tokens';
 import Button from '../components/Button';
 import WallpaperBackground from '../components/WallpaperBackground';
+// TEMP E&E: no browns while the app shows E&E (lib/exploreTheme.js).
+import { modeStyles, MC, accentDarkFor } from '../lib/exploreTheme';
 
 // Fixed small set, same "app offers a palette, not a free picker" style
 // as goals.js's GOAL_COLORS -- optional (spec allows no icon at all),
@@ -48,7 +50,7 @@ const SWATCH_HIT_SLOP = { top: 4, bottom: 4, left: 4, right: 4 };
 
 export default function Wishlist() {
   const { session, profile } = useAuth();
-  const accentDark = darken(accentFor(profile?.accent_theme).card, 0.35);
+  const accentDark = accentDarkFor(profile?.accent_theme);
   const [items, setItems] = useState([]);
   const [balance, setBalance] = useState(0);
   const [loading, setLoading] = useState(true);
@@ -188,7 +190,7 @@ export default function Wishlist() {
         return (
           <View key={item.id} style={styles.itemCard}>
             <View style={styles.itemRow}>
-              <Ionicons name={item.icon || FALLBACK_ICON} size={20} color={C.rust} style={styles.itemIcon} />
+              <Ionicons name={item.icon || FALLBACK_ICON} size={20} color={MC.rust} style={styles.itemIcon} />
               <View style={styles.itemBody}>
                 <Text style={styles.itemLabel}>{item.label}</Text>
                 <Text style={styles.itemCost}>{item.cost} token{item.cost === 1 ? '' : 's'}</Text>
@@ -244,7 +246,7 @@ export default function Wishlist() {
               accessibilityLabel={WISHLIST_ICON_LABELS[name]}
               accessibilityState={{ selected: icon === name }}
             >
-              <Ionicons name={name} size={20} color={C.rust} />
+              <Ionicons name={name} size={20} color={MC.rust} />
             </TouchableOpacity>
           ))}
         </View>
@@ -265,7 +267,7 @@ export default function Wishlist() {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = modeStyles((C) => StyleSheet.create({
   container: { flex: 1 },
   content: { padding: 20, paddingTop: 60, paddingBottom: 40 },
   backLink: { fontSize: 16, color: C.rust, marginBottom: 16 },
@@ -299,4 +301,4 @@ const styles = StyleSheet.create({
     backgroundColor: C.card,
   },
   status: { marginTop: 12, color: C.rust, textAlign: 'center' },
-});
+}));

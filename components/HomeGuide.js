@@ -1,8 +1,10 @@
 import { useEffect, useState } from 'react';
 import { View, Text, StyleSheet, TouchableOpacity, Modal, ScrollView } from 'react-native';
-import { C, accentFor, darken } from '../lib/theme';
+import { C } from '../lib/theme';
 import { useAuth } from '../contexts/AuthContext';
 import Button from './Button';
+// TEMP E&E: no browns while the app shows E&E (lib/exploreTheme.js).
+import { modeStyles, accentDarkFor } from '../lib/exploreTheme';
 
 // Content lives here (not passed as props). The only caller is the
 // on-demand "How DayTickles works" button in Settings; Home's first-run
@@ -60,7 +62,7 @@ const STEPS = [
 
 export default function HomeGuide({ visible, onClose }) {
   const { profile } = useAuth();
-  const accentDark = darken(accentFor(profile?.accent_theme).card, 0.35);
+  const accentDark = accentDarkFor(profile?.accent_theme);
   const [index, setIndex] = useState(0);
 
   // Reopening (e.g. from Settings, after having seen it before) always
@@ -129,7 +131,7 @@ export default function HomeGuide({ visible, onClose }) {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = modeStyles((C) => StyleSheet.create({
   backdrop: {
     flex: 1, backgroundColor: 'rgba(44,44,42,0.4)',
     justifyContent: 'center', alignItems: 'center', padding: 32,
@@ -153,4 +155,4 @@ const styles = StyleSheet.create({
 
   navRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 12 },
   navSpacer: { flex: 1 },
-});
+}));

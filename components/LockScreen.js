@@ -34,6 +34,8 @@ import {
   clearPin,
 } from '../lib/pinLock';
 import PinPad from './PinPad';
+// TEMP E&E: no browns while the app shows E&E (lib/exploreTheme.js).
+import { modeStyles } from '../lib/exploreTheme';
 
 // Wait this long after the app is active before opening the prompt, so
 // Android has finished bringing the app back; a prompt opened mid-resume
@@ -164,11 +166,11 @@ export default function LockScreen({ onUnlock }) {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = modeStyles((C) => StyleSheet.create({
   container: { flex: 1, backgroundColor: C.bg },
   centered: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24 },
   biometricRetry: { marginTop: 24 },
   biometricRetryText: { fontSize: 14, color: C.rust, fontWeight: '600' },
   forgotPin: { marginTop: 20 },
   forgotPinText: { fontSize: 13, color: C.subtext, fontWeight: '600' },
-});
+}));

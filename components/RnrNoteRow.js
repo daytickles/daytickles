@@ -3,6 +3,8 @@ import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { C, withAlpha, textOn } from '../lib/theme';
 import { BUTTON_HEIGHT, BUTTON_HIT_SLOP, BUTTON_RADIUS } from '../lib/buttonSize';
+// TEMP E&E: no browns while the app shows E&E (lib/exploreTheme.js).
+import { modeStyles } from '../lib/exploreTheme';
 
 // One Note on the Nudges & Notes page (lib/rnrNotes.js, table rnr_notes):
 // a round tick, the Note's words, and Delete. A Note counts toward
@@ -115,7 +117,7 @@ export default function RnrNoteRow({ note, accentDark, onToggle, onDelete, pinSt
   );
 }
 
-const styles = StyleSheet.create({
+const styles = modeStyles((C) => StyleSheet.create({
   // A tile's look (components/RnrTile.js pill): radius 20, 1dp accent
   // border, card wash. 7dp above and below hold the buttons' slop.
   row: {
@@ -134,4 +136,4 @@ const styles = StyleSheet.create({
     alignItems: 'center', justifyContent: 'center',
   },
   pillText: { fontSize: 14, fontWeight: '600' },
-});
+}));

@@ -11,6 +11,8 @@ import { Ionicons } from '@expo/vector-icons';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { C } from '../lib/theme';
 import { planStatus, planDateText, NEVER_LIMITED_LINE } from '../lib/freemiumCaps';
+// TEMP E&E: no browns while the app shows E&E (lib/exploreTheme.js).
+import { modeStyles, MC } from '../lib/exploreTheme';
 
 export const NOTICE_DAYS = 14;
 const storeKey = (userId) => `full_use_notice_v1_${userId}`;
@@ -56,13 +58,13 @@ export default function FullUseNotice({ profile, style }) {
         accessibilityLabel="Close this note"
         style={styles.close}
       >
-        <Ionicons name="close" size={16} color={C.sparkleText} />
+        <Ionicons name="close" size={16} color={MC.sparkleText} />
       </TouchableOpacity>
     </View>
   );
 }
 
-const styles = StyleSheet.create({
+const styles = modeStyles((C) => StyleSheet.create({
   card: {
     flexDirection: 'row', alignItems: 'flex-start',
     backgroundColor: C.sparkleBg, borderRadius: 14,
@@ -70,4 +72,4 @@ const styles = StyleSheet.create({
   },
   text: { flex: 1, fontSize: 14, lineHeight: 20, color: C.sparkleText },
   close: { marginLeft: 10, paddingTop: 2 },
-});
+}));

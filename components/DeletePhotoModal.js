@@ -1,5 +1,7 @@
 import { Modal, Text, StyleSheet, TouchableOpacity } from 'react-native';
 import { C } from '../lib/theme';
+// TEMP E&E: no browns while the app shows E&E (lib/exploreTheme.js).
+import { modeStyles } from '../lib/exploreTheme';
 
 // scenario distinguishes what deleting this photo actually does, per
 // pinboard.js's handleDeletePhoto -- 'plain' (default) is a photo with
@@ -68,7 +70,7 @@ export default function DeletePhotoModal({ visible, scenario = 'plain', onConfir
   );
 }
 
-const styles = StyleSheet.create({
+const styles = modeStyles((C) => StyleSheet.create({
   backdrop: {
     flex: 1,
     backgroundColor: 'rgba(44,44,42,0.4)',
@@ -89,4 +91,4 @@ const styles = StyleSheet.create({
   deleteButtonText: { color: C.bg, fontWeight: '700', fontSize: 15 },
   cancel: { alignItems: 'center' },
   cancelText: { fontSize: 14, color: C.subtext, fontWeight: '600' },
-});
+}));

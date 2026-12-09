@@ -126,6 +126,8 @@ import { fetchDayNotes, setNoteDone, addNote, deleteNote } from '../lib/rnrNotes
 import {
   EXPLORE_VIBE_COLOURS, EXPLORE_PSSST_STEP_COLOURS, EXPLORE_PSSST_STEP_TINTS, EXPLORE_TOAST_COLOUR,
 } from '../lib/exploreVibeColours';
+// No browns in E&E (lib/exploreTheme.js).
+import { EXPLORE_GREY } from '../lib/exploreTheme';
 
 // Explore's own Vibe colours ("D"), shared with the Calendar and Your Week.
 const VIBE_COLOURS = EXPLORE_VIBE_COLOURS;
@@ -1365,7 +1367,7 @@ export default function ExploreHome() {
   // One type chip (Nudges / Goals / Trackers): all of that type, same cards.
   function renderTodayGroup(items) {
     if (items.length === 0) {
-      if (todayLoading) return <ActivityIndicator color={C.rust} style={styles.loader} />;
+      if (todayLoading) return <ActivityIndicator color={EXPLORE_GREY} style={styles.loader} />;
       if (todayError) {
         return <Text style={styles.quiet}>Couldn't load today's things right now. Pull down to try again.</Text>;
       }
@@ -1438,7 +1440,7 @@ export default function ExploreHome() {
         nestedScrollEnabled
         keyboardShouldPersistTaps="handled"
         refreshControl={
-          <RefreshControl refreshing={refreshing} onRefresh={handleRefresh} colors={[C.rust]} tintColor={C.rust} />
+          <RefreshControl refreshing={refreshing} onRefresh={handleRefresh} colors={[EXPLORE_GREY]} tintColor={EXPLORE_GREY} />
         }
         contentContainerStyle={[
           styles.content,

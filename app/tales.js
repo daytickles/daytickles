@@ -15,6 +15,8 @@ import {
 import { alertCapBlocked, capFor } from '../lib/freemiumCaps';
 import Button from '../components/Button';
 import WallpaperBackground from '../components/WallpaperBackground';
+// TEMP E&E: no browns while the app shows E&E (lib/exploreTheme.js).
+import { modeStyles, MC } from '../lib/exploreTheme';
 
 // How far above the keyboard a focused input's bottom edge should sit.
 const INPUT_KEYBOARD_GAP = 24;
@@ -211,7 +213,7 @@ export default function Tales() {
           <Ionicons
             name={taleIconName(item.icon)}
             size={16}
-            color={isCompleted ? C.subtext : C.rust}
+            color={isCompleted ? C.subtext : MC.rust}
             style={styles.taleIcon}
           />
           <View style={styles.taleText}>
@@ -299,7 +301,7 @@ export default function Tales() {
                 accessibilityLabel={opt.label}
                 accessibilityState={{ selected: isSelected }}
               >
-                <Ionicons name={opt.name} size={22} color={isSelected ? C.rust : C.subtext} />
+                <Ionicons name={opt.name} size={22} color={isSelected ? MC.rust : C.subtext} />
               </TouchableOpacity>
             );
           })}
@@ -327,7 +329,7 @@ export default function Tales() {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = modeStyles((C) => StyleSheet.create({
   container: { flex: 1 },
   content: { padding: 20, paddingTop: 60, paddingBottom: 40 },
   backLink: { fontSize: 16, color: C.rust, marginBottom: 16 },
@@ -373,4 +375,4 @@ const styles = StyleSheet.create({
   },
   iconOptionSelected: { borderWidth: 2, borderColor: C.rust },
   status: { marginTop: 12, color: C.rust, textAlign: 'center' },
-});
+}));

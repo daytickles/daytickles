@@ -12,7 +12,7 @@ import { View, Text, ScrollView, TouchableOpacity, StyleSheet, ActivityIndicator
 import { Ionicons } from '@expo/vector-icons';
 import { router, useFocusEffect } from 'expo-router';
 import { useAuth } from '../contexts/AuthContext';
-import { C, accentFor, darken, withAlpha } from '../lib/theme';
+import { C, withAlpha } from '../lib/theme';
 import { showSaveFailed } from '../lib/themedAlert';
 import { localDateString } from '../lib/week';
 import {
@@ -22,6 +22,8 @@ import Button from '../components/Button';
 import WallpaperBackground from '../components/WallpaperBackground';
 import TrackerControl, { TrackerTrail } from '../components/TrackerControl';
 import { useExploreMode } from '../lib/modeChoice';
+// TEMP E&E: no browns while the app shows E&E (lib/exploreTheme.js).
+import { modeStyles, MC, accentDarkFor } from '../lib/exploreTheme';
 
 // "Monday 9 November": the weekday, then the day and month (en-GB, no
 // comma between them).
@@ -49,7 +51,7 @@ export default function Trackers() {
   // (pill size, one row). Everyone else: no compact prop.
   const exploreMode = useExploreMode(userId);
   const compactProps = exploreMode === 'explore' ? { compact: true } : null;
-  const color = darken(accentFor(profile?.accent_theme).card, 0.35);
+  const color = accentDarkFor(profile?.accent_theme);
   const [trackers, setTrackers] = useState([]);
   const [ratings, setRatings] = useState(new Map());
   const [loading, setLoading] = useState(true);
@@ -165,7 +167,7 @@ export default function Trackers() {
 
         <Text style={styles.dateLine}>{todayLine()}</Text>
 
-        {loading && <ActivityIndicator color={C.rust} style={styles.loader} />}
+        {loading && <ActivityIndicator color={MC.rust} style={styles.loader} />}
 
         {!loading && loadError && (
           <View style={styles.centered}>
@@ -212,7 +214,7 @@ export default function Trackers() {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = modeStyles((C) => StyleSheet.create({
   content: { padding: 20, paddingTop: 60, paddingBottom: 40 },
   backLink: { fontSize: 16, color: C.rust, marginBottom: 16 },
   titleRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
@@ -238,4 +240,4 @@ const styles = StyleSheet.create({
   name: { flexShrink: 1, fontSize: 16, fontWeight: '700', color: C.text },
   state: { fontSize: 14, fontWeight: '600', color: C.text, textAlign: 'right', flexShrink: 1 },
   stateNotRated: { fontWeight: '400', color: C.subtext },
-});
+}));

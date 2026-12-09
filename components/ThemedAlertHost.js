@@ -1,8 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 import { Modal, Platform, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { useAuth } from '../contexts/AuthContext';
-import { C, accentFor, darken, textOn } from '../lib/theme';
+import { C, textOn } from '../lib/theme';
 import { registerAlertHost } from '../lib/themedAlert';
+// TEMP E&E: no browns while the app shows E&E (lib/exploreTheme.js).
+import { modeStyles, accentDarkFor } from '../lib/exploreTheme';
 
 // The Cancel text link (about 27dp tall): 8 above (it sits 12dp under
 // the last button) and 9 below makes it 44dp to tap.
@@ -31,7 +33,7 @@ const CANCEL_HIT_SLOP = { top: 8, bottom: 9 };
 // so it runs straight away.
 export default function ThemedAlertHost() {
   const { profile } = useAuth();
-  const accentDark = darken(accentFor(profile?.accent_theme).card, 0.35);
+  const accentDark = accentDarkFor(profile?.accent_theme);
   const [queue, setQueue] = useState([]);
   const [closing, setClosing] = useState(false);
   const pressedRef = useRef(false);
@@ -117,7 +119,7 @@ export default function ThemedAlertHost() {
 }
 
 // Same backdrop/sheet/title/body/button values as DeletePhotoModal.
-const styles = StyleSheet.create({
+const styles = modeStyles((C) => StyleSheet.create({
   backdrop: {
     flex: 1,
     backgroundColor: 'rgba(44,44,42,0.4)',
@@ -141,4 +143,4 @@ const styles = StyleSheet.create({
   buttonText: { fontWeight: '700', fontSize: 15 },
   cancel: { alignItems: 'center', paddingVertical: 4 },
   cancelText: { fontSize: 14, color: C.subtext, fontWeight: '600' },
-});
+}));

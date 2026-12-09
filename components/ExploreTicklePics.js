@@ -37,6 +37,8 @@ import AddPhotoActionSheet from './AddPhotoActionSheet';
 import ShareModal from './ShareModal';
 import DeletePhotoModal from './DeletePhotoModal';
 import { TEXT, CONTROL, TAP } from './exploreCalendarStyle';
+// No browns in E&E (lib/exploreTheme.js).
+import { EXPLORE_GREY, EXPLORE_GREY_DARK } from '../lib/exploreTheme';
 
 const CONTENT_MAX_WIDTH = 600;
 const SIDE_PADDING = 16;
@@ -207,7 +209,7 @@ export default function ExploreTicklePics({
                   app will be lost — unless you've saved them first.
                   {'\n\n'}
                   Want to keep your Tickle Pics safe? Tap the{' '}
-                  <Ionicons name="download-outline" size={14} color={C.sparkleText} /> on any photo to save it
+                  <Ionicons name="download-outline" size={14} color={EXPLORE_GREY_DARK} /> on any photo to save it
                   individually to your Photos app, or use Backup & Restore Photos in Settings to save and
                   restore your whole collection at once — handy when switching to a new device.
                   {'\n\n'}
@@ -217,7 +219,7 @@ export default function ExploreTicklePics({
                   When you share a Tickle Pic, it's sent directly from your device to the person or
                   app you choose. It's never uploaded to our servers.
                 </Text>
-                <Ionicons name="close" size={16} color={C.sparkleText} style={styles.noteBannerClose} />
+                <Ionicons name="close" size={16} color={EXPLORE_GREY_DARK} style={styles.noteBannerClose} />
               </TouchableOpacity>
             )}
 
@@ -234,7 +236,7 @@ export default function ExploreTicklePics({
             </TouchableOpacity>
             {!!status && <Text style={styles.status} maxFontSizeMultiplier={1.3}>{status}</Text>}
 
-            {loading && <ActivityIndicator color={C.rust} style={styles.loader} />}
+            {loading && <ActivityIndicator color={EXPLORE_GREY} style={styles.loader} />}
             {!loading && photos.length === 0 && (
               <Text style={styles.empty} maxFontSizeMultiplier={1.3}>No Tickle Pics yet — add one above.</Text>
             )}
@@ -288,7 +290,7 @@ const styles = StyleSheet.create({
   title: { fontSize: 20, fontWeight: 'bold', color: TEXT, flexShrink: 1 },
   caption: { fontSize: 13, color: CONTROL, marginTop: 4, marginBottom: 12 },
   noteBanner: { flexDirection: 'row', alignItems: 'flex-start', backgroundColor: C.sparkleBg, borderRadius: 14, padding: 12, marginBottom: 12 },
-  noteBannerText: { flex: 1, fontSize: 13, color: C.sparkleText, lineHeight: 18 },
+  noteBannerText: { flex: 1, fontSize: 13, color: EXPLORE_GREY_DARK, lineHeight: 18 },
   noteBannerClose: { marginLeft: 10, marginTop: 2 },
   addButton: { minHeight: TAP, borderRadius: TAP / 2, backgroundColor: TEXT, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 16 },
   addText: { fontSize: 16, fontWeight: '700', color: CREAM },
@@ -304,7 +306,7 @@ const styles = StyleSheet.create({
   photoWrap: { position: 'relative' },
   // PolaroidCard's tickleButton / tickleButtonText: the same size and gold.
   noteButton: { paddingVertical: 2, paddingHorizontal: 8, borderRadius: 10, backgroundColor: C.sparkleBg },
-  noteText: { fontSize: 11, fontWeight: '600', color: C.sparkleText },
+  noteText: { fontSize: 11, fontWeight: '600', color: EXPLORE_GREY_DARK },
   // The icon on a translucent cream circle (no border, no shadow).
   shareOnPhoto: { position: 'absolute', right: ON_PHOTO_INSET, bottom: ON_PHOTO_INSET, width: SHARE_SIZE, height: SHARE_SIZE, borderRadius: SHARE_SIZE / 2, backgroundColor: SHARE_BG, alignItems: 'center', justifyContent: 'center' },
   // The date on the left, "Note" + "more" on the right (R&R's slot); the pair

@@ -1,6 +1,8 @@
 import { View, Text, StyleSheet, TouchableOpacity, Modal } from 'react-native';
 import { C } from '../lib/theme';
 import { RNR_SLOTS, RNR_SLOT_LABELS } from '../lib/rnrs';
+// TEMP E&E: no browns while the app shows E&E (lib/exploreTheme.js).
+import { modeStyles } from '../lib/exploreTheme';
 
 // "Move to" for one tile: the three slots of the same day, and, when
 // onAnotherDay is given, "Another day..." (components/RnrDayPicker.js).
@@ -65,7 +67,7 @@ export default function RnrMoveChooser({ placement, onPickSlot, onAnotherDay, on
   );
 }
 
-export const moveChooserStyles = StyleSheet.create({
+export const moveChooserStyles = modeStyles((C) => StyleSheet.create({
   // EntryCard's menuBackdrop dim, sheet centred.
   backdrop: {
     flex: 1, backgroundColor: 'rgba(44,44,42,0.4)',
@@ -88,6 +90,6 @@ export const moveChooserStyles = StyleSheet.create({
   optionTextHere: { color: C.subtext, fontWeight: '400' },
   cancel: { minHeight: 44, justifyContent: 'center', alignItems: 'center', marginTop: 2 },
   cancelText: { fontSize: 14, fontWeight: '700', color: C.subtext },
-});
+}));
 
 const styles = moveChooserStyles;
