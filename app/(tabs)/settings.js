@@ -155,6 +155,10 @@ export default function Settings() {
   // including while the mode is 'unknown'.
   const exploreMode = useExploreMode(profile?.id);
   const vibeTargetLabels = exploreMode === 'explore' ? EXPLORE_VIBE_LABELS : NATURE_LABELS;
+  // TEMP E&E (2026-12-10): settings that only apply to R&R are hidden
+  // while this phone shows E&E (Look and feel, Manage Blogbits, Notify me
+  // of new likes). Their values stay and show again in R&R.
+  const showRrOnly = exploreMode !== 'explore';
   const insets = useSafeAreaInsets();
   const tabBarHeight = useBottomTabBarHeight();
   const accentDark = accentDarkFor(profile?.accent_theme);
@@ -1052,8 +1056,12 @@ export default function Settings() {
       <SettingsSection title="Goals and Rewards" open={!!openSections.goals} onToggle={() => toggleSection('goals')}>
         <View style={[styles.card, styles.cardInSection]}>
           <Button title="Manage Goals" onPress={() => router.push('/goals')} variant="secondary" />
-          <View style={styles.buttonSpacer} />
-          <Button title="Manage Blogbits" onPress={() => router.push('/tales')} variant="secondary" />
+          {showRrOnly && (
+            <>
+              <View style={styles.buttonSpacer} />
+              <Button title="Manage Blogbits" onPress={() => router.push('/tales')} variant="secondary" />
+            </>
+          )}
         </View>
         <View style={[styles.card, styles.cardInSection]}>
           <View style={styles.toggleRow}>
@@ -1081,129 +1089,131 @@ export default function Settings() {
         </View>
       </SettingsSection>
 
-      <SettingsSection title="Look and feel" open={!!openSections.look} onToggle={() => toggleSection('look')}>
-        <View style={[styles.card, styles.cardInSection]}>
-          <Text style={styles.label}>Accent colour</Text>
-          <View style={styles.swatchRow}>
-            {ACCENT_THEMES.map((theme) => {
-              const selected = profile?.accent_theme === theme.id;
-              // Still shown, just dimmed + padlocked -- tapping explains why.
-              // The current theme is never shown locked even if it's past
-              // this tier's allowance (grandfathered, stays applied).
-              const locked = !selected && !allowedThemeIds.includes(theme.id);
+      {showRrOnly && (
+        <SettingsSection title="Look and feel" open={!!openSections.look} onToggle={() => toggleSection('look')}>
+          <View style={[styles.card, styles.cardInSection]}>
+            <Text style={styles.label}>Accent colour</Text>
+            <View style={styles.swatchRow}>
+              {ACCENT_THEMES.map((theme) => {
+                const selected = profile?.accent_theme === theme.id;
+                // Still shown, just dimmed + padlocked -- tapping explains why.
+                // The current theme is never shown locked even if it's past
+                // this tier's allowance (grandfathered, stays applied).
+                const locked = !selected && !allowedThemeIds.includes(theme.id);
+                return (
+                  <TouchableOpacity
+                    key={theme.id}
+                    onPress={() => handlePickTheme(theme.id)}
+                    disabled={savingTheme !== null}
+                    hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                  >
+                    <View
+                      style={[
+                        styles.swatch,
+                        { backgroundColor: theme.card },
+                        selected && { borderColor: accentDark },
+                        locked && styles.swatchLocked,
+                      ]}
+                    >
+                      {selected && <Ionicons name="checkmark" size={18} color={textOn(theme.card)} />}
+                      {locked && <Ionicons name="lock-closed" size={16} color={textOn(theme.card)} />}
+                    </View>
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
+          </View>
+          <View style={[styles.card, styles.cardInSection]}>
+            <Text style={styles.label}>Home colours</Text>
+            {HOME_PALETTES.map((palette) => {
+              const selected = homePaletteFor(profile).id === palette.id;
               return (
                 <TouchableOpacity
-                  key={theme.id}
-                  onPress={() => handlePickTheme(theme.id)}
-                  disabled={savingTheme !== null}
-                  hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                  key={palette.id}
+                  onPress={() => handlePickHomePalette(palette.id)}
+                  disabled={savingHomePalette !== null}
+                  style={[styles.paletteRow, selected && { borderColor: accentDark }]}
+                  accessibilityRole="radio"
+                  accessibilityState={{ selected, disabled: savingHomePalette !== null }}
+                  accessibilityLabel={`${palette.name}, ${HOME_PALETTE_SLOTS.length} colours${selected ? ', selected' : ''}`}
                 >
-                  <View
-                    style={[
-                      styles.swatch,
-                      { backgroundColor: theme.card },
-                      selected && { borderColor: accentDark },
-                      locked && styles.swatchLocked,
-                    ]}
-                  >
-                    {selected && <Ionicons name="checkmark" size={18} color={textOn(theme.card)} />}
-                    {locked && <Ionicons name="lock-closed" size={16} color={textOn(theme.card)} />}
+                  <View style={styles.paletteDots}>
+                    {HOME_PALETTE_SLOTS.map((slot) => (
+                      <View key={slot} style={[styles.paletteDot, { backgroundColor: palette.deck[slot] }]} />
+                    ))}
                   </View>
+                  <Text style={styles.paletteName}>{palette.name}</Text>
+                  {selected && <Ionicons name="checkmark" size={18} color={accentDark} />}
                 </TouchableOpacity>
               );
             })}
           </View>
-        </View>
-        <View style={[styles.card, styles.cardInSection]}>
-          <Text style={styles.label}>Home colours</Text>
-          {HOME_PALETTES.map((palette) => {
-            const selected = homePaletteFor(profile).id === palette.id;
-            return (
-              <TouchableOpacity
-                key={palette.id}
-                onPress={() => handlePickHomePalette(palette.id)}
-                disabled={savingHomePalette !== null}
-                style={[styles.paletteRow, selected && { borderColor: accentDark }]}
-                accessibilityRole="radio"
-                accessibilityState={{ selected, disabled: savingHomePalette !== null }}
-                accessibilityLabel={`${palette.name}, ${HOME_PALETTE_SLOTS.length} colours${selected ? ', selected' : ''}`}
-              >
-                <View style={styles.paletteDots}>
-                  {HOME_PALETTE_SLOTS.map((slot) => (
-                    <View key={slot} style={[styles.paletteDot, { backgroundColor: palette.deck[slot] }]} />
-                  ))}
-                </View>
-                <Text style={styles.paletteName}>{palette.name}</Text>
-                {selected && <Ionicons name="checkmark" size={18} color={accentDark} />}
-              </TouchableOpacity>
-            );
-          })}
-        </View>
-        <View style={[styles.card, styles.cardInSection]}>
-          <Text style={styles.label}>Home cards</Text>
-          <Text style={styles.explainerText}>
-            Choose which cards show on Home. A hidden card only disappears from Home. The feature
-            and everything in it stays.
-          </Text>
-          {/* While no cards have been picked yet (home_cards null),
-              every switch shows off; a flip saves an explicit list. */}
-          {HOME_CARD_ROWS.map((row) => {
-            const on = homeCardsFor(profile)[row.key];
-            return (
-              <View key={row.key} style={styles.homeCardRow}>
-                <View style={styles.toggleRow}>
-                  <View style={styles.homeCardText}>
-                    <Text style={styles.homeCardName}>{row.name}</Text>
-                    <Text style={styles.explainerText}>{row.description}</Text>
-                  </View>
-                  <Switch
-                    value={on}
-                    onValueChange={(value) => handleToggleHomeCard(row.key, value)}
-                    disabled={savingHomeCard !== null}
-                    trackColor={{ false: C.border, true: accentDark }}
-                    thumbColor={C.card}
-                    accessibilityLabel={`${row.name} card on Home: ${row.description}`}
-                  />
-                </View>
-                {on && row.onNote && <Text style={styles.homeCardOffNote}>{row.onNote}</Text>}
-                {!on && row.offNote && <Text style={styles.homeCardOffNote}>{row.offNote}</Text>}
-              </View>
-            );
-          })}
-          {/* Quick Quest dice: opens the pick screen (change=1, so a saved
-              choice doesn't skip straight past it). */}
-          <TouchableOpacity
-            style={[styles.homeCardRow, styles.toggleRow]}
-            onPress={() => router.push('/quick-quest?change=1')}
-            activeOpacity={0.7}
-            accessibilityRole="button"
-            accessibilityLabel={`Quick Quest dice, ${questDiceLine(questChoice)}`}
-            accessibilityHint="Opens the screen where you choose a time and a kind."
-          >
-            <View style={styles.homeCardText}>
-              <Text style={styles.homeCardName}>Quick Quest dice</Text>
-              <Text style={styles.explainerText}>{questDiceLine(questChoice)}</Text>
-            </View>
-            <Ionicons name="chevron-forward" size={18} color={C.subtext} />
-          </TouchableOpacity>
-        </View>
-        <View style={[styles.card, styles.cardInSection]}>
-          <Text style={styles.label}>Country</Text>
-          <TouchableOpacity
-            style={styles.countryRow}
-            onPress={() => setShowCountryPicker(true)}
-            disabled={savingCountry}
-          >
-            <Text style={styles.countryValue}>
-              {profile?.country ? `${flagEmoji(profile.country)}  ${countryNameFor(profile.country)}` : 'Not set'}
+          <View style={[styles.card, styles.cardInSection]}>
+            <Text style={styles.label}>Home cards</Text>
+            <Text style={styles.explainerText}>
+              Choose which cards show on Home. A hidden card only disappears from Home. The feature
+              and everything in it stays.
             </Text>
-          </TouchableOpacity>
-          <Text style={styles.explainerText}>
-            Purely social — shows a flag next to your name so others can see roughly where you're
-            tickling from. Never required, and you can change or clear it anytime.
-          </Text>
-        </View>
-      </SettingsSection>
+            {/* While no cards have been picked yet (home_cards null),
+                every switch shows off; a flip saves an explicit list. */}
+            {HOME_CARD_ROWS.map((row) => {
+              const on = homeCardsFor(profile)[row.key];
+              return (
+                <View key={row.key} style={styles.homeCardRow}>
+                  <View style={styles.toggleRow}>
+                    <View style={styles.homeCardText}>
+                      <Text style={styles.homeCardName}>{row.name}</Text>
+                      <Text style={styles.explainerText}>{row.description}</Text>
+                    </View>
+                    <Switch
+                      value={on}
+                      onValueChange={(value) => handleToggleHomeCard(row.key, value)}
+                      disabled={savingHomeCard !== null}
+                      trackColor={{ false: C.border, true: accentDark }}
+                      thumbColor={C.card}
+                      accessibilityLabel={`${row.name} card on Home: ${row.description}`}
+                    />
+                  </View>
+                  {on && row.onNote && <Text style={styles.homeCardOffNote}>{row.onNote}</Text>}
+                  {!on && row.offNote && <Text style={styles.homeCardOffNote}>{row.offNote}</Text>}
+                </View>
+              );
+            })}
+            {/* Quick Quest dice: opens the pick screen (change=1, so a saved
+                choice doesn't skip straight past it). */}
+            <TouchableOpacity
+              style={[styles.homeCardRow, styles.toggleRow]}
+              onPress={() => router.push('/quick-quest?change=1')}
+              activeOpacity={0.7}
+              accessibilityRole="button"
+              accessibilityLabel={`Quick Quest dice, ${questDiceLine(questChoice)}`}
+              accessibilityHint="Opens the screen where you choose a time and a kind."
+            >
+              <View style={styles.homeCardText}>
+                <Text style={styles.homeCardName}>Quick Quest dice</Text>
+                <Text style={styles.explainerText}>{questDiceLine(questChoice)}</Text>
+              </View>
+              <Ionicons name="chevron-forward" size={18} color={C.subtext} />
+            </TouchableOpacity>
+          </View>
+          <View style={[styles.card, styles.cardInSection]}>
+            <Text style={styles.label}>Country</Text>
+            <TouchableOpacity
+              style={styles.countryRow}
+              onPress={() => setShowCountryPicker(true)}
+              disabled={savingCountry}
+            >
+              <Text style={styles.countryValue}>
+                {profile?.country ? `${flagEmoji(profile.country)}  ${countryNameFor(profile.country)}` : 'Not set'}
+              </Text>
+            </TouchableOpacity>
+            <Text style={styles.explainerText}>
+              Purely social — shows a flag next to your name so others can see roughly where you're
+              tickling from. Never required, and you can change or clear it anytime.
+            </Text>
+          </View>
+        </SettingsSection>
+      )}
 
       <SettingsSection title="Your week" open={!!openSections.week} onToggle={() => toggleSection('week')}>
         <View style={[styles.card, styles.cardInSection]}>
@@ -1437,6 +1447,7 @@ export default function Settings() {
           )}
         </View>
         <View style={[styles.card, styles.cardInSection]}>
+          {showRrOnly && (<>
           <View style={styles.toggleRow}>
             <Text style={styles.toggleLabel}>Notify me of new likes</Text>
             <Switch
@@ -1452,6 +1463,7 @@ export default function Settings() {
             either way.
           </Text>
           <View style={styles.spacer} />
+          </>)}
 
           <View style={styles.toggleRow}>
             <Text style={styles.toggleLabel}>PIN lock</Text>
