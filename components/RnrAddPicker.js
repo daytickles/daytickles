@@ -10,6 +10,7 @@ import {
 } from '../lib/rnrs';
 import { BUTTON_HEIGHT, BUTTON_HIT_SLOP, BUTTON_RADIUS } from '../lib/buttonSize';
 import { NOTE_MAX } from '../lib/rnrNotes';
+import { loadSuggested, confirmAndSuggest, suggestionId } from '../lib/ideaSuggestions';
 import { alertCapBlocked, checkAndConsumeWeeklyCap } from '../lib/freemiumCaps';
 // TEMP E&E: no browns while the app shows E&E (lib/exploreTheme.js).
 import { modeStyles, MC, accentDarkFor } from '../lib/exploreTheme';
@@ -60,6 +61,8 @@ export default function RnrAddPicker({ slot, onAdd, onClose, onAddNote, nudgeHea
   const [creating, setCreating] = useState(false);
   const [renamingId, setRenamingId] = useState(null);
   const [renameText, setRenameText] = useState('');
+  // Own tiles already sent with "Suggest" from this phone (2026-12-10).
+  const [suggested, setSuggested] = useState(() => new Set());
 
   useEffect(() => {
     if (!visible || !userId) return undefined;
@@ -68,6 +71,7 @@ export default function RnrAddPicker({ slot, onAdd, onClose, onAddNote, nudgeHea
     setRenamingId(null);
     setEarnsTokens(false);
     setTilesLoading(true);
+    loadSuggested(userId).then((s) => { if (!cancelled) setSuggested(s); });
     fetchMyTiles(userId).then(({ data, error }) => {
       if (cancelled) return;
       setTilesLoading(false);
@@ -348,6 +352,16 @@ export default function RnrAddPicker({ slot, onAdd, onClose, onAddNote, nudgeHea
                     <View style={styles.myTileActions}>
                       <TextAction text="Rename" color={accentDark} onPress={() => startRename(t)} a11yLabel={`Rename ${t.label}`} />
                       <TextAction text="Delete" color={C.subtext} onPress={() => confirmDelete(t)} a11yLabel={`Delete ${t.label}`} />
+                      {suggested.has(suggestionId('nudge', t.id)) ? (
+                        <Text style={[styles.textActionText, styles.suggestedText]}>Suggested ✓</Text>
+                      ) : (
+                        <TextAction
+                          text="Suggest"
+                          color={accentDark}
+                          onPress={() => confirmAndSuggest(userId, { kind: 'nudge', text: t.label, id: t.id }, setSuggested)}
+                          a11yLabel={`Suggest ${t.label} to the DayTickles team`}
+                        />
+                      )}
                     </View>
                   </>
                 )}
@@ -420,6 +434,7 @@ const styles = modeStyles((C) => StyleSheet.create({
   myTileActions: { flexDirection: 'row', gap: 4 },
   textAction: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 8 },
   textActionText: { fontSize: 13, fontWeight: '700' },
+  suggestedText: { alignSelf: 'center', paddingHorizontal: 8, fontWeight: '400', color: C.subtext },
   // Nudge | Note: two app-size pills (lib/buttonSize.js), 7dp above and
   // below for their slop.
   kindRow: { flexDirection: 'row', columnGap: 6, paddingVertical: 7, marginTop: 4 },

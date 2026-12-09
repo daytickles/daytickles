@@ -64,6 +64,7 @@ import {
   addOwnIdea, removeOwnIdea, OWN_IDEA_MAX, OWN_TEXT_MAX,
 } from '../lib/exploreSenses';
 import HintCard, { HINT_SPACING } from './HintCard';
+import { loadSuggested, confirmAndSuggest, suggestionId } from '../lib/ideaSuggestions';
 
 // Explore Home's text and control colours; the "on" fill is the same as
 // the selected Today's / My quests / Explore tab.
@@ -224,7 +225,28 @@ function IdeaContent({ idea, label }) {
 // onNudge (optional): adds a "Later" pill under "Now", the pills then in
 // one column (Try it, Nudge, and Remove on own rows), 14dp apart so their
 // 7dp slops never overlap. Without it the row is exactly as before.
-function IdeaRow({ idea, confirming, onTry, onAskRemove, onRemove, onKeep, onNudge }) {
+// Under an own idea's words: "Suggest it" (send it to the team, after a
+// question), or "Suggested" once sent from this phone (2026-12-10).
+function SuggestLink({ idea, suggested, onSuggest }) {
+  if (!onSuggest) return null;
+  if (suggested) {
+    return <Text style={styles.suggested} maxFontSizeMultiplier={FONT_CAP}>Suggested ✓</Text>;
+  }
+  return (
+    <TouchableOpacity
+      onPress={onSuggest}
+      hitSlop={{ top: 10, bottom: 10, left: 6, right: 6 }}
+      style={styles.suggestLink}
+      activeOpacity={0.7}
+      accessibilityRole="button"
+      accessibilityLabel={`Suggest it: send ${idea.text} to the DayTickles team`}
+    >
+      <Text style={styles.suggestText} maxFontSizeMultiplier={FONT_CAP}>Suggest it</Text>
+    </TouchableOpacity>
+  );
+}
+
+function IdeaRow({ idea, confirming, onTry, onAskRemove, onRemove, onKeep, onNudge, suggested = false, onSuggest }) {
   const label = senseLabel(idea.sense);
   // "<Sense>. <text>", plus "Yours" for an own idea (no doubled full stop
   // when the person's text already ends with one).
@@ -261,8 +283,11 @@ function IdeaRow({ idea, confirming, onTry, onAskRemove, onRemove, onKeep, onNud
   if (nudgePill) {
     return (
       <View style={[styles.row, styles.ownRow]}>
-        <View style={styles.ownContent} accessible accessibilityLabel={a11y}>
-          <IdeaContent idea={idea} label={label} />
+        <View style={styles.ownContent}>
+          <View accessible accessibilityLabel={a11y}>
+            <IdeaContent idea={idea} label={label} />
+          </View>
+          <SuggestLink idea={idea} suggested={suggested} onSuggest={onSuggest} />
         </View>
         <View style={styles.pillCol}>
           {tryPill}
@@ -274,8 +299,11 @@ function IdeaRow({ idea, confirming, onTry, onAskRemove, onRemove, onKeep, onNud
   }
   return (
     <View style={[styles.row, styles.ownRow]}>
-      <View style={styles.ownContent} accessible accessibilityLabel={a11y}>
-        <IdeaContent idea={idea} label={label} />
+      <View style={styles.ownContent}>
+        <View accessible accessibilityLabel={a11y}>
+          <IdeaContent idea={idea} label={label} />
+        </View>
+        <SuggestLink idea={idea} suggested={suggested} onSuggest={onSuggest} />
       </View>
       <View style={styles.rowPills}>
         {tryPill}
@@ -451,6 +479,13 @@ export default function ExploreSenses({ userId, scrollRef, onPlanIdea }) {
   const [form, setForm] = useState(null);
   // The own idea asking "Remove this idea?", or null.
   const [confirmId, setConfirmId] = useState(null);
+  // Own ideas already sent with "Suggest it" (this phone): a Set of ids.
+  const [suggested, setSuggested] = useState(() => new Set());
+  useEffect(() => {
+    let live = true;
+    loadSuggested(userId).then((s) => { if (live) setSuggested(s); });
+    return () => { live = false; };
+  }, [userId]);
   const inputRef = useRef(null);
   const inputFocusedRef = useRef(false);
 
@@ -632,6 +667,8 @@ export default function ExploreSenses({ userId, scrollRef, onPlanIdea }) {
                       onRemove={() => removeIdea(idea.key)}
                       onKeep={() => setConfirmId(null)}
                       onNudge={onPlanIdea ? () => saveForLater(idea) : undefined}
+                      suggested={idea.own && suggested.has(suggestionId('sense', idea.key))}
+                      onSuggest={idea.own ? () => confirmAndSuggest(userId, { kind: 'sense', sense: idea.sense, text: idea.text, id: idea.key }, setSuggested) : undefined}
                     />
                   </Fragment>
                 ))}
@@ -771,6 +808,10 @@ const styles = StyleSheet.create({
   // wrap at narrow widths and large text sizes, 14dp apart.
   ownRow: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', columnGap: 10, rowGap: 14 },
   ownContent: { flex: 1, minWidth: 160 },
+  // "Suggest it" under an own idea's words (a 44dp-tall tap area with its slop).
+  suggestLink: { alignSelf: 'flex-start', minHeight: 24, justifyContent: 'center', marginTop: 4 },
+  suggestText: { fontSize: 13, fontWeight: '700', color: CONTROL, textDecorationLine: 'underline' },
+  suggested: { fontSize: 13, color: CONTROL, marginTop: 6 },
   rowPills: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 10, rowGap: 14 },
   rowHead: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 6 },
   rowSense: { fontSize: 12, fontWeight: '700', color: CONTROL },
