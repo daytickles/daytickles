@@ -14,7 +14,7 @@ import { localDateString, parseLocalDateString, toLocalDateString } from '../../
 import { RNR_SLOTS, RNR_SLOT_LABELS, fetchMyTiles } from '../../lib/rnrs';
 // TEMP Explore Pinned N&N's - remove before production.
 import {
-  loadPins, savePins, pinItem, unpinItem, buildShelfItems, isPlacementPinned, pinTargetForPlacement,
+  loadPins, savePins, pinItem, addNudgeToQuests, unpinItem, buildShelfItems, isPlacementPinned, pinTargetForPlacement,
   pinForNote, notePinId,
 } from '../../lib/explorePins';
 import { loadOwnIdeas } from '../../lib/exploreSenses';
@@ -201,11 +201,42 @@ export default function RnrsPage() {
   async function handleAdd(choice) {
     const slot = addSlot;
     setAddSlot(null);
+    // TEMP Explore (2026-12-10): a new Nudge goes to Quests > N&N's, off;
+    // switching it on there adds it to today. Notes still go on the day.
+    if (isExplore) {
+      if (!userId) return;
+      const current = pinsRef.current !== null ? pinsRef.current : await loadPins(userId);
+      const { pins: next, result } = addNudgeToQuests(current, choice, {
+        slot, earns: tokensOn && !!choice.earnsTokens,
+      });
+      if (result === 'added') {
+        commitPins(next);
+        // A tile made in the picker: read the tiles again for its words.
+        if (choice.tileId) {
+          fetchMyTiles(userId)
+            .then(({ data, error }) => { if (!error && Array.isArray(data)) setMyTiles(data); })
+            .catch(() => {});
+        }
+      }
+      showQuestToast(result === 'added'
+        ? "Added to Quests, under N&N's. Switch it on there to add it to today."
+        : result === 'duplicate' ? "Already on Quests, under N&N's." : "Couldn't add that. Please try again.");
+      return;
+    }
     await day.add(slot, {
       starterKey: choice.starterKey,
       tileId: choice.tileId,
       earnsTokens: tokensOn && !!choice.earnsTokens,
     });
+  }
+
+  // TEMP Explore: a short message after Add (Quests > N&N's).
+  const [questToast, setQuestToast] = useState(null);
+  const questToastTimer = useRef(null);
+  function showQuestToast(text) {
+    if (questToastTimer.current) clearTimeout(questToastTimer.current);
+    setQuestToast(text);
+    questToastTimer.current = setTimeout(() => setQuestToast(null), 3500);
   }
 
   // Add Note in the picker: on success close it and read the day again.
@@ -439,6 +470,15 @@ export default function RnrsPage() {
           // TEMP Explore: E&E's toast grey instead of the brown.
           style={[styles.noteToast, { bottom: tabBarHeight + 12 }, isExplore && { backgroundColor: EXPLORE_TOAST_COLOUR }]}
         />
+        {questToast && (
+          <View
+            style={[styles.questToast, { bottom: tabBarHeight + 12 }]}
+            accessibilityLiveRegion="polite"
+            accessibilityRole="alert"
+          >
+            <Text style={styles.questToastText}>{questToast}</Text>
+          </View>
+        )}
       </WallpaperBackground>
 
       {/* Quick Note: Done on today's tile. Picking a Vibe logs it as a
@@ -490,7 +530,7 @@ export default function RnrsPage() {
         }}
         onClose={() => setDatePickerOpen(false)}
       />
-      <RnrAddPicker slot={addSlot} onAdd={handleAdd} onAddNote={handleAddNote} onClose={() => setAddSlot(null)} />
+      <RnrAddPicker slot={addSlot} nudgeHeading={isExplore ? "Add to Quests" : undefined} onAdd={handleAdd} onAddNote={handleAddNote} onClose={() => setAddSlot(null)} />
     </>
   );
 }
@@ -547,4 +587,9 @@ const styles = modeStyles((C) => StyleSheet.create({
   unpinText: { fontSize: 13, fontWeight: '700' },
   // Home's quickToast placement (bottom set inline, above the tab bar).
   noteToast: { position: 'absolute', left: 20, right: 20 },
+  questToast: {
+    position: 'absolute', left: 20, right: 20, borderRadius: 14,
+    paddingVertical: 12, paddingHorizontal: 16, backgroundColor: EXPLORE_TOAST_COLOUR,
+  },
+  questToastText: { fontSize: 14, fontWeight: '600', color: '#FBF3E7' },
 }));

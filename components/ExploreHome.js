@@ -115,6 +115,7 @@ import HintCard from './HintCard';
 import FullUseNotice from './FullUseNotice';
 import InviteThanksNotice from './InviteThanksNotice';
 import { TOURS } from '../lib/hints';
+import { takeExploreFirstOpen } from '../lib/exploreFirstOpen';
 import ExploreVarietySheet from './ExploreVarietySheet';
 import VibeProgressCircles from './VibeProgressCircles';
 import ExploreMyQuests, { rewardCostText } from './ExploreMyQuests';
@@ -199,6 +200,9 @@ const PILL_HIT_SLOP = { top: 7, bottom: 7 };
 // tabs: tabsFor(tokensOn). badges (optional): { <tab key>: count }; a
 // count above 0 shows as a small round number on that segment's top-right
 // edge and is read out with the tab's name.
+// The Home tour waits for Quick start (lib/hints.js waitFor).
+const QUICK_START_FIRST = ['quests-quick-start'];
+
 function TabBar({ tab, onChange, tabs = TABS, badges = {} }) {
   return (
     <View style={styles.tabs} accessibilityRole="tablist">
@@ -419,13 +423,28 @@ export default function ExploreHome() {
   const insets = useSafeAreaInsets();
   const scrollRef = useRef(null);
   const [tab, setTab] = useState('today');
+  // TEMP Explore (2026-12-10): the first open on this phone starts on
+  // Quests, once (lib/exploreFirstOpen.js); Today's after that. No tab
+  // shows until that's known, so no other hint takes the visit first.
+  const [startReady, setStartReady] = useState(false);
+  useEffect(() => {
+    if (!userId) return undefined;
+    let live = true;
+    takeExploreFirstOpen(userId).then((first) => {
+      if (!live) return;
+      if (first) setTab('quests');
+      setStartReady(true);
+    });
+    return () => { live = false; };
+  }, [userId]);
   // Today's second row of tabs; back to Nudges each time Home mounts.
   const [todayChip, setTodayChip] = useState(DEFAULT_TODAY_CHIP);
   const shownChip = todayChipOrDefault(todayChip);
   const [refreshing, setRefreshing] = useState(false);
   const tokensOn = profile?.tokens_enabled !== false;
   // Rewards falls back to Today's while Tokens & Rewards is off.
-  const shownTab = tab === 'rewards' && !tokensOn ? 'today' : tab;
+  // null until the first-open check is done (nothing tab-specific shows).
+  const shownTab = !startReady ? null : tab === 'rewards' && !tokensOn ? 'today' : tab;
 
   // --- Own entries, for the goal cards (done today, week counts) --------
   const [entries, setEntries] = useState([]);
@@ -1459,8 +1478,9 @@ export default function ExploreHome() {
           {/* The E&E Home tour (components/HintCard.js, lib/hints.js
               TOURS['home-explore']): its three steps above the ring and
               circles. Only the current step shows. */}
-          {TOURS['home-explore'].steps.map((key) => (
+          {startReady && TOURS['home-explore'].steps.map((key) => (
             <HintCard
+              waitFor={QUICK_START_FIRST}
               key={key}
               hintKey={key}
               tourKey="home-explore"

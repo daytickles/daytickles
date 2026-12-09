@@ -58,7 +58,7 @@ function focusedRouteKey(navigation) {
 }
 
 export default function HintCard({
-  hintKey, tourKey, userId, mode, pointer = 'down', pointerAlign = 'center', pointerX, style,
+  hintKey, tourKey, userId, mode, pointer = 'down', pointerAlign = 'center', pointerX, style, waitFor,
 }) {
   // Re-render on any store change (seen, snooze, claims, pause, tours).
   useSyncExternalStore(subscribeHints, getHintsVersion);
@@ -101,6 +101,8 @@ export default function HintCard({
     claimOwner: visitOwner(routeKey),
     owner,
     stepMatches: !tour || (stepIndex >= 0 && tourStepIndex(tourKey) === stepIndex),
+    waitFor,
+    mode,
   });
 
   // Take this screen visit (one hint per visit).

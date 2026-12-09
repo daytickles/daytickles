@@ -220,7 +220,7 @@ function IdeaContent({ idea, label }) {
 // A built-in idea is its text (one element) plus a "Try it" pill. An own
 // idea is its text plus "Try it" and "Remove"; while confirming, the row
 // asks "Remove this idea?".
-// The pills read "Now" (Try it) and "Later" (was "Nudge").
+// The pills read "Now" (Try it) and "Quest" (was "Later", before that "Nudge").
 // onNudge (optional): adds a "Later" pill under "Now", the pills then in
 // one column (Try it, Nudge, and Remove on own rows), 14dp apart so their
 // 7dp slops never overlap. Without it the row is exactly as before.
@@ -231,7 +231,7 @@ function IdeaRow({ idea, confirming, onTry, onAskRemove, onRemove, onKeep, onNud
   const ownEnd = /[.!?]$/.test(idea.text) ? ' Yours' : '. Yours';
   const a11y = idea.own ? `${label}. ${idea.text}${ownEnd}` : `${label}. ${idea.text}`;
   const tryPill = <Pill label="Now" a11yLabel={`Now: try ${idea.text}`} onPress={onTry} />;
-  const nudgePill = onNudge ? <Pill label="Later" a11yLabel={`Later: save ${idea.text} to Quests, under Sense`} onPress={onNudge} /> : null;
+  const nudgePill = onNudge ? <Pill label="Quest" a11yLabel={`Quest: save ${idea.text} to Quests, under Sense`} onPress={onNudge} /> : null;
   if (!idea.own) {
     return (
       <View style={[styles.row, styles.ownRow]}>

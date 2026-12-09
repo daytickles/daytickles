@@ -67,6 +67,9 @@ import HintCard, { HINT_SPACING } from './HintCard';
 // Quests' own row of tabs, in Today's order, in Today's chip style
 // (components/ExploreTodayChips.js). The count after each name is how
 // many that tab lists.
+// The Quests hint waits for Quick start (lib/hints.js waitFor).
+const QUICK_START_FIRST = ['quests-quick-start'];
+
 const QUEST_CHIPS = [
   // Short, so all four fit on a 360dp phone.
   { key: 'nudges', label: "N&N's", counted: true },
@@ -282,11 +285,14 @@ export default function ExploreMyQuests({
   return (
     <View style={styles.wrap}>
       <Text style={styles.heading} accessibilityRole="header" maxFontSizeMultiplier={1.3}>Daily quest planner</Text>
-      <HintCard hintKey="quests-tab" userId={profile?.id} mode="explore" pointerAlign="left" style={HINT_SPACING} />
+      <HintCard hintKey="quests-tab" userId={profile?.id} mode="explore" pointerAlign="left" style={HINT_SPACING} waitFor={QUICK_START_FIRST} />
 
       <View style={styles.chipsRow}>
         <ExploreTodayChips selected={shown} onSelect={setChip} counts={chipCounts} chips={chips} />
       </View>
+      {/* Quick start (2026-12-10): first open of E&E starts here; points up
+          at N&N's (the first chip). */}
+      <HintCard hintKey="quests-quick-start" userId={profile?.id} mode="explore" pointer="up" pointerAlign="left" style={styles.quickStart} />
 
       {shown === 'nudges' && (<>
       <SectionHead title="Pinned N&N's">
@@ -294,7 +300,7 @@ export default function ExploreMyQuests({
       </SectionHead>
       {nnShelf && nnShelf.length === 0 && (
         <Text style={styles.none} maxFontSizeMultiplier={1.3}>
-          Nothing here yet. Tap Quest on a card in Nudges & Notes to keep it here.
+          Nothing here yet. Add a Nudge in Nudges & Notes, or tap Quest on a card there, to keep it here.
         </Text>
       )}
       {nnShelf && nnShelf.map(renderShelfRow)}
@@ -315,7 +321,7 @@ export default function ExploreMyQuests({
       </SectionHead>
       {senseShelf && senseShelf.length === 0 && (
         <Text style={styles.none} maxFontSizeMultiplier={1.3}>
-          Nothing here yet. Tap Later on an idea in Sense to keep it here.
+          Nothing here yet. Tap Quest on an idea in Sense to keep it here.
         </Text>
       )}
       {senseShelf && senseShelf.map(renderShelfRow)}
@@ -412,6 +418,7 @@ const styles = StyleSheet.create({
     paddingVertical: 8, paddingHorizontal: 12, marginBottom: 8,
   },
   rowDisabled: { opacity: 0.5 },
+  quickStart: { marginTop: 10, marginBottom: 4 },
   dot: { width: 10, height: 10, borderRadius: 5, backgroundColor: LIGHTER, flexShrink: 0 },
   rowText: { flex: 1 },
   rowName: { fontSize: 15, fontWeight: '700', color: TEXT },

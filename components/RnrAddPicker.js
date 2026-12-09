@@ -44,7 +44,9 @@ const MY_TILE_PILL_HIT_SLOP = { top: BUTTON_HIT_SLOP.top, bottom: 2 };
 // { ok } (lib/rnrNotes.js addNote); the caller closes the picker on ok.
 // The field sits at the top of the sheet, like Make a new tile, so the
 // keyboard never covers it. Without onAddNote the picker is as before.
-export default function RnrAddPicker({ slot, onAdd, onClose, onAddNote }) {
+// nudgeHeading (optional, E&E): the title while Nudge is chosen, e.g.
+// "Add to Quests" (a new Nudge goes to Quests there, not on the day).
+export default function RnrAddPicker({ slot, onAdd, onClose, onAddNote, nudgeHeading }) {
   const { session, profile } = useAuth();
   const userId = session?.user?.id;
   const accentDark = accentDarkFor(profile?.accent_theme);
@@ -182,7 +184,9 @@ export default function RnrAddPicker({ slot, onAdd, onClose, onAddNote }) {
         />
         <View style={styles.sheet}>
           <View style={styles.headerRow}>
-            <Text style={styles.title} accessibilityRole="header">Add to {slotLabel}</Text>
+            <Text style={styles.title} accessibilityRole="header">
+              {nudgeHeading && !showNote ? `${nudgeHeading} · ${slotLabel}` : `Add to ${slotLabel}`}
+            </Text>
             <TouchableOpacity
               onPress={onClose}
               style={styles.closeButton}
