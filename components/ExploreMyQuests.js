@@ -43,8 +43,10 @@
 //
 // Quests tabs (2026-12-05): the tab is called "Quests" in the UI, and its
 // lists sit under their own row of tabs (QUEST_CHIPS): Nudges & Notes
-// (Pinned N&N's + the midnight line), Goals, Trackers, Rewards (only with
-// Tokens & Rewards on). One list shows at a time.
+// (Pinned N&N's + the midnight line), Goals, Trackers. One list shows at
+// a time. 2026-12-10: Rewards moved to Home's top tabs
+// (components/ExploreRewards.js); the paragraph about Rewards above
+// describes the old Quests list.
 //
 // Add / Manage chips open the existing screens: Nudges & Notes (tab),
 // New tracker, Your trackers, My Goals. Nothing here writes to the
@@ -63,14 +65,13 @@ import ExploreTodayChips from './ExploreTodayChips';
 import HintCard, { HINT_SPACING } from './HintCard';
 
 // Quests' own row of tabs, in Today's order, in Today's chip style
-// (components/ExploreTodayChips.js). Rewards only while Tokens & Rewards
-// is on. The count after each name is how many that tab lists.
+// (components/ExploreTodayChips.js). The count after each name is how
+// many that tab lists.
 const QUEST_CHIPS = [
   // Short, so all four fit on a 360dp phone.
   { key: 'nudges', label: "N&N's", counted: true },
   { key: 'goals', label: 'Goals', counted: true },
   { key: 'trackers', label: 'Trackers', counted: true },
-  { key: 'rewards', label: 'Rewards', counted: true },
 ];
 
 const TEXT = '#685F58';
@@ -206,9 +207,6 @@ function shelfSubtitle(item) {
 // trackers / goals: lists (goals = active Goals). weekCounts: Map
 // goalId -> this week's count. picks: stored picks or null. defaultItems:
 // Today's list built with picks null.
-// rewardsOn (optional, Tokens & Rewards on) + rewards (the Reward List,
-// or null before it has loaded) + balance: a "Rewards" section. Without
-// rewardsOn there is no Rewards section at all.
 // Slice 3 (Pinned N&N's): shelf (lib/explorePins.js buildShelfItems, or
 // null before the pins are read), onToggleShelf(item) and onUnpin(pinId).
 // Every nudge and Note planned for today is on Today's by itself, so
@@ -217,7 +215,6 @@ function shelfSubtitle(item) {
 export default function ExploreMyQuests({
   trackers, trackersState, goals, goalsState, weekCounts,
   picks, defaultItems, onChangePicks,
-  rewards, rewardsOn, balance,
   shelf, onToggleShelf, onUnpin,
 }) {
   // The Goals screen's own cap (lib/goalCap.js), for the limit line under
@@ -229,23 +226,16 @@ export default function ExploreMyQuests({
   const trackerRows = trackersState === 'loaded' ? trackers : [];
   const goalRows = goals || [];
 
-  // The selected tab; Nudges & Notes each time Quests opens. Rewards falls
-  // back to Nudges & Notes while Tokens & Rewards is off.
+  // The selected tab; Nudges & Notes each time Quests opens. (Rewards
+  // moved to the top tabs, components/ExploreRewards.js, 2026-12-10.)
   const [chip, setChip] = useState('nudges');
-  const chips = rewardsOn ? QUEST_CHIPS : QUEST_CHIPS.filter((c) => c.key !== 'rewards');
+  const chips = QUEST_CHIPS;
   const shown = chips.some((c) => c.key === chip) ? chip : 'nudges';
   const chipCounts = {
     nudges: Array.isArray(shelf) ? shelf.length : 0,
     goals: goalRows.length,
     trackers: trackerRows.length,
-    rewards: Array.isArray(rewards) ? rewardRowsFor(rewards).length : 0,
   };
-  // Rewards listed: the ones affordable now, plus any already switched on.
-  function rewardRowsFor(list) {
-    const have = Number.isFinite(balance) ? balance : 0;
-    const onIds = effective.rewards || [];
-    return (list || []).filter((r) => r && (r.cost <= have || onIds.includes(r.id)));
-  }
 
   // One Pinned N&N's row: the switch row (today only; locked on once done,
   // none when its source is gone) with an Unpin pill beside it.
@@ -274,47 +264,9 @@ export default function ExploreMyQuests({
     onChangePicks(next);
   }
 
-  // Rewards (Reward List): the ones affordable now, plus any already
-  // switched on (so one out of reach can still be switched off), in the
-  // list's cost order. Only while Tokens & Rewards is on; nothing until
-  // the list has loaded.
-  function renderRewards() {
-    const list = Array.isArray(rewards) ? rewards : null;
-    const have = Number.isFinite(balance) ? balance : 0;
-    const onIds = effective.rewards || [];
-    const rows = rewardRowsFor(list);
-    return (
-      <>
-        <SectionHead title="Rewards">
-          <Chip label="Reward List ›" a11yLabel="Reward List. Opens your Reward List." onPress={() => router.push('/wishlist')} />
-        </SectionHead>
-        {list && list.length === 0 && (
-          <Text style={styles.none} maxFontSizeMultiplier={1.3}>No rewards yet.</Text>
-        )}
-        {list && list.length > 0 && rows.length === 0 && (
-          <Text style={styles.none} maxFontSizeMultiplier={1.3}>{`None you can use yet. Your tokens: ${have}.`}</Text>
-        )}
-        {rows.map((r) => {
-          const short = r.cost - have;
-          const subtitle = short > 0 ? rewardShortText(short) : rewardCostText(r.cost);
-          return (
-            <PickRow
-              key={r.id}
-              name={r.label}
-              subtitle={subtitle}
-              on={onIds.includes(r.id)}
-              onToggle={() => toggle('rewards', r.id)}
-              a11yLabel={`Show Reward on Today's: ${r.label}, ${subtitle}`}
-            />
-          );
-        })}
-      </>
-    );
-  }
-
   return (
     <View style={styles.wrap}>
-      <Text style={styles.heading} accessibilityRole="header" maxFontSizeMultiplier={1.3}>Tickle your Zest</Text>
+      <Text style={styles.heading} accessibilityRole="header" maxFontSizeMultiplier={1.3}>Daily quest planner</Text>
       <HintCard hintKey="quests-tab" userId={profile?.id} mode="explore" pointerAlign="left" style={HINT_SPACING} />
 
       <View style={styles.chipsRow}>
@@ -341,8 +293,6 @@ export default function ExploreMyQuests({
         Anything you don't do drops off at midnight. Never marked as missed.
       </Text>
       </>)}
-
-      {shown === 'rewards' && renderRewards()}
 
       {shown === 'trackers' && (<>
       <SectionHead title="Trackers">

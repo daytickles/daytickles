@@ -52,7 +52,8 @@
 //
 // Rewards: while Tokens & Rewards is on, the Reward List and the balance
 // are read with lib/tokens.js (on focus, refresh and after anything that
-// can earn a token). A reward switched on in My quests shows under the
+// can earn a token). A reward switched on (the Rewards top tab,
+// components/ExploreRewards.js, since 2026-12-10) shows under the
 // Nudges & Notes chip after the Notes with "Use it": a confirm, then the
 // existing redeem (once), a flat "Used <name>" toast, no Undo (there is no
 // refund). A use counts toward nothing (no moment, light or chip number).
@@ -86,6 +87,7 @@ import { removeUntouchedQuickNote, exploreUndoNote } from '../lib/exploreNudgeUn
 import {
   loadPicks, savePicks, insertGoalStep, deleteGoalStep, buildTodayList, buildTodayGroups, goalActivity,
   orderTodayGroups, joinTodayGroups, todayItemDone, buildTodayNotes, buildTodayRewards, todayNudgesNotesSections,
+  emptyPicks, picksFromItems,
 } from '../lib/exploreHome';
 import { useRnrDay } from '../lib/useRnrDay';
 import { RNR_SLOTS, RNR_SLOT_LABELS, addPlacement, removePlacement, fetchMyTiles } from '../lib/rnrs';
@@ -117,6 +119,7 @@ import VibeProgressCircles from './VibeProgressCircles';
 import ExploreMyQuests, { rewardCostText } from './ExploreMyQuests';
 import ExploreTodayChips, { DEFAULT_TODAY_CHIP, todayChipOrDefault } from './ExploreTodayChips';
 import ExploreSenses from './ExploreSenses';
+import ExploreRewards, { usableRewardCount } from './ExploreRewards';
 import { sensesTriedOn, loadOwnIdeas } from '../lib/exploreSenses';
 import { fetchDayNotes, setNoteDone, addNote, deleteNote } from '../lib/rnrNotes';
 import { EXPLORE_VIBE_COLOURS, EXPLORE_PSSST_STEP_COLOURS, EXPLORE_PSSST_STEP_TINTS } from '../lib/exploreVibeColours';
@@ -169,7 +172,20 @@ const TABS = [
   { key: 'quests', label: 'Quests' },
   // Shown as "Sense" (the key stays 'explore').
   { key: 'explore', label: 'Sense' },
+  // Only while Tokens & Rewards is on (tabsFor); moved here from Quests
+  // (2026-12-10). Its badge counts the rewards the balance covers.
+  { key: 'rewards', label: 'Rewards' },
 ];
+
+// The top tabs: Rewards only while Tokens & Rewards is on.
+export function tabsFor(tokensOn) {
+  return tokensOn ? TABS : TABS.filter((t) => t.key !== 'rewards');
+}
+
+// The badge on a tab: a number up to 9, then "9+".
+export function badgeText(n) {
+  return n > 9 ? '9+' : String(n);
+}
 
 // R&R's pill height (lib/buttonSize.js BUTTON_HEIGHT, copied so the
 // shared file isn't touched): 30dp, and 7dp of hitSlop above and below
@@ -179,15 +195,19 @@ const PILL_HEIGHT = 30;
 const NAV_CARD_PADDING_X = 8;
 const PILL_HIT_SLOP = { top: 7, bottom: 7 };
 
-function TabBar({ tab, onChange }) {
+// tabs: tabsFor(tokensOn). badges (optional): { <tab key>: count }; a
+// count above 0 shows as a small round number on that segment's top-right
+// edge and is read out with the tab's name.
+function TabBar({ tab, onChange, tabs = TABS, badges = {} }) {
   return (
     <View style={styles.tabs} accessibilityRole="tablist">
       {/* The visible track, drawn behind the segments: the row itself is
           44dp tall so the segments' hitSlop stays inside it (Android
           ignores hitSlop beyond the parent view). */}
       <View style={styles.tabsTrack} pointerEvents="none" importantForAccessibility="no" />
-      {TABS.map((t) => {
+      {tabs.map((t) => {
         const selected = t.key === tab;
+        const badge = badges[t.key] > 0 ? badges[t.key] : 0;
         return (
           <TouchableOpacity
             key={t.key}
@@ -197,7 +217,7 @@ function TabBar({ tab, onChange }) {
             activeOpacity={0.7}
             accessibilityRole="tab"
             accessibilityState={{ selected }}
-            accessibilityLabel={t.label}
+            accessibilityLabel={badge ? `${t.label}, ${badge} you can use` : t.label}
           >
             <Text
               style={[styles.tabText, selected && styles.tabTextSelected]}
@@ -206,6 +226,11 @@ function TabBar({ tab, onChange }) {
             >
               {t.label}
             </Text>
+            {badge > 0 && (
+              <View style={styles.tabBadge} pointerEvents="none">
+                <Text style={styles.tabBadgeText} maxFontSizeMultiplier={1.2}>{badgeText(badge)}</Text>
+              </View>
+            )}
           </TouchableOpacity>
         );
       })}
@@ -401,6 +426,8 @@ export default function ExploreHome() {
   const shownChip = todayChipOrDefault(todayChip);
   const [refreshing, setRefreshing] = useState(false);
   const tokensOn = profile?.tokens_enabled !== false;
+  // Rewards falls back to Today's while Tokens & Rewards is off.
+  const shownTab = tab === 'rewards' && !tokensOn ? 'today' : tab;
 
   // --- Own entries, for the goal cards (done today, week counts) --------
   const [entries, setEntries] = useState([]);
@@ -503,6 +530,18 @@ export default function ExploreHome() {
   function changePicks(next) {
     setPicks(next);
     savePicks(userId, next);
+  }
+
+  // The Rewards tab's switch (show on Today's): the same picks list Quests
+  // used. Before the first change the picks are what Today's shows by
+  // default (as Quests' toggle does), then the change.
+  function toggleRewardPick(rewardId) {
+    if (picks === undefined) return;
+    // defaultToday: this render's default list (declared further down).
+    const base = picks || picksFromItems(defaultToday.items);
+    const list = base.rewards || [];
+    const next = { ...emptyPicks(), ...base, rewards: list.includes(rewardId) ? list.filter((v) => v !== rewardId) : [...list, rewardId] };
+    changePicks(next);
   }
 
   // --- Goals and this week's Nailed it! taps ----------------------------
@@ -1516,14 +1555,19 @@ export default function ExploreHome() {
 
           {/* One-time hint for Today's list (a later visit than the tour),
               above the nav card, pointing down at it. */}
-          {tab === 'today' && (
+          {shownTab === 'today' && (
             <HintCard hintKey="todays-list" userId={userId} mode="explore" pointerAlign="left" style={styles.todaysHint} />
           )}
           {/* The two nav rows (tabs + dice, and on Today's the chips) on
               Settings' tinted card. */}
-          <View style={[styles.navCard, tab === 'today' && styles.navCardToday]}>
-            <View style={[styles.tabRow, tab === 'today' && styles.tabRowToday]}>
-              <TabBar tab={tab} onChange={setTab} />
+          <View style={[styles.navCard, shownTab === 'today' && styles.navCardToday]}>
+            <View style={[styles.tabRow, shownTab === 'today' && styles.tabRowToday]}>
+              <TabBar
+                tab={shownTab}
+                onChange={setTab}
+                tabs={tabsFor(tokensOn)}
+                badges={{ rewards: tokensOn ? usableRewardCount(rewardsData.items, rewardsData.balance) : 0 }}
+              />
               {/* The dice: a Quick Quest. */}
               <TouchableOpacity
                 style={styles.dice}
@@ -1540,7 +1584,7 @@ export default function ExploreHome() {
               </TouchableOpacity>
             </View>
 
-            {tab === 'today' && (
+            {shownTab === 'today' && (
               <ExploreTodayChips
                 selected={shownChip}
                 onSelect={setTodayChip}
@@ -1551,8 +1595,8 @@ export default function ExploreHome() {
             )}
           </View>
 
-          {tab === 'today' && renderTodayTab()}
-          {tab === 'quests' && (
+          {shownTab === 'today' && renderTodayTab()}
+          {shownTab === 'quests' && (
             <ExploreMyQuests
               trackers={trackers}
               trackersState={trackersState}
@@ -1562,15 +1606,22 @@ export default function ExploreHome() {
               picks={picks || null}
               defaultItems={defaultToday.items}
               onChangePicks={changePicks}
-              rewardsOn={tokensOn}
-              rewards={rewardsData.items}
-              balance={rewardsData.balance}
               shelf={shelfItems}
               onToggleShelf={handleShelfToggle}
               onUnpin={handleUnpin}
             />
           )}
-          {tab === 'explore' && <ExploreSenses userId={userId} scrollRef={scrollRef} onPlanIdea={planIdea} />}
+          {shownTab === 'rewards' && (
+            <ExploreRewards
+              rewards={rewardsData.items}
+              balance={rewardsData.balance}
+              onIds={(picks || picksFromItems(defaultToday.items)).rewards || []}
+              onToggle={toggleRewardPick}
+              onUse={(reward) => confirmUseReward({ reward })}
+              using={rewardsData.using}
+            />
+          )}
+          {shownTab === 'explore' && <ExploreSenses userId={userId} scrollRef={scrollRef} onPlanIdea={planIdea} />}
         </View>
       </ScrollView>
 
@@ -1714,6 +1765,13 @@ const styles = StyleSheet.create({
   tabSelected: { backgroundColor: CONTROL },
   tabText: { fontSize: 14, fontWeight: '700', color: TAB_TEXT, textAlign: 'center' },
   tabTextSelected: { color: TAB_SELECTED_TEXT },
+  // The Rewards tab's counter: a small rust circle sitting on the pill's
+  // top-right edge (over the track's border), white number.
+  tabBadge: {
+    position: 'absolute', top: -6, right: -2, minWidth: 16, height: 16, borderRadius: 8,
+    paddingHorizontal: 3, backgroundColor: C.rust, alignItems: 'center', justifyContent: 'center',
+  },
+  tabBadgeText: { fontSize: 10, fontWeight: '700', color: '#FFFFFF' },
 
   list: { gap: 10, marginTop: 12 },
   // The list's 10dp gap + 4 = 14dp above a divider; 10 - 2 = 8dp below.
