@@ -40,7 +40,9 @@ const SHEET_EDGE = 8;
 // token" pill at the right of the title; extraRow ({ label, onPress })
 // adds a flat text button under the Vibe rows (e.g. "Just mark done");
 // vibeLabels (TEMP, Explore Home) replaces the Vibe names shown and
-// spoken (default NATURE_LABELS).
+// spoken (default NATURE_LABELS). With other names (E&E's Grin / Give /
+// Glow), R&R's name follows each in brackets, e.g. "Grin (Made me smile)"
+// (2026-12-10), so the two modes tie up.
 // With none of them passed, Home's Quick Tickle looks exactly as before.
 export default function QuickTicklePopover({
   visible, anchor, onPick, onClose, saving,
@@ -53,6 +55,7 @@ export default function QuickTicklePopover({
   vibeColours,
 }) {
   const insets = useSafeAreaInsets();
+  const showRnrNames = vibeLabels !== NATURE_LABELS;
   const { vibe } = useHomePalette();
   // The Modal's own size, and the sheet's laid-out height (it grows with
   // font scale).
@@ -149,7 +152,7 @@ export default function QuickTicklePopover({
                   disabled={saving}
                   activeOpacity={0.8}
                   accessibilityRole="button"
-                  accessibilityLabel={vibeLabels[key]}
+                  accessibilityLabel={showRnrNames ? `${vibeLabels[key]}, ${NATURE_LABELS[key]}` : vibeLabels[key]}
                   accessibilityState={{ disabled: saving }}
                 >
                   <View
@@ -159,7 +162,10 @@ export default function QuickTicklePopover({
                   >
                     <NatureIcon nature={key} size={20} color={MUTED.text} />
                   </View>
-                  <Text style={styles.rowLabel}>{vibeLabels[key]}</Text>
+                  <Text style={styles.rowLabel}>
+                    {vibeLabels[key]}
+                    {showRnrNames && <Text style={styles.rowAlso}>{` (${NATURE_LABELS[key]})`}</Text>}
+                  </Text>
                   <View
                     style={[styles.dot, { backgroundColor: color }]}
                     accessible={false}
@@ -227,5 +233,7 @@ const styles = StyleSheet.create({
   },
   badge: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },
   rowLabel: { flex: 1, fontSize: 17, fontWeight: '600', color: INK },
+  // R&R's name after E&E's, quieter.
+  rowAlso: { fontSize: 15, fontWeight: '400', color: '#5F5B52' },
   dot: { width: 10, height: 10, borderRadius: 5 },
 });
