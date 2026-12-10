@@ -93,6 +93,8 @@ import {
 } from '../lib/quickQuests';
 // TEMP E&E: no browns while the app shows E&E (lib/exploreTheme.js).
 import { modeStyles, MC } from '../lib/exploreTheme';
+import { sendQuestSuggestion, SUGGEST_TEXT_MAX } from '../lib/ideaSuggestions';
+import { showAlert } from '../lib/themedAlert';
 
 const DUSK = '#425762';
 const CREAM = '#FFF8EC';
@@ -272,6 +274,10 @@ export default function QuickQuest() {
 
   const [ready, setReady] = useState(false);
   const [step, setStep] = useState('pick');
+  // "Suggest a quest" (2026-12-10): the words and the optional kind.
+  const [suggestText, setSuggestText] = useState('');
+  const [suggestKind, setSuggestKind] = useState(null);
+  const [suggestBusy, setSuggestBusy] = useState(false);
   const [kind, setKind] = useState('any');
   const [maxMinutes, setMaxMinutes] = useState(DEFAULT_MAX_MINUTES);
   const [everyTime, setEveryTime] = useState(false);
@@ -731,6 +737,67 @@ export default function QuickQuest() {
           <PrimaryButton title="Give me a quest" onPress={handleGiveQuest} />
           <OutlineButton title="Notice three things (2 min)" onPress={handleNoticeThree} />
         </View>
+        <QuietButton title="Suggest a quest" link onPress={() => { setMessage(''); setStep('suggest'); }} />
+      </>
+    );
+  }
+
+  async function handleSendSuggestion() {
+    if (suggestBusy || !suggestText.trim()) return;
+    setSuggestBusy(true);
+    const res = await sendQuestSuggestion(userId, { text: suggestText, questKind: suggestKind });
+    setSuggestBusy(false);
+    if (res.ok) {
+      setSuggestText('');
+      setSuggestKind(null);
+      setStep('pick');
+      showAlert('Thanks!', 'Your quest is on its way to the DayTickles team.');
+    } else {
+      showAlert("Couldn't send it", 'Please check your connection and try again.');
+    }
+  }
+
+  // "Suggest a quest": a new quest in the person's own words, sent to the
+  // team without their name (lib/ideaSuggestions.js, migration 0094).
+  function renderSuggest() {
+    const canSend = suggestText.trim().length > 0 && !suggestBusy;
+    return (
+      <>
+        <Text style={styles.title} accessibilityRole="header">Suggest a quest</Text>
+        <Text style={styles.lead}>A small thing anyone could try in a few minutes. It goes to the DayTickles team, without your name. If we like it, it may be added to the quests everyone gets.</Text>
+
+        <Text style={styles.groupLabel} importantForAccessibility="no">Your quest</Text>
+        <TextInput
+          style={styles.input}
+          value={suggestText}
+          onChangeText={(t) => setSuggestText(t.slice(0, SUGGEST_TEXT_MAX))}
+          maxLength={SUGGEST_TEXT_MAX}
+          multiline
+          textAlignVertical="top"
+          placeholder="Find something that makes you smile."
+          placeholderTextColor={MUTED}
+          accessibilityLabel="Your quest"
+          editable={!suggestBusy}
+        />
+        <Text style={styles.counter}>{suggestText.length}/{SUGGEST_TEXT_MAX}</Text>
+
+        <Text style={styles.groupLabel} accessibilityRole="header">What kind? (optional)</Text>
+        <View style={styles.chipRow}>
+          {QUEST_KINDS.map((c) => (
+            <Chip
+              key={c.key}
+              label={c.label}
+              selected={suggestKind === c.key}
+              onPress={() => setSuggestKind(suggestKind === c.key ? null : c.key)}
+            />
+          ))}
+        </View>
+
+        <View style={styles.buttons}>
+          <PrimaryButton title="Send" onPress={handleSendSuggestion} disabled={!canSend} />
+          <QuietButton title="Back" onPress={() => setStep('pick')} disabled={suggestBusy} />
+        </View>
+        {suggestBusy && <ActivityIndicator color={DUSK} style={styles.spinner} />}
       </>
     );
   }
@@ -952,6 +1019,7 @@ export default function QuickQuest() {
   else if (step === 'done') body = renderDone();
   else if (step === 'keep') body = renderKeep();
   else if (step === 'sense') body = renderSense();
+  else if (step === 'suggest') body = renderSuggest();
 
   return (
     <WallpaperBackground>

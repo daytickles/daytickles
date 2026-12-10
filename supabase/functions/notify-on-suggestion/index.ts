@@ -51,9 +51,16 @@ Deno.serve(async (req) => {
     .single();
   if (!me?.expo_push_token) return new Response('OK', { status: 200 });
 
-  const what = row.kind === 'sense'
-    ? `New Sense idea (${SENSE_NAMES[row.sense] || 'Sense'})`
-    : 'New Nudge idea';
+  const QUEST_NAMES: Record<string, string> = {
+    notice: 'Notice', explore: 'Explore', connect: 'Connect', create: 'Create', play: 'Play',
+  };
+  let what = 'New Nudge idea';
+  if (row.kind === 'sense') what = `New Sense idea (${SENSE_NAMES[row.sense] || 'Sense'})`;
+  else if (row.kind === 'quest') {
+    what = row.quest_kind && QUEST_NAMES[row.quest_kind]
+      ? `New Quick Quest idea (${QUEST_NAMES[row.quest_kind]})`
+      : 'New Quick Quest idea';
+  }
 
   try {
     const res = await fetch(EXPO_PUSH_URL, {
