@@ -64,7 +64,7 @@ export default function CoffeeScreen() {
 
         <Text style={styles.title} accessibilityRole="header">Buy a coffee ☕</Text>
         <Text style={styles.lead}>
-          Behind DayTickles are servers, photo storage, and app store fees – all with ongoing monthly costs. Buying a coffee helps cover these expenses and keeps the designer fuelled, awake and motivated to keep working on and improving DayTickles. Hopefully, that means an even better experience for you!
+          Behind DayTickles are servers, photo storage, and app store fees – all with ongoing monthly costs. Buying a coffee helps cover these expenses and keeps the &apos;Appy&apos; fuelled, awake and motivated to keep working on and improving DayTickles.
         </Text>
         <Text style={styles.freeLine}>One coffee sets you free.</Text>
 
