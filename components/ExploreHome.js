@@ -726,10 +726,17 @@ export default function ExploreHome() {
   const planBusyRef = useRef(false);
   const [planToast, setPlanToast] = useState(null);
 
-  // False once Home unmounts (late answers are dropped).
+  // False once Home unmounts (late answers are dropped). Set true again
+  // when the effect runs (2026-12-10): after a hot reload (or a remount of
+  // the effects) the clean-up had left it false for good, so own ideas,
+  // pins and tiles were never read back (a new own idea on Quests > Sense
+  // showed "Can no longer be used").
   const mountedRef = useRef(true);
-  useEffect(() => () => {
-    mountedRef.current = false;
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
   }, []);
 
   // --- Rewards (the Reward List) on Today's ------------------------------
