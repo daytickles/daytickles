@@ -418,6 +418,16 @@ export default function QuickQuest() {
     router.back();
   }
 
+  // 2026-12-10: from Suggest a quest and Notice three things, the X goes
+  // back to the Quick Quest choices, not out of Quick Quest.
+  const closeToPick = step === 'suggest' || step === 'three';
+  function handleClose() {
+    if (!closeToPick) { leave(); return; }
+    stopCountdown();
+    setMessage('');
+    setStep('pick');
+  }
+
   function saveChoice() {
     if (!userId) return;
     if (everyTime) saveEveryTime(userId, { kind, maxMinutes });
@@ -731,13 +741,12 @@ export default function QuickQuest() {
 
         {renderMessage()}
 
-        {/* One-time hint, just above the buttons. */}
-        <HintCard hintKey="quick-quest-pick" userId={userId} mode={exploreMode} style={styles.pssstHint} />
         <View style={styles.buttons}>
           <PrimaryButton title="Give me a quest" onPress={handleGiveQuest} />
+          <Text style={styles.orText}>or</Text>
           <OutlineButton title="Notice three things (2 min)" onPress={handleNoticeThree} />
+          <OutlineButton title="Suggest a quest" onPress={() => { setMessage(''); setStep('suggest'); }} />
         </View>
-        <QuietButton title="Suggest a quest" link onPress={() => { setMessage(''); setStep('suggest'); }} />
       </>
     );
   }
@@ -1030,10 +1039,10 @@ export default function QuickQuest() {
         >
           <TouchableOpacity
             style={styles.closeButton}
-            onPress={leave}
-            disabled={busy}
+            onPress={handleClose}
+            disabled={busy || suggestBusy}
             accessibilityRole="button"
-            accessibilityLabel="Close Quick Quest"
+            accessibilityLabel={closeToPick ? 'Back to Quick Quest' : 'Close Quick Quest'}
           >
             <Ionicons name="close" size={26} color={MC.rustDark} />
           </TouchableOpacity>
@@ -1113,6 +1122,8 @@ const styles = modeStyles((C) => StyleSheet.create({
     minHeight: BUTTON_HEIGHT, borderRadius: BUTTON_RADIUS, borderWidth: 1, borderColor: DUSK, backgroundColor: CARD,
     paddingHorizontal: BUTTON_PADDING_X, paddingVertical: 4, alignItems: 'center', justifyContent: 'center',
   },
+  // The small "or" between Give me a quest and Notice three things.
+  orText: { fontSize: 13, color: MUTED, textAlign: 'center', marginVertical: -6 },
   outlineButtonText: { fontSize: BUTTON_FONT_SIZE, fontWeight: '600', color: DUSK, textAlign: 'center' },
   buttonDisabled: { opacity: 0.45 },
   quietButton: { minHeight: 44, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 12 },
