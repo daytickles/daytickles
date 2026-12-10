@@ -8,8 +8,13 @@
 // what a coffee will be and that it's coming soon, plus the free ways
 // that work today. Like the taster, it's only reached in the dev build.
 // When billing ships, the options become the real purchase buttons.
+//
+// 2026-12-11 (spec v3 section 3): one "One coffee", $3.49 either way,
+// with a "Keep it coming every month" switch (off by default). Here the
+// switch only changes the words, so they can be checked.
 
-import { View, Text, StyleSheet, ScrollView, TouchableOpacity } from 'react-native';
+import { useState } from 'react';
+import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Switch } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -21,10 +26,18 @@ const DUSK = '#425762';
 const CREAM = '#FFF8EC';
 const CARD = '#FFFDF7';
 
-// The coffee options (spec v3, section 3). Prices are still open.
-export const COFFEE_OPTIONS = [
-  { key: 'monthly', name: 'Monthly coffee', line: 'Set and forget, the best value.' },
-  { key: 'one', name: 'One coffee', line: '30 days, no commitment. Top up when you like.' },
+// One coffee (spec v3, section 3, agreed): one price either way.
+export const ONE_COFFEE_PRICE = '$3.49';
+export const ONE_COFFEE_PER_DAY = 'about 12 cents a day';
+// The words under One coffee, by the switch.
+export function oneCoffeeTerms(keepComing) {
+  return keepComing
+    ? `${ONE_COFFEE_PRICE} every month until you switch it off. Cancel any time in Google Play.`
+    : '30 days of everything, no commitment. Top up when you like.';
+}
+// The other options; their prices are still open in the spec.
+export const MORE_COFFEE = [
+  { key: 'bigger', name: 'Cake or Lunch', line: 'The same 30 days, with a bigger thank-you.' },
   { key: 'year', name: 'A year of coffee', line: 'Pay once for the year.' },
 ];
 
@@ -35,6 +48,8 @@ function close() {
 
 export default function CoffeeScreen() {
   const insets = useSafeAreaInsets();
+  // Off by default (a subscription is never pre-switched on).
+  const [keepComing, setKeepComing] = useState(false);
   return (
     <WallpaperBackground>
       <ScrollView contentContainerStyle={[styles.content, { paddingTop: insets.top + 8, paddingBottom: insets.bottom + 32 }]}>
@@ -49,10 +64,38 @@ export default function CoffeeScreen() {
 
         <Text style={styles.title} accessibilityRole="header">Buy a coffee ☕</Text>
         <Text style={styles.lead}>
-          DayTickles is made by one person. One coffee sets you free: every idea from our lists, no weekly limits, and the whole app fully open for as long as your coffee lasts.
+          Behind DayTickles are servers, photo storage, and app store fees – all with ongoing monthly costs. Buying a coffee helps cover these expenses and keeps the designer fuelled, awake and motivated to keep working on and improving DayTickles. Hopefully, that means an even better experience for you!
         </Text>
+        <Text style={styles.freeLine}>One coffee sets you free.</Text>
 
-        {COFFEE_OPTIONS.map((o) => (
+        <View style={[styles.option, styles.mainOption]}>
+          <View style={styles.priceRow}>
+            <Text style={styles.mainName}>One coffee</Text>
+            <Text style={styles.price}>{ONE_COFFEE_PRICE}</Text>
+          </View>
+          <Text style={styles.perDay}>That&apos;s {ONE_COFFEE_PER_DAY}.</Text>
+          <TouchableOpacity
+            style={styles.switchRow}
+            onPress={() => setKeepComing((v) => !v)}
+            activeOpacity={0.8}
+            accessibilityRole="switch"
+            accessibilityLabel="Keep it coming every month"
+            accessibilityState={{ checked: keepComing }}
+          >
+            <Text style={styles.switchLabel}>Keep it coming every month</Text>
+            <View accessible={false} importantForAccessibility="no-hide-descendants">
+              <Switch
+                value={keepComing}
+                onValueChange={setKeepComing}
+                trackColor={{ false: '#D9D2C7', true: DUSK }}
+                thumbColor={CARD}
+              />
+            </View>
+          </TouchableOpacity>
+          <Text style={styles.optionLine}>{oneCoffeeTerms(keepComing)}</Text>
+        </View>
+
+        {MORE_COFFEE.map((o) => (
           <View key={o.key} style={styles.option}>
             <Text style={styles.optionName}>{o.name}</Text>
             <Text style={styles.optionLine}>{o.line}</Text>
@@ -81,12 +124,24 @@ const styles = modeStyles((C) => StyleSheet.create({
     marginLeft: -10, marginBottom: 4,
   },
   title: { fontSize: 24, fontWeight: '700', color: C.rustDark, marginBottom: 8 },
+  // "One coffee sets you free." between the words and the options.
+  freeLine: { fontSize: 17, fontWeight: '700', color: DUSK, marginBottom: 12 },
   lead: { fontSize: 15, lineHeight: 21, color: C.subtext, marginTop: 4, marginBottom: 16 },
   option: {
     backgroundColor: CARD, borderRadius: 12, borderWidth: 1, borderColor: C.border,
     paddingVertical: 12, paddingHorizontal: 14, marginBottom: 10,
   },
   optionName: { fontSize: 16, fontWeight: '700', color: C.text },
+  mainOption: { borderColor: DUSK, borderWidth: 1.5, paddingVertical: 14 },
+  priceRow: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between' },
+  mainName: { fontSize: 18, fontWeight: '700', color: C.text },
+  price: { fontSize: 20, fontWeight: '700', color: DUSK },
+  perDay: { fontSize: 13, color: C.subtext, marginTop: 2 },
+  switchRow: {
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
+    minHeight: 44, marginTop: 8,
+  },
+  switchLabel: { fontSize: 15, fontWeight: '600', color: C.text, flex: 1, paddingRight: 8 },
   optionLine: { fontSize: 14, lineHeight: 19, color: C.subtext, marginTop: 2 },
   soonBox: { marginTop: 8, padding: 12, borderRadius: 12, backgroundColor: 'rgba(66,87,98,0.08)' },
   soonTitle: { fontSize: 15, fontWeight: '700', color: DUSK, marginBottom: 4 },
