@@ -87,7 +87,7 @@ import { loadSensePlan, SENSE_FALLBACK_TITLE } from '../lib/exploreSensePlan';
 import { setPlacementStatus } from '../lib/rnrs';
 import {
   QUEST_KINDS, QUEST_TIMES, QUEST_TIME_ANY,
-  pickQuest, pickNoticeThree, defaultVibeFor, minutesLabel, kindLabel,
+  pickQuest, pickNoticeThree, defaultVibeFor, kindLabel,
   loadSeen, saveSeen, loadEveryTime, saveEveryTime, clearEveryTime,
   saveQuickQuest, linkQuestToEntry, notifyPssstSaved,
 } from '../lib/quickQuests';
@@ -229,17 +229,17 @@ function QuietButton({ title, onPress, disabled, link }) {
   );
 }
 
-function Chip({ label, selected, onPress }) {
+function Chip({ label, selected, onPress, fill }) {
   return (
     <TouchableOpacity
-      style={[styles.chip, selected && styles.chipSelected]}
+      style={[styles.chip, fill && styles.chipFill, selected && styles.chipSelected]}
       hitSlop={BUTTON_HIT_SLOP}
       onPress={onPress}
       activeOpacity={0.8}
       accessibilityRole="button"
       accessibilityState={{ selected }}
     >
-      <Text style={[styles.chipText, selected && styles.chipTextSelected]}>{label}</Text>
+      <Text style={[styles.chipText, selected && styles.chipTextSelected]} numberOfLines={1}>{label}</Text>
     </TouchableOpacity>
   );
 }
@@ -597,12 +597,11 @@ export default function QuickQuest() {
   }
 
   const kindChip = KIND_CHIPS.find((k) => k.key === kind) || KIND_CHIPS[0];
-  const lengthText = maxMinutes === QUEST_TIME_ANY ? 'any length' : `up to ${minutesLabel(maxMinutes)}`;
-  const kindText = kind === 'any' ? 'any kind' : kindChip.label.toLowerCase();
-  const willGet = `You will get one small thing to try: ${kindText}, ${lengthText}.`;
+  // 2026-12-10: the "You will get one small thing to try" line is gone; the
+  // box now shows only while "Use this every time" is on.
   const noteText = everyTime
-    ? `Saved on this phone. Next time the dice goes straight to a quest like this. Change it in Settings, Look and feel. ${willGet}`
-    : willGet;
+    ? 'Saved on this phone. Next time the dice goes straight to a quest like this. Change it in Settings, Look and feel.'
+    : '';
 
   const counting = !!endAt;
   const progress = totalSeconds > 0 ? Math.min(1, Math.max(0, 1 - remainingSeconds / totalSeconds)) : 0;
@@ -669,13 +668,15 @@ export default function QuickQuest() {
         <Text style={styles.lead}>A small thing to try. No score. Save it for a token, or keep it as a Tickle.</Text>
 
         <Text style={styles.groupLabel} accessibilityRole="header">How long have you got?</Text>
-        <View style={styles.chipRow}>
+        {/* 2026-12-10: the five time pills share one row. */}
+        <View style={[styles.chipRow, styles.timeRow]}>
           {TIME_CHIPS.map((c) => (
             <Chip
               key={c.value}
               label={c.label}
               selected={maxMinutes === c.value}
               onPress={() => { setMaxMinutes(c.value); setMessage(''); }}
+              fill
             />
           ))}
         </View>
@@ -716,9 +717,11 @@ export default function QuickQuest() {
           </View>
         </TouchableOpacity>
 
-        <View style={styles.noteBox}>
-          <Text style={styles.noteBoxText}>{noteText}</Text>
-        </View>
+        {!!noteText && (
+          <View style={styles.noteBox}>
+            <Text style={styles.noteBoxText}>{noteText}</Text>
+          </View>
+        )}
 
         {renderMessage()}
 
@@ -998,6 +1001,9 @@ const styles = modeStyles((C) => StyleSheet.create({
     borderColor: C.border, backgroundColor: CARD, alignItems: 'center', justifyContent: 'center',
   },
   chipSelected: { backgroundColor: DUSK, borderColor: DUSK },
+  // One row of equal pills (the time pills).
+  timeRow: { flexWrap: 'nowrap' },
+  chipFill: { flex: 1, paddingHorizontal: 4 },
   chipText: { fontSize: BUTTON_FONT_SIZE, fontWeight: '600', color: C.rustDark },
   chipTextSelected: { color: CREAM },
 
