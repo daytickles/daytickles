@@ -65,6 +65,9 @@ import {
 } from '../lib/exploreSenses';
 import HintCard, { HINT_SPACING } from './HintCard';
 import { loadSuggested, confirmAndSuggest, suggestionId } from '../lib/ideaSuggestions';
+import { useAuth } from '../contexts/AuthContext';
+import { takeLibraryIdea, canTakeLibraryIdea } from '../lib/libraryTaster';
+import TasterLine from './TasterLine';
 
 // Explore Home's text and control colours; the "on" fill is the same as
 // the selected Today's / My quests / Explore tab.
@@ -367,7 +370,7 @@ export function PlanChooser({ idea, onPick, onClose }) {
 }
 
 // Opens the Quick Quest screen for this idea; only the key goes in the route.
-function tryIdea(idea) {
+function openIdea(idea) {
   router.push({ pathname: '/quick-quest', params: { senseIdea: idea.key } });
 }
 
@@ -481,6 +484,22 @@ export default function ExploreSenses({ userId, scrollRef, onPlanIdea }) {
   const [confirmId, setConfirmId] = useState(null);
   // Own ideas already sent with "Suggest it" (this phone): a Set of ids.
   const [suggested, setSuggested] = useState(() => new Set());
+  // The coffee taster (lib/libraryTaster.js): built-in ideas count once
+  // each (Now or Quest); own ideas never do.
+  const { profile } = useAuth();
+  const [tasterKey, setTasterKey] = useState(0);
+  const takingRef = useRef(false);
+
+  async function tryIdea(idea) {
+    if (idea.own) { openIdea(idea); return; }
+    if (takingRef.current) return;
+    takingRef.current = true;
+    const ok = await takeLibraryIdea(profile, `sense:${idea.key}`);
+    takingRef.current = false;
+    if (!ok) return;
+    setTasterKey((k) => k + 1);
+    openIdea(idea);
+  }
   useEffect(() => {
     let live = true;
     loadSuggested(userId).then((s) => { if (live) setSuggested(s); });
@@ -537,7 +556,26 @@ export default function ExploreSenses({ userId, scrollRef, onPlanIdea }) {
   // there (PlanChooser, used by components/ExploreHome.js).
   function saveForLater(idea) {
     setConfirmId(null);
-    if (idea && onPlanIdea) Promise.resolve(onPlanIdea(idea)).catch(() => {});
+    if (!idea || !onPlanIdea) return;
+    if (idea.own) { Promise.resolve(onPlanIdea(idea)).catch(() => {}); return; }
+    // Built-in idea: check the taster first; count it only once it's
+    // really on Quests (not when it was there already).
+    (async () => {
+      if (takingRef.current) return;
+      takingRef.current = true;
+      try {
+        if (!(await canTakeLibraryIdea(profile, `sense:${idea.key}`))) return;
+        const res = await onPlanIdea(idea);
+        if (res === 'added') {
+          await takeLibraryIdea(profile, `sense:${idea.key}`, { alert: false });
+          setTasterKey((k) => k + 1);
+        }
+      } catch {
+        // The parent shows its own messages.
+      } finally {
+        takingRef.current = false;
+      }
+    })();
   }
 
 
@@ -652,6 +690,7 @@ export default function ExploreSenses({ userId, scrollRef, onPlanIdea }) {
 
           <Text style={styles.section} accessibilityRole="header" maxFontSizeMultiplier={FONT_CAP}>Ideas for you</Text>
           {anyOn && <HintCard hintKey="sense-now-later" userId={userId} mode="explore" style={HINT_SPACING} />}
+          {anyOn && <TasterLine profile={profile} refreshKey={tasterKey} />}
 
           {anyOn ? (
             <>

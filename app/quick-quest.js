@@ -95,6 +95,8 @@ import {
 import { modeStyles, MC } from '../lib/exploreTheme';
 import { sendQuestSuggestion, SUGGEST_TEXT_MAX } from '../lib/ideaSuggestions';
 import { showAlert } from '../lib/themedAlert';
+import { takeLibraryIdea, questChoiceOpen } from '../lib/libraryTaster';
+import TasterLine from '../components/TasterLine';
 
 const DUSK = '#425762';
 const CREAM = '#FFF8EC';
@@ -278,6 +280,28 @@ export default function QuickQuest() {
   const [suggestText, setSuggestText] = useState('');
   const [suggestKind, setSuggestKind] = useState(null);
   const [suggestBusy, setSuggestBusy] = useState(false);
+  // The coffee taster (lib/libraryTaster.js): each quest shown counts
+  // once (a quest seen before is yours). Choosing time and kind comes
+  // with a coffee or full use; otherwise every quest is a surprise.
+  const [tasterKey, setTasterKey] = useState(0);
+  const takingRef = useRef(false);
+  const choiceOpen = questChoiceOpen(profile);
+  const pickKind = choiceOpen ? kind : 'any';
+  const pickMinutes = choiceOpen ? maxMinutes : QUEST_TIME_ANY;
+
+  // true when this quest may be shown (and it's now counted).
+  async function takeQuest(prompt) {
+    if (!prompt) return false;
+    if (takingRef.current) return false;
+    takingRef.current = true;
+    try {
+      const ok = await takeLibraryIdea(profile, `quest:${prompt.key || prompt.text}`);
+      if (ok) setTasterKey((k) => k + 1);
+      return ok;
+    } finally {
+      takingRef.current = false;
+    }
+  }
   const [kind, setKind] = useState('any');
   const [maxMinutes, setMaxMinutes] = useState(DEFAULT_MAX_MINUTES);
   const [everyTime, setEveryTime] = useState(false);
@@ -357,8 +381,9 @@ export default function QuickQuest() {
         setMaxMinutes(saved.maxMinutes);
         setEveryTime(true);
         if (changeParam !== '1') {
-          const result = pickQuest({ kind: saved.kind, maxMinutes: saved.maxMinutes, seen });
-          if (result.prompt) {
+          const open = questChoiceOpen(profile);
+          const result = pickQuest({ kind: open ? saved.kind : 'any', maxMinutes: open ? saved.maxMinutes : QUEST_TIME_ANY, seen });
+          if (result.prompt && await takeQuest(result.prompt)) {
             rememberSeen(result.seen);
             showQuest(result.prompt, result.prompt.kind);
             setStep('prompt');
@@ -434,39 +459,44 @@ export default function QuickQuest() {
     else clearEveryTime(userId);
   }
 
-  function handleGiveQuest() {
+  async function handleGiveQuest() {
     saveChoice();
-    const result = pickQuest({ kind, maxMinutes, seen: seenRef.current });
+    const result = pickQuest({ kind: pickKind, maxMinutes: pickMinutes, seen: seenRef.current });
     if (!result.prompt) {
       setMessage('Nothing fits that yet. Try a longer time.');
       return;
     }
+    if (!(await takeQuest(result.prompt))) return;
     rememberSeen(result.seen);
     showQuest(result.prompt, result.prompt.kind);
     setStep('prompt');
   }
 
-  function handleNoticeThree() {
+  async function handleNoticeThree() {
     saveChoice();
     const result = pickNoticeThree({ seen: seenRef.current });
     if (!result.prompt) return;
+    if (!(await takeQuest(result.prompt))) return;
     rememberSeen(result.seen);
     showQuest(result.prompt, NOTICE_THREE_KIND);
     setStep('three');
   }
 
-  function handleAnother() {
-    stopCountdown();
+  async function handleAnother() {
     if (questKind === NOTICE_THREE_KIND) {
       const result = pickNoticeThree({ seen: seenRef.current });
       if (!result.prompt) return;
+      if (!(await takeQuest(result.prompt))) return;
+      stopCountdown();
       rememberSeen(result.seen);
       showQuest(result.prompt, NOTICE_THREE_KIND);
       setStep('three');
       return;
     }
-    const result = pickQuest({ kind, maxMinutes, seen: seenRef.current });
+    const result = pickQuest({ kind: pickKind, maxMinutes: pickMinutes, seen: seenRef.current });
     if (!result.prompt) return;
+    if (!(await takeQuest(result.prompt))) return;
+    stopCountdown();
     rememberSeen(result.seen);
     showQuest(result.prompt, result.prompt.kind);
     setStep('prompt');
@@ -683,6 +713,9 @@ export default function QuickQuest() {
         <Text style={styles.title} accessibilityRole="header">Quick Quest</Text>
         <Text style={styles.lead}>A small thing to try. No score. Save it for a token, or keep it as a Tickle.</Text>
 
+        <TasterLine profile={profile} refreshKey={tasterKey} />
+
+        {choiceOpen ? (<>
         <Text style={styles.groupLabel} accessibilityRole="header">How long have you got?</Text>
         {/* 2026-12-10: the five time pills share one row. */}
         <View style={[styles.chipRow, styles.timeRow]}>
@@ -709,6 +742,9 @@ export default function QuickQuest() {
           ))}
         </View>
         <Text style={styles.hint}>{kindChip.hint}</Text>
+        </>) : (
+          <Text style={styles.hint}>Each quest is a surprise. With a coffee you can choose how long and what kind.</Text>
+        )}
 
         <TouchableOpacity
           style={styles.switchRow}

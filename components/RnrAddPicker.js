@@ -12,6 +12,8 @@ import { BUTTON_HEIGHT, BUTTON_HIT_SLOP, BUTTON_RADIUS } from '../lib/buttonSize
 import { NOTE_MAX } from '../lib/rnrNotes';
 import { loadSuggested, confirmAndSuggest, suggestionId } from '../lib/ideaSuggestions';
 import { alertCapBlocked, checkAndConsumeWeeklyCap } from '../lib/freemiumCaps';
+import { takeLibraryIdea, openCoffee } from '../lib/libraryTaster';
+import TasterLine from './TasterLine';
 // TEMP E&E: no browns while the app shows E&E (lib/exploreTheme.js).
 import { modeStyles, MC, accentDarkFor } from '../lib/exploreTheme';
 
@@ -63,6 +65,10 @@ export default function RnrAddPicker({ slot, onAdd, onClose, onAddNote, nudgeHea
   const [renameText, setRenameText] = useState('');
   // Own tiles already sent with "Suggest" from this phone (2026-12-10).
   const [suggested, setSuggested] = useState(() => new Set());
+  // The coffee taster (lib/libraryTaster.js): bumped after an idea is
+  // used so its line reads again; busy stops a double tap.
+  const [tasterKey, setTasterKey] = useState(0);
+  const [takingIdea, setTakingIdea] = useState(false);
 
   useEffect(() => {
     if (!visible || !userId) return undefined;
@@ -107,6 +113,24 @@ export default function RnrAddPicker({ slot, onAdd, onClose, onAddNote, nudgeHea
   // A fresh random few of this slot's ideas each time the picker opens
   // (slot goes from null to a slot on every open).
   const ideas = useMemo(() => (slot ? pickStarterIdeas(slot) : []), [slot]);
+
+  // A Nudge idea from our list counts toward the coffee taster (once per
+  // idea; an idea used before is yours).
+  // The coffee page from inside this pop-up: close it first.
+  function closeToCoffee() {
+    if (onClose) onClose();
+    openCoffee();
+  }
+
+  async function handlePickIdea(t) {
+    if (takingIdea) return;
+    setTakingIdea(true);
+    const ok = await takeLibraryIdea(profile, `nudge:${t.key}`, { onCoffee: closeToCoffee });
+    setTakingIdea(false);
+    if (!ok) return;
+    setTasterKey((k) => k + 1);
+    onAdd({ starterKey: t.key, earnsTokens: earns });
+  }
 
   async function handleCreate() {
     const label = newLabel.trim();
@@ -299,11 +323,13 @@ export default function RnrAddPicker({ slot, onAdd, onClose, onAddNote, nudgeHea
             </Text>
 
             <Text style={styles.sectionLabel} accessibilityRole="header">Ideas</Text>
+            <TasterLine profile={profile} refreshKey={tasterKey} onOpenCoffee={closeToCoffee} />
             <View style={styles.pillWrap}>
               {ideas.map((t) => (
                 <TouchableOpacity
                   key={t.key}
-                  onPress={() => onAdd({ starterKey: t.key, earnsTokens: earns })}
+                  onPress={() => handlePickIdea(t)}
+                  disabled={takingIdea}
                   hitSlop={BUTTON_HIT_SLOP}
                   style={[styles.pill, { borderColor: accentDark }]}
                   accessibilityRole="button"
