@@ -10,7 +10,7 @@
 // When billing ships, the options become the real purchase buttons.
 //
 // 2026-12-11 (spec v3 section 3): one "One coffee", $3.49 either way,
-// with a "Keep it coming every month" switch (off by default). Here the
+// with a "Keep the coffee flow every month" switch (off by default). Here the
 // switch only changes the words, so they can be checked.
 //
 // Early supporter (spec v3 section 5, option B shown; A or B and the
@@ -34,13 +34,18 @@ const CARD = '#FFFDF7';
 // One coffee (spec v3, section 3, agreed): one price either way.
 export const ONE_COFFEE_PRICE = '$3.49';
 export const ONE_COFFEE_PER_DAY = 'about 12 cents a day';
+export const EARLY_SUPPORTER_PER_DAY = 'about 8 cents a day';
 // Early-supporter price with the switch on (spec v3 section 5, open).
 export const EARLY_SUPPORTER_PRICE = '$2.49';
 // The words under One coffee, by the switch.
 export function oneCoffeeTerms(keepComing) {
   return keepComing
     ? `${EARLY_SUPPORTER_PRICE} every month (early-supporter price) until you switch it off. Cancel any time in Google Play.`
-    : '30 days of everything, no commitment. Top up when you like.';
+    : 'One coffee = 30 days of everything, no commitment. Top up when you like.';
+}
+// The per-day line under the terms, by the switch ($3.49 or $2.49 over 30 days).
+export function perDayLine(keepComing) {
+  return `That's ${keepComing ? EARLY_SUPPORTER_PER_DAY : ONE_COFFEE_PER_DAY}.`;
 }
 // The other options; their prices are still open in the spec.
 export const MORE_COFFEE = [
@@ -79,17 +84,17 @@ export default function CoffeeScreen() {
             <Text style={styles.mainName}>One coffee</Text>
             <Text style={styles.price}>{ONE_COFFEE_PRICE}</Text>
           </View>
-          <Text style={styles.perDay}>That&apos;s {ONE_COFFEE_PER_DAY}.</Text>
           <Text style={styles.optionLine}>{oneCoffeeTerms(keepComing)}</Text>
+          <Text style={styles.perDay}>{perDayLine(keepComing)}</Text>
           <TouchableOpacity
             style={styles.switchRow}
             onPress={() => setKeepComing((v) => !v)}
             activeOpacity={0.8}
             accessibilityRole="switch"
-            accessibilityLabel="Keep it coming every month"
+            accessibilityLabel="Keep the coffee flow every month"
             accessibilityState={{ checked: keepComing }}
           >
-            <Text style={styles.switchLabel}>Keep it coming every month</Text>
+            <Text style={styles.switchLabel}>Keep the coffee flow every month</Text>
             <View accessible={false} importantForAccessibility="no-hide-descendants">
               <Switch
                 value={keepComing}
@@ -102,7 +107,7 @@ export default function CoffeeScreen() {
           <View style={styles.earlyBox}>
             <Text style={styles.earlyTitle}>Early supporter</Text>
             <Text style={styles.earlyText}>
-              Switch it on now and pay {EARLY_SUPPORTER_PRICE} a month instead of {ONE_COFFEE_PRICE}, for as long as it stays on.
+              Switch it on now and your coffee price drops to {EARLY_SUPPORTER_PRICE} a month instead of {ONE_COFFEE_PRICE}, for as long as it stays on.
             </Text>
           </View>
         </View>
