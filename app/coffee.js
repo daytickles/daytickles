@@ -12,6 +12,10 @@
 // 2026-12-11 (spec v3 section 3): one "One coffee", $3.49 either way,
 // with a "Keep it coming every month" switch (off by default). Here the
 // switch only changes the words, so they can be checked.
+//
+// Early supporter (spec v3 section 5, option B shown; A or B and the
+// price are still open): switching One coffee on in the first months
+// after launch keeps the lower price for as long as it stays on.
 
 import { useState } from 'react';
 import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Switch } from 'react-native';
@@ -20,6 +24,7 @@ import { router } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import WallpaperBackground from '../components/WallpaperBackground';
 import { modeStyles, MC } from '../lib/exploreTheme';
+import { C as RR } from '../lib/theme';
 import { MAIN_BUTTON_HEIGHT, MAIN_BUTTON_RADIUS, MAIN_BUTTON_FONT_SIZE, BUTTON_PADDING_X } from '../lib/buttonSize';
 
 const DUSK = '#425762';
@@ -29,10 +34,12 @@ const CARD = '#FFFDF7';
 // One coffee (spec v3, section 3, agreed): one price either way.
 export const ONE_COFFEE_PRICE = '$3.49';
 export const ONE_COFFEE_PER_DAY = 'about 12 cents a day';
+// Early-supporter price with the switch on (spec v3 section 5, open).
+export const EARLY_SUPPORTER_PRICE = '$2.49';
 // The words under One coffee, by the switch.
 export function oneCoffeeTerms(keepComing) {
   return keepComing
-    ? `${ONE_COFFEE_PRICE} every month until you switch it off. Cancel any time in Google Play.`
+    ? `${EARLY_SUPPORTER_PRICE} every month (early-supporter price) until you switch it off. Cancel any time in Google Play.`
     : '30 days of everything, no commitment. Top up when you like.';
 }
 // The other options; their prices are still open in the spec.
@@ -64,9 +71,8 @@ export default function CoffeeScreen() {
 
         <Text style={styles.title} accessibilityRole="header">Buy a coffee ☕</Text>
         <Text style={styles.lead}>
-          Behind DayTickles are servers, photo storage, and app store fees – all with ongoing monthly costs. Buying a coffee helps cover these expenses and keeps the &apos;Appy&apos; fuelled, awake and motivated to keep working on and improving DayTickles.
+          Behind DayTickles are servers, photo storage, and app store fees – all with ongoing monthly costs. Buying a coffee helps keep the lights on and DayTickles improving.
         </Text>
-        <Text style={styles.freeLine}>One coffee sets you free.</Text>
 
         <View style={[styles.option, styles.mainOption]}>
           <View style={styles.priceRow}>
@@ -74,6 +80,7 @@ export default function CoffeeScreen() {
             <Text style={styles.price}>{ONE_COFFEE_PRICE}</Text>
           </View>
           <Text style={styles.perDay}>That&apos;s {ONE_COFFEE_PER_DAY}.</Text>
+          <Text style={styles.optionLine}>{oneCoffeeTerms(keepComing)}</Text>
           <TouchableOpacity
             style={styles.switchRow}
             onPress={() => setKeepComing((v) => !v)}
@@ -92,7 +99,12 @@ export default function CoffeeScreen() {
               />
             </View>
           </TouchableOpacity>
-          <Text style={styles.optionLine}>{oneCoffeeTerms(keepComing)}</Text>
+          <View style={styles.earlyBox}>
+            <Text style={styles.earlyTitle}>Early supporter</Text>
+            <Text style={styles.earlyText}>
+              Switch it on now and pay {EARLY_SUPPORTER_PRICE} a month instead of {ONE_COFFEE_PRICE}, for as long as it stays on.
+            </Text>
+          </View>
         </View>
 
         {MORE_COFFEE.map((o) => (
@@ -124,8 +136,6 @@ const styles = modeStyles((C) => StyleSheet.create({
     marginLeft: -10, marginBottom: 4,
   },
   title: { fontSize: 24, fontWeight: '700', color: C.rustDark, marginBottom: 8 },
-  // "One coffee sets you free." between the words and the options.
-  freeLine: { fontSize: 17, fontWeight: '700', color: DUSK, marginBottom: 12 },
   lead: { fontSize: 15, lineHeight: 21, color: C.subtext, marginTop: 4, marginBottom: 16 },
   option: {
     backgroundColor: CARD, borderRadius: 12, borderWidth: 1, borderColor: C.border,
@@ -142,6 +152,12 @@ const styles = modeStyles((C) => StyleSheet.create({
     minHeight: 44, marginTop: 8,
   },
   switchLabel: { fontSize: 15, fontWeight: '600', color: C.text, flex: 1, paddingRight: 8 },
+  earlyBox: {
+    marginTop: 10, paddingVertical: 8, paddingHorizontal: 12, borderRadius: 12,
+    borderWidth: 1.5, borderColor: RR.teal, backgroundColor: CARD,
+  },
+  earlyTitle: { fontSize: 14, fontWeight: '700', color: DUSK, marginBottom: 2 },
+  earlyText: { fontSize: 14, lineHeight: 19, color: C.subtext },
   optionLine: { fontSize: 14, lineHeight: 19, color: C.subtext, marginTop: 2 },
   soonBox: { marginTop: 8, padding: 12, borderRadius: 12, backgroundColor: 'rgba(66,87,98,0.08)' },
   soonTitle: { fontSize: 15, fontWeight: '700', color: DUSK, marginBottom: 4 },
