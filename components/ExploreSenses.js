@@ -249,14 +249,17 @@ function SuggestLink({ idea, suggested, onSuggest }) {
   );
 }
 
-function IdeaRow({ idea, confirming, onTry, onAskRemove, onRemove, onKeep, onNudge, suggested = false, onSuggest }) {
+function IdeaRow({ idea, confirming, onTry, onAskRemove, onRemove, onKeep, onNudge, suggested = false, onSuggest, rr = false }) {
   const label = senseLabel(idea.sense);
   // "<Sense>. <text>", plus "Yours" for an own idea (no doubled full stop
   // when the person's text already ends with one).
   const ownEnd = /[.!?]$/.test(idea.text) ? ' Yours' : '. Yours';
   const a11y = idea.own ? `${label}. ${idea.text}${ownEnd}` : `${label}. ${idea.text}`;
   const tryPill = <Pill label="Now" a11yLabel={`Now: try ${idea.text}`} onPress={onTry} />;
-  const nudgePill = onNudge ? <Pill label="Quest" a11yLabel={`Quest: save ${idea.text} to Quests, under Sense`} onPress={onNudge} /> : null;
+  // R&R (app/senses.js): "Nudge" adds the idea to today's Nudges.
+  const nudgePill = !onNudge ? null : rr
+    ? <Pill label="Nudge" a11yLabel={`Nudge: add ${idea.text} to today's Nudges`} onPress={onNudge} />
+    : <Pill label="Quest" a11yLabel={`Quest: save ${idea.text} to Quests, under Sense`} onPress={onNudge} />;
   if (!idea.own) {
     return (
       <View style={[styles.row, styles.ownRow]}>
@@ -374,11 +377,15 @@ function openIdea(idea) {
   router.push({ pathname: '/quick-quest', params: { senseIdea: idea.key } });
 }
 
+// rr (optional, 2026-12-13): R&R's full Sense page (app/senses.js). The
+// second pill reads "Nudge" (today's Nudges, via onPlanIdea) and the E&E
+// "Now or Quest" hint is not shown.
+//
 // onPlanIdea (optional, TEMP Explore "Later"): (idea) -> Promise of
 // 'added' | 'duplicate' | 'failed'. The parent (components/ExploreHome.js)
 // saves it and shows the toast. Without it there is no Nudge pill and the
 // tab is exactly as before.
-export default function ExploreSenses({ userId, scrollRef, onPlanIdea }) {
+export default function ExploreSenses({ userId, scrollRef, onPlanIdea, rr = false }) {
   // null until this user's data has loaded; then { on, own, seen, ideas }.
   const [data, setData] = useState(null);
   const dataRef = useRef(null);
@@ -689,7 +696,7 @@ export default function ExploreSenses({ userId, scrollRef, onPlanIdea }) {
           </View>
 
           <Text style={styles.section} accessibilityRole="header" maxFontSizeMultiplier={FONT_CAP}>Ideas for you</Text>
-          {anyOn && <HintCard hintKey="sense-now-later" userId={userId} mode="explore" style={HINT_SPACING} />}
+          {anyOn && !rr && <HintCard hintKey="sense-now-later" userId={userId} mode="explore" style={HINT_SPACING} />}
           {anyOn && <TasterLine profile={profile} refreshKey={tasterKey} />}
 
           {anyOn ? (
@@ -706,6 +713,7 @@ export default function ExploreSenses({ userId, scrollRef, onPlanIdea }) {
                       onRemove={() => removeIdea(idea.key)}
                       onKeep={() => setConfirmId(null)}
                       onNudge={onPlanIdea ? () => saveForLater(idea) : undefined}
+                      rr={rr}
                       suggested={idea.own && suggested.has(suggestionId('sense', idea.key))}
                       onSuggest={idea.own ? () => confirmAndSuggest(userId, { kind: 'sense', sense: idea.sense, text: idea.text, id: idea.key }, setSuggested) : undefined}
                     />

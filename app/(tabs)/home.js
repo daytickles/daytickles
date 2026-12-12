@@ -50,6 +50,7 @@ import HomeDeck, {
   DECK_WIDTH, DECK_TEXT, DECK_SUBTEXT, deckRowStyles, HEADER_ADD_SIZE, HEADER_ADD_ICON_SIZE, HEADER_ADD_HIT_SLOP,
 } from '../../components/HomeDeck';
 import { useHomePalette } from '../../lib/homePalette';
+import HomeSensesCard from '../../components/HomeSensesCard';
 import { homeCardsFor, homeCardsChosen } from '../../lib/homeCards';
 import { PickCardsGhost, NoCardsBox } from '../../components/HomeCardsGhost';
 import PickCardsSheet from '../../components/PickCardsSheet';
@@ -273,7 +274,7 @@ export default function Home() {
   const {
     remember: rememberOn, goals: goalsOn, rewards: rewardsOn,
     multickles: multicklesOn, rnrs: rnrsOn, dayDots: dayDotsOn,
-    polaroids: polaroidsOn, trackers: trackersOn,
+    polaroids: polaroidsOn, trackers: trackersOn, senses: sensesOn,
   } = homeCardsFor(profile);
   // A new account that hasn't picked its cards yet (home_cards null, once
   // the profile has loaded): Home shows the Pick your cards card in the
@@ -1815,10 +1816,26 @@ export default function Home() {
     };
   }
 
+  // Tickle your senses (2026-12-13): one sense idea at a time
+  // (components/HomeSensesCard.js), in the Day Dots colour (no slot of its
+  // own); its + opens the full page (app/senses.js). Later adds the idea
+  // to today's Nudges, so the Nudges & Notes card is read again.
+  function sensesCard() {
+    return {
+      key: 'senses',
+      title: 'Tickle your senses',
+      color: deckColors.dayDots,
+      headerAdd: { a11yLabel: 'More senses, and your own ideas', onPress: () => router.push('/senses') },
+      children: (
+        <HomeSensesCard userId={session?.user?.id} profile={profile} rowFill={rowFill.dayDots} onAdded={loadRnrToday} />
+      ),
+    };
+  }
+
   // Card order: Remember this?, Your Goals, My Rewards, Blogbits,
-  // Nudges & Notes, Day Dots, Polaroids sent, Your trackers -- only the
-  // ones switched on in Settings (Home cards) that are showing: 0 to 8
-  // cards.
+  // Nudges & Notes, Day Dots, Polaroids sent, Your trackers, Tickle your
+  // senses -- only the ones switched on in Settings (Home cards) that are
+  // showing: 0 to 9 cards.
   const deckCards = [
     rememberOn && showRememberCard && rememberCard(),
     goalsOn && showGoalsCard && goalsCard(),
@@ -1828,11 +1845,12 @@ export default function Home() {
     dayDotsOn && dayDotsCard(),
     polaroidsOn && polaroidsCard(),
     trackersOn && trackersCard(),
+    sensesOn && sensesCard(),
   ].filter(Boolean);
   // Every card switched off (a saved choice, not "not chosen yet"): the
   // No cards on Home box instead of the deck (only once the entries load
   // is done).
-  const allCardsOff = cardsChosen && !rememberOn && !goalsOn && !rewardsOn && !multicklesOn && !rnrsOn && !dayDotsOn && !polaroidsOn && !trackersOn;
+  const allCardsOff = cardsChosen && !rememberOn && !goalsOn && !rewardsOn && !multicklesOn && !rnrsOn && !dayDotsOn && !polaroidsOn && !trackersOn && !sensesOn;
   // 322dp, or the content width when the screen is narrower (a 360dp
   // phone has 320dp between Home's side paddings).
   const deckWidth = Math.min(DECK_WIDTH, windowWidth - 2 * HOME_SIDE_PADDING, HOME_CONTENT_MAX_WIDTH);

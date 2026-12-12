@@ -26,8 +26,9 @@ const SHEET = '#FBF3E7';
 const BODY = '#5F5B52';
 const DESCRIPTION = '#6B675E';
 // The deck colour each row's stripe uses: Polaroids sent and Your
-// trackers wear the Blogbits and My Rewards colours, as on Home.
-const STRIPE_SLOT = { polaroids: 'multickles', trackers: 'rewards' };
+// trackers wear the Blogbits and My Rewards colours, as on Home; Tickle
+// your senses wears the Day Dots colour.
+const STRIPE_SLOT = { polaroids: 'multickles', trackers: 'rewards', senses: 'dayDots' };
 
 function doneLabel(count) {
   if (count === 0) return 'Done, no cards';
