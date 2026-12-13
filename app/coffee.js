@@ -76,7 +76,7 @@ export default function CoffeeScreen() {
 
         <Text style={styles.title} accessibilityRole="header">Buy a coffee ☕</Text>
         <Text style={styles.lead}>
-          Behind DayTickles are servers, photo storage, and app store fees – all with ongoing monthly costs. Buying a coffee helps keep the lights on and DayTickles improving.
+          Keeping DayTickles ticking takes servers, photo storage and app store fees, all with ongoing costs. Buying a coffee helps keep the lights on, and support the ongoing development of DayTickles. <Text style={styles.leadBold}>...your coffee vibes are strong...</Text>
         </Text>
 
         <View style={[styles.option, styles.mainOption]}>
@@ -142,6 +142,7 @@ const styles = modeStyles((C) => StyleSheet.create({
   },
   title: { fontSize: 24, fontWeight: '700', color: C.rustDark, marginBottom: 8 },
   lead: { fontSize: 15, lineHeight: 21, color: C.subtext, marginTop: 4, marginBottom: 16 },
+  leadBold: { fontWeight: '700' },
   option: {
     backgroundColor: CARD, borderRadius: 12, borderWidth: 1, borderColor: C.border,
     paddingVertical: 12, paddingHorizontal: 14, marginBottom: 10,
