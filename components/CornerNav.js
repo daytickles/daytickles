@@ -7,6 +7,7 @@ import { useNotifications } from '../contexts/NotificationsContext';
 import { useAuth } from '../contexts/AuthContext';
 import CountBadge from './CountBadge';
 import { useExploreMode } from '../lib/modeChoice';
+import Svg, { Path } from 'react-native-svg';
 
 // The top-bar icons are 20dp with 16dp between them: 12 above and below
 // makes them 44dp tall to tap; the sides stay at 8 (half the gap), so
@@ -23,6 +24,34 @@ const TOP_BAR_HIT_SLOP = { top: 12, bottom: 12, left: 8, right: 8 };
 // icon for the screen you are on is shown in the accent colour (selected)
 // and does nothing when tapped. The token balance that used to lead this
 // row now shows only in Home's "Your Rewards - you can redeem" header.
+// E&E Rhythm (2026-12-13): a donut-chart icon, like the Rhythm ring:
+// four equal segments with small gaps, in the icon's colour. Same 20dp
+// box as the Ionicons beside it.
+const DONUT_SEGMENTS = 4;
+const DONUT_GAP_DEG = 22;
+function donutArc(a1, a2, r, c) {
+  const rad = (d) => ((d - 90) * Math.PI) / 180;
+  const x1 = c + r * Math.cos(rad(a1)), y1 = c + r * Math.sin(rad(a1));
+  const x2 = c + r * Math.cos(rad(a2)), y2 = c + r * Math.sin(rad(a2));
+  return `M ${x1.toFixed(2)} ${y1.toFixed(2)} A ${r} ${r} 0 0 1 ${x2.toFixed(2)} ${y2.toFixed(2)}`;
+}
+export function DonutIcon({ size = 20, color }) {
+  const step = 360 / DONUT_SEGMENTS;
+  return (
+    <Svg width={size} height={size} viewBox="0 0 20 20">
+      {Array.from({ length: DONUT_SEGMENTS }, (_, i) => (
+        <Path
+          key={i}
+          d={donutArc(i * step + DONUT_GAP_DEG / 2, (i + 1) * step - DONUT_GAP_DEG / 2, 6.5, 10)}
+          stroke={color}
+          strokeWidth={4}
+          fill="none"
+        />
+      ))}
+    </Svg>
+  );
+}
+
 export default function CornerNav({ style }) {
   const { unreadCount, refreshUnreadCount } = useNotifications();
   const { profile, refreshProfile } = useAuth();
@@ -80,9 +109,12 @@ export default function CornerNav({ style }) {
       <TouchableOpacity
         {...pressProps('/weekly-summary')}
         hitSlop={TOP_BAR_HIT_SLOP}
-        accessibilityLabel="Your Week"
+        accessibilityLabel={exploreMode === 'explore' ? 'Rhythm' : 'Your Week'}
       >
-        <Ionicons name="stats-chart-outline" size={20} color={colorFor('/weekly-summary')} />
+        {/* E&E: the Rhythm donut; R&R keeps the bar chart (Your Week). */}
+        {exploreMode === 'explore'
+          ? <DonutIcon size={20} color={colorFor('/weekly-summary')} />
+          : <Ionicons name="stats-chart-outline" size={20} color={colorFor('/weekly-summary')} />}
       </TouchableOpacity>
       {showBell && (
         <TouchableOpacity
