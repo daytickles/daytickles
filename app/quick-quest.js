@@ -8,6 +8,10 @@
 //   three  -- "Notice three things", three tick rows and an optional countdown
 //   done   -- Save it (+1 token, given by the database trigger) or keep it
 //   keep   -- write a line and keep it as a private Tickle
+//   own    -- "Write your own quest": words, kind and time, then the prompt
+//             step (2026-12-13); the words are never saved anywhere, unless
+//             "Suggest it anonymously to the DayTickles team" is on (it replaced the
+//             separate "Suggest a quest" step, lib/ideaSuggestions.js)
 // Nothing is saved until Save it or Keep as a Tickle. A quest is saved at
 // most once (questId), so a retried Keep never makes a second quest.
 //
@@ -113,6 +117,11 @@ const DEFAULT_MAX_MINUTES = 2;
 const NOTICE_THREE_KIND = 'notice_three';
 const NOTICE_THREE_MINUTES = 2;
 const THREE_ROWS = ['First thing', 'Second thing', 'Third thing'];
+// "Write your own quest" (2026-12-13): the words are only on screen for
+// this quest; the saved row is the kind and minutes with no prompt_key.
+// Same limit as a suggestion, so any own quest can be sent to the team.
+const OWN_QUEST_MAX = SUGGEST_TEXT_MAX;
+const OWN_DEFAULT_MINUTES = 2;
 
 const TIME_CHIPS = [
   ...QUEST_TIMES.map((m) => ({ value: m, label: `${m} min` })),
@@ -276,10 +285,13 @@ export default function QuickQuest() {
 
   const [ready, setReady] = useState(false);
   const [step, setStep] = useState('pick');
-  // "Suggest a quest" (2026-12-10): the words and the optional kind.
-  const [suggestText, setSuggestText] = useState('');
-  const [suggestKind, setSuggestKind] = useState(null);
+  // "Write your own quest" (2026-12-13): words, kind, minutes, and
+  // "Suggest it anonymously to the DayTickles team" (was "Suggest a quest").
+  const [ownSuggest, setOwnSuggest] = useState(false);
   const [suggestBusy, setSuggestBusy] = useState(false);
+  const [ownText, setOwnText] = useState('');
+  const [ownKind, setOwnKind] = useState('notice');
+  const [ownMinutes, setOwnMinutes] = useState(OWN_DEFAULT_MINUTES);
   // The coffee taster (lib/libraryTaster.js): each quest shown counts
   // once (a quest seen before is yours). Choosing time and kind comes
   // with a coffee or full use; otherwise every quest is a surprise.
@@ -443,9 +455,9 @@ export default function QuickQuest() {
     router.back();
   }
 
-  // 2026-12-10: from Suggest a quest and Notice three things, the X goes
-  // back to the Quick Quest choices, not out of Quick Quest.
-  const closeToPick = step === 'suggest' || step === 'three';
+  // 2026-12-10: from Notice three things (and, 2026-12-13, Write your own
+  // quest), the X goes back to the Quick Quest choices, not out of it.
+  const closeToPick = step === 'three' || step === 'own';
   function handleClose() {
     if (!closeToPick) { leave(); return; }
     stopCountdown();
@@ -480,6 +492,27 @@ export default function QuickQuest() {
     rememberSeen(result.seen);
     showQuest(result.prompt, NOTICE_THREE_KIND);
     setStep('three');
+  }
+
+  // Own quests are free (no taster count) and never in the seen list.
+  // With "Also send it" on, the words and kind go to the team first
+  // (without a name); the quest starts whether or not that worked.
+  async function handleStartOwn() {
+    const text = ownText.trim().replace(/\s+/g, ' ');
+    if (!text || suggestBusy) return;
+    if (ownSuggest) {
+      setSuggestBusy(true);
+      const res = await sendQuestSuggestion(userId, { text, questKind: ownKind });
+      setSuggestBusy(false);
+      if (res.ok) {
+        setOwnSuggest(false);
+        showAlert('Thanks!', 'Your quest is on its way to the DayTickles team. Now give it a go.');
+      } else {
+        showAlert("Couldn't send it", 'Your quest is ready to try. Please check your connection and send it another time.');
+      }
+    }
+    showQuest({ key: null, text, minutes: ownMinutes, own: true }, ownKind);
+    setStep('prompt');
   }
 
   async function handleAnother() {
@@ -781,65 +814,76 @@ export default function QuickQuest() {
           <PrimaryButton title="Give me a quest" onPress={handleGiveQuest} />
           <Text style={styles.orText}>or</Text>
           <OutlineButton title="Notice three things (2 min)" onPress={handleNoticeThree} />
-          <OutlineButton title="Suggest a quest" onPress={() => { setMessage(''); setStep('suggest'); }} />
+          <OutlineButton title="Write your own quest" onPress={() => { setMessage(''); setStep('own'); }} />
         </View>
       </>
     );
   }
 
-  async function handleSendSuggestion() {
-    if (suggestBusy || !suggestText.trim()) return;
-    setSuggestBusy(true);
-    const res = await sendQuestSuggestion(userId, { text: suggestText, questKind: suggestKind });
-    setSuggestBusy(false);
-    if (res.ok) {
-      setSuggestText('');
-      setSuggestKind(null);
-      setStep('pick');
-      showAlert('Thanks!', 'Your quest is on its way to the DayTickles team.');
-    } else {
-      showAlert("Couldn't send it", 'Please check your connection and try again.');
-    }
-  }
-
-  // "Suggest a quest": a new quest in the person's own words, sent to the
-  // team without their name (lib/ideaSuggestions.js, migration 0094).
-  function renderSuggest() {
-    const canSend = suggestText.trim().length > 0 && !suggestBusy;
+  // "Write your own quest": your words, its kind and time, then Start.
+  function renderOwn() {
+    const canStart = ownText.trim().length > 0;
     return (
       <>
-        <Text style={styles.title} accessibilityRole="header">Suggest a quest</Text>
-        <Text style={styles.lead}>A small thing anyone could try in a few minutes. It goes to the DayTickles team, without your name. If we like it, it may be added to the quests everyone gets.</Text>
+        <Text style={styles.title} accessibilityRole="header">Write your own quest</Text>
+        <Text style={styles.lead}>Something small you want to try. Only that you did it is saved, never your words, unless you send it to the team below.</Text>
 
         <Text style={styles.groupLabel} importantForAccessibility="no">Your quest</Text>
         <TextInput
           style={styles.input}
-          value={suggestText}
-          onChangeText={(t) => setSuggestText(t.slice(0, SUGGEST_TEXT_MAX))}
-          maxLength={SUGGEST_TEXT_MAX}
+          value={ownText}
+          onChangeText={(t) => setOwnText(t.slice(0, OWN_QUEST_MAX))}
+          maxLength={OWN_QUEST_MAX}
           multiline
           textAlignVertical="top"
-          placeholder="Find something that makes you smile."
+          placeholder="Step outside and look up for a minute."
           placeholderTextColor={MUTED}
           accessibilityLabel="Your quest"
           editable={!suggestBusy}
         />
-        <Text style={styles.counter}>{suggestText.length}/{SUGGEST_TEXT_MAX}</Text>
+        <Text style={styles.counter}>{ownText.length}/{OWN_QUEST_MAX}</Text>
 
-        <Text style={styles.groupLabel} accessibilityRole="header">What kind? (optional)</Text>
+        <Text style={styles.groupLabel} accessibilityRole="header">What kind?</Text>
         <View style={styles.chipRow}>
           {QUEST_KINDS.map((c) => (
-            <Chip
-              key={c.key}
-              label={c.label}
-              selected={suggestKind === c.key}
-              onPress={() => setSuggestKind(suggestKind === c.key ? null : c.key)}
-            />
+            <Chip key={c.key} label={c.label} selected={ownKind === c.key} onPress={() => setOwnKind(c.key)} />
           ))}
         </View>
 
+        <Text style={styles.groupLabel} accessibilityRole="header">How long?</Text>
+        <View style={[styles.chipRow, styles.timeRow]}>
+          {QUEST_TIMES.map((m) => (
+            <Chip key={m} label={`${m} min`} selected={ownMinutes === m} onPress={() => setOwnMinutes(m)} fill />
+          ))}
+        </View>
+
+        <TouchableOpacity
+          style={styles.switchRow}
+          onPress={() => setOwnSuggest((v) => !v)}
+          disabled={suggestBusy}
+          activeOpacity={0.8}
+          accessibilityRole="switch"
+          accessibilityLabel="Suggest it anonymously to the DayTickles team"
+          accessibilityHint="If it is awesome, we might add it to the quests everyone gets."
+          accessibilityState={{ checked: ownSuggest, disabled: suggestBusy }}
+        >
+          <View style={styles.switchText}>
+            <Text style={styles.switchLabel}>Suggest it anonymously to the DayTickles team</Text>
+            <Text style={styles.switchSub}>If it is awesome, we might add it to the quests everyone gets.</Text>
+          </View>
+          <View accessible={false} importantForAccessibility="no-hide-descendants">
+            <Switch
+              value={ownSuggest}
+              onValueChange={setOwnSuggest}
+              disabled={suggestBusy}
+              trackColor={{ false: C.border, true: DUSK }}
+              thumbColor={CARD}
+            />
+          </View>
+        </TouchableOpacity>
+
         <View style={styles.buttons}>
-          <PrimaryButton title="Send" onPress={handleSendSuggestion} disabled={!canSend} />
+          <PrimaryButton title="Start my quest" onPress={handleStartOwn} disabled={!canStart || suggestBusy} />
           <QuietButton title="Back" onPress={() => setStep('pick')} disabled={suggestBusy} />
         </View>
         {suggestBusy && <ActivityIndicator color={DUSK} style={styles.spinner} />}
@@ -851,16 +895,16 @@ export default function QuickQuest() {
     const minutes = prompt?.minutes ?? 1;
     return (
       <>
-        <Tag text={`${questKindLabel(questKind)} · about ${minutes} min`} />
+        <Tag text={`${questKindLabel(questKind)} · about ${minutes} min${prompt?.own ? ' · Yours' : ''}`} />
         <Text style={styles.promptText}>{prompt?.text}</Text>
         <Text style={styles.lead}>Take your time. You can start the countdown, or just do it and come back.</Text>
         {renderPssst()}
         <View style={styles.buttons}>
           <PrimaryButton title={`Start ${minutes} minute countdown`} onPress={() => { startCountdown(minutes); setStep('count'); }} />
-          <OutlineButton title="Another one" onPress={handleAnother} />
+          {!prompt?.own && <OutlineButton title="Another one" onPress={handleAnother} />}
           <QuietButton title="I've done it" onPress={handleDone} />
           <QuietButton title="Not now" onPress={leave} />
-          <QuietButton title="Change time or kind" onPress={handleChange} link />
+          <QuietButton title={prompt?.own ? 'Back to Quick Quest' : 'Change time or kind'} onPress={handleChange} link />
         </View>
       </>
     );
@@ -874,7 +918,7 @@ export default function QuickQuest() {
         {renderPssst()}
         <View style={styles.buttons}>
           <PrimaryButton title="I'm done" onPress={handleDone} />
-          <OutlineButton title="Another one" onPress={handleAnother} />
+          {!prompt?.own && <OutlineButton title="Another one" onPress={handleAnother} />}
         </View>
         <Text style={styles.quietLine}>Nothing rings. When the time is up you will see a quiet message here.</Text>
       </>
@@ -1064,7 +1108,7 @@ export default function QuickQuest() {
   else if (step === 'done') body = renderDone();
   else if (step === 'keep') body = renderKeep();
   else if (step === 'sense') body = renderSense();
-  else if (step === 'suggest') body = renderSuggest();
+  else if (step === 'own') body = renderOwn();
 
   return (
     <WallpaperBackground>
