@@ -76,7 +76,7 @@ export default function CoffeeScreen() {
 
         <Text style={styles.title} accessibilityRole="header">Buy a coffee ☕</Text>
         <Text style={styles.lead}>
-          Keeping DayTickles ticking takes servers, photo storage and app store fees, all with ongoing costs. Buying a coffee helps keep the lights on, and support the ongoing development of DayTickles. <Text style={styles.leadBold}>...your coffee vibes are strong...</Text>
+          Keeping DayTickles ticking takes servers, photo storage and app store fees, all with ongoing costs. Buying a coffee helps keep the lights on, and support the ongoing development of DayTickles.{'\n'}<Text style={styles.leadBold}>...your coffee vibes are strong...</Text>
         </Text>
 
         <View style={[styles.option, styles.mainOption]}>
