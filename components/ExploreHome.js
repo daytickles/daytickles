@@ -90,10 +90,11 @@ import {
   orderTodayGroups, joinTodayGroups, todayItemDone, buildTodayNotes, todayNudgesNotesSections,
 } from '../lib/exploreHome';
 import { useRnrDay } from '../lib/useRnrDay';
-import { RNR_SLOTS, RNR_SLOT_LABELS, addPlacement, removePlacement, fetchMyTiles } from '../lib/rnrs';
+import { RNR_SLOTS, RNR_SLOT_LABELS, addPlacement, removePlacement, fetchMyTiles, fetchDayPlacements } from '../lib/rnrs';
+import RnrDayPicker from './RnrDayPicker';
 import {
   loadPins, savePins, unpinItem, placementTargetFor, addSenseLater, isSensePin,
-  slotForNow, buildShelfItems,
+  slotForNow, buildShelfItems, buildComingUp, shortDayLabel,
   ownIdOfPin,
 } from '../lib/explorePins';
 import {
@@ -486,6 +487,13 @@ export default function ExploreHome() {
   // Rewards falls back to Today's while Tokens & Rewards is off.
   // null until the first-open check is done (nothing tab-specific shows).
   const shownTab = !startReady ? null : tab === 'rewards' && !tokensOn ? 'today' : tab;
+  // TEMP Explore (2026-12-17): Quests' Today | Tomorrow (Pinned N&N's and
+  // Sense). Back to Today whenever Quests is left; "Plan tomorrow ›" on
+  // Today's opens Quests on Tomorrow.
+  const [questsDay, setQuestsDay] = useState('today');
+  useEffect(() => {
+    if (shownTab !== 'quests') setQuestsDay('today');
+  }, [shownTab]);
 
   // --- Own entries, for the goal cards (done today, week counts) --------
   const [entries, setEntries] = useState([]);
@@ -905,12 +913,18 @@ export default function ExploreHome() {
   }
 
   // Only one toast at a time: this one replaces the others.
-  function showPlanToast() {
+  function showPlanToast(date = null) {
     clearNoteToast();
     setGoalToast(null);
     setRewardToast(null);
-    setPlanToast({ id: `${Date.now()}` });
+    setPlanToast({ id: `${Date.now()}`, date });
   }
+
+  // TEMP Explore (2026-12-17): the Sense tab's "When" (null = Today, or a
+  // future 'YYYY-MM-DD': the idea waits under Coming up on Quests > Sense).
+  const [senseDate, setSenseDate] = useState(null);
+  const [senseWhenOpen, setSenseWhenOpen] = useState(false);
+  const senseWhen = senseDate && senseDate > localDateString(0) ? senseDate : null;
 
   // The "Later" pill (components/ExploreSenses.js onPlanIdea), 2026-12-10:
   // the idea goes on Quests > Sense (a pin of kind 'sense' on this phone,
@@ -924,7 +938,7 @@ export default function ExploreHome() {
     planBusyRef.current = true;
     try {
       const current = pinsRef.current || await loadPins(userId, localDateString(0));
-      const { pins: next, result } = addSenseLater(current, idea);
+      const { pins: next, result } = addSenseLater(current, idea, new Date(), { date: senseWhen });
       if (result === 'duplicate') showPlanToast();
       if (result !== 'added') return result;
       setPins(next);
@@ -933,7 +947,7 @@ export default function ExploreHome() {
         showSaveFailed();
         return 'failed';
       }
-      showPlanToast();
+      showPlanToast(senseWhen);
       return 'added';
     } finally {
       planBusyRef.current = false;
@@ -962,6 +976,28 @@ export default function ExploreHome() {
     if (request !== notesRequestRef.current) return;
     setDayNotes({ date, notes: error || !Array.isArray(notes) ? [] : notes });
   }
+
+  // TEMP Explore (2026-12-17): tomorrow's placements and Notes, for
+  // Quests on Tomorrow (read when it is chosen and after each switch).
+  // { date, placements, notes } or null; a failed read gives empty lists.
+  const [tomorrowDay, setTomorrowDay] = useState(null);
+  const tomorrowRequestRef = useRef(0);
+  async function loadTomorrow() {
+    if (!userId) return;
+    const date = localDateString(-1);
+    const request = ++tomorrowRequestRef.current;
+    const [pl, nt] = await Promise.all([fetchDayPlacements(userId, date), fetchDayNotes(userId, date)]);
+    if (request !== tomorrowRequestRef.current || !mountedRef.current) return;
+    setTomorrowDay({
+      date,
+      placements: pl?.error || !Array.isArray(pl?.data) ? [] : pl.data,
+      notes: nt?.error || !Array.isArray(nt?.notes) ? [] : nt.notes,
+    });
+  }
+  useEffect(() => {
+    if (questsDay === 'tomorrow') loadTomorrow();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [questsDay, userId]);
 
   // The round tick on a Note: setNoteDone only (no Vibe, Quick Note,
   // toast, Undo or token). On success the row updates (a done Note moves
@@ -1026,16 +1062,19 @@ export default function ExploreHome() {
   // / Afternoon / Evening (slot); the pick calls this again with it. Its
   // copy then shows only on Today's (Nudges & Notes): the Nudges & Notes
   // page, Calendar and Your Week leave sense ideas out.
-  async function handleShelfToggle(item, slotPick = null) {
+  // forDay (2026-12-17): 'today' or 'tomorrow' (Quests' Today | Tomorrow);
+  // tomorrow's copies go on tomorrow's date and show on Today's that day.
+  async function handleShelfToggle(item, slotPick = null, forDay = questsDay) {
     const pin = item?.pin;
     if (!userId || !pin?.id || item.locked || pinBusyRef.current.has(pin.id)) return;
     if (!item.on && isSensePin(pin) && !RNR_SLOTS.includes(slotPick)) {
-      setSenseSlotFor(item);
+      setSenseSlotFor({ ...item, forDay });
       return;
     }
+    const isTomorrow = forDay === 'tomorrow';
     pinBusyRef.current.add(pin.id);
     try {
-      const todayNow = localDateString(0);
+      const todayNow = localDateString(isTomorrow ? -1 : 0);
       if (item.on) {
         for (const c of item.copies) {
           if (c.done) continue;
@@ -1044,16 +1083,20 @@ export default function ExploreHome() {
             showSaveFailed();
             break;
           }
-          if (c.placement) day.setPlacements((prev) => prev.filter((p) => p.id !== c.placement.id));
+          if (c.placement && !isTomorrow) day.setPlacements((prev) => prev.filter((p) => p.id !== c.placement.id));
         }
-        if (pin.kind === 'note') loadTodayNotes();
+        if (isTomorrow) loadTomorrow();
+        else if (pin.kind === 'note') loadTodayNotes();
         return;
       }
-      const slot = RNR_SLOTS.includes(slotPick) ? slotPick : (pin.slot || slotForNow(new Date()));
+      // Tomorrow: the pin's part of the day, else the morning (the time of
+      // day now means nothing for tomorrow).
+      const slot = RNR_SLOTS.includes(slotPick) ? slotPick : (pin.slot || (isTomorrow ? 'morning' : slotForNow(new Date())));
       if (pin.kind === 'note') {
         const res = await addNote({ userId, planDate: todayNow, slot, text: pin.text });
         if (!res?.ok) showSaveFailed();
-        loadTodayNotes();
+        if (isTomorrow) loadTomorrow();
+        else loadTodayNotes();
         return;
       }
       const ownId = ownIdOfPin(pin.id);
@@ -1074,7 +1117,8 @@ export default function ExploreHome() {
         showSaveFailed();
         return;
       }
-      day.setPlacements((prev) => [...prev, data]);
+      if (isTomorrow) loadTomorrow();
+      else day.setPlacements((prev) => [...prev, data]);
       if (entry && data.id) {
         setPlanMap((m) => ({ ...m, [data.id]: entry }));
         rememberSensePlan(userId, { placementId: data.id, ...entry }).catch(() => {});
@@ -1282,9 +1326,22 @@ export default function ExploreHome() {
   const todayNotes = dayNotes && dayNotes.date === today ? dayNotes.notes : [];
   const noteItems = buildTodayNotes({ notes: todayNotes, picks: picks || null, today });
   // Quests' "Pinned N&N's" rows (lib/explorePins.js buildShelfItems).
-  const shelfItems = pins
-    ? buildShelfItems(pins, { placements: day.placements, notes: todayNotes, myTiles, ownIdeas, planMap, today, permanent: true })
-    : null;
+  const tomorrowStr = localDateString(-1);
+  const tomorrowReady = !!tomorrowDay && tomorrowDay.date === tomorrowStr;
+  // Tomorrow (2026-12-17): the same rows for tomorrow's date. The two daily
+  // permanent ones are added each morning by themselves, so they show on
+  // and can't be switched for tomorrow.
+  const shelfItems = !pins ? null : questsDay === 'tomorrow'
+    ? (tomorrowReady
+      ? buildShelfItems(pins, {
+        placements: tomorrowDay.placements, notes: tomorrowDay.notes, myTiles, ownIdeas, planMap, today: tomorrowStr, permanent: true,
+      }).map((row) => (row.pin.daily ? { ...row, on: true, locked: true, autoDaily: true } : row))
+      : null)
+    : buildShelfItems(pins, { placements: day.placements, notes: todayNotes, myTiles, ownIdeas, planMap, today, permanent: true });
+  // Quests > Sense: dated sense ideas not due yet.
+  const senseComingUp = pins ? buildComingUp(pins, { myTiles, ownIdeas, today, kinds: ['sense'] }) : [];
+  // "Plan tomorrow ›" on Today's (N&N's), from 6 pm.
+  const eveningNow = new Date().getHours() >= 18;
   const chipCounts = {
     nudges: todayGroups.nudges.length,
     goals: todayGroups.goals.length,
@@ -1615,6 +1672,19 @@ export default function ExploreHome() {
             )}
           </View>
 
+          {/* TEMP Explore (2026-12-17): from 6 pm, a way to set up tomorrow. */}
+          {shownTab === 'today' && shownChip === 'nudges' && eveningNow && (
+            <TouchableOpacity
+              style={styles.planTomorrow}
+              onPress={() => { setQuestsDay('tomorrow'); setTab('quests'); }}
+              activeOpacity={0.7}
+              accessibilityRole="link"
+              accessibilityLabel="Plan tomorrow: opens Quests on Tomorrow"
+            >
+              <Ionicons name="moon-outline" size={16} color={CONTROL} />
+              <Text style={styles.planTomorrowText} maxFontSizeMultiplier={1.3}>Plan tomorrow ›</Text>
+            </TouchableOpacity>
+          )}
           {shownTab === 'today' && renderTodayTab()}
           {shownTab === 'quests' && (
             <ExploreMyQuests
@@ -1628,6 +1698,9 @@ export default function ExploreHome() {
               onChangePicks={changePicks}
               shelf={shelfItems}
               onToggleShelf={handleShelfToggle}
+              questsDay={questsDay}
+              onChangeQuestsDay={setQuestsDay}
+              senseComingUp={senseComingUp}
               onOpenSense={() => setTab('explore')}
               onUnpin={handleUnpin}
             />
@@ -1639,6 +1712,33 @@ export default function ExploreHome() {
               onUse={(reward) => confirmUseReward({ reward })}
               using={rewardsData.using}
             />
+          )}
+          {/* TEMP Explore (2026-12-17): when "Quest" puts an idea on Quests. */}
+          {shownTab === 'explore' && (
+            <View style={styles.whenRow} accessibilityRole="radiogroup">
+              <Text style={styles.whenLabel} maxFontSizeMultiplier={1.3}>Quest for</Text>
+              <TouchableOpacity
+                onPress={() => setSenseDate(null)}
+                hitSlop={PILL_HIT_SLOP}
+                style={[styles.whenPill, !senseWhen && styles.whenPillOn]}
+                accessibilityRole="radio"
+                accessibilityState={{ checked: !senseWhen }}
+                accessibilityLabel="Today: Quest puts ideas on Quests now"
+              >
+                <Text style={[styles.whenText, !senseWhen && styles.whenTextOn]} maxFontSizeMultiplier={1.3}>Today</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                onPress={() => setSenseWhenOpen(true)}
+                hitSlop={PILL_HIT_SLOP}
+                style={[styles.whenPill, !!senseWhen && styles.whenPillOn]}
+                accessibilityRole="radio"
+                accessibilityState={{ checked: !!senseWhen }}
+                accessibilityLabel={senseWhen ? `On ${shortDayLabel(senseWhen)}. Tap to change the date` : 'On a date: pick a day'}
+              >
+                <Ionicons name="calendar-outline" size={14} color={senseWhen ? C.card : CONTROL} />
+                <Text style={[styles.whenText, !!senseWhen && styles.whenTextOn]} maxFontSizeMultiplier={1.3}>{senseWhen ? shortDayLabel(senseWhen) : 'On a date…'}</Text>
+              </TouchableOpacity>
+            </View>
           )}
           {shownTab === 'explore' && <ExploreSenses userId={userId} scrollRef={scrollRef} onPlanIdea={planIdea} />}
         </View>
@@ -1679,7 +1779,9 @@ export default function ExploreHome() {
           Tickle it), flat. */}
       <QuickTickleToast
         toast={planToast}
-        message={planToast ? 'Saved to Quests, under Sense.' : undefined}
+        message={planToast
+          ? (planToast.date ? `Saved for ${shortDayLabel(planToast.date)}. It shows on Quests, under Sense, on that day.` : 'Saved to Quests, under Sense.')
+          : undefined}
         onTimeout={() => setPlanToast(null)}
         style={[styles.noteToast, styles.planToast, { bottom: tabBarHeight + 12 }]}
       />
@@ -1705,13 +1807,22 @@ export default function ExploreHome() {
         vibeColours={VIBE_COLOURS}
       />
 
+      <RnrDayPicker
+        visible={senseWhenOpen}
+        title="Quest for which day?"
+        currentDate={senseWhen}
+        minDate={localDateString(-1)}
+        onPick={(dateStr) => { setSenseWhenOpen(false); setSenseDate(dateStr); }}
+        onClose={() => setSenseWhenOpen(false)}
+      />
+
       {/* Quests > Sense: when to put the idea on today. */}
       <PlanChooser
         idea={senseSlotFor ? { text: senseSlotFor.label } : null}
         onPick={(slot) => {
           const item = senseSlotFor;
           setSenseSlotFor(null);
-          if (item) handleShelfToggle(item, slot);
+          if (item) handleShelfToggle(item, slot, item.forDay || 'today');
         }}
         onClose={() => setSenseSlotFor(null)}
       />
@@ -1848,4 +1959,18 @@ const styles = StyleSheet.create({
   // The Nudge toast has no button: 44dp tall all the same, even padding,
   // and flat (no shadow or elevation).
   planToast: { minHeight: 44, paddingRight: 16, shadowOpacity: 0, elevation: 0 },
+  // TEMP Explore (2026-12-17): "Plan tomorrow ›" and the Sense "When" row.
+  planTomorrow: {
+    flexDirection: 'row', alignItems: 'center', alignSelf: 'flex-end', gap: 6, minHeight: TAP, paddingHorizontal: 4,
+  },
+  planTomorrowText: { fontSize: 14, fontWeight: '700', color: CONTROL, textDecorationLine: 'underline' },
+  whenRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 8 },
+  whenLabel: { fontSize: 13, fontWeight: '700', color: TEXT, marginRight: 2 },
+  whenPill: {
+    flexDirection: 'row', alignItems: 'center', gap: 4, minHeight: PILL_HEIGHT, paddingHorizontal: 12,
+    borderRadius: PILL_HEIGHT / 2, borderWidth: 1, borderColor: CONTROL,
+  },
+  whenPillOn: { backgroundColor: CONTROL },
+  whenText: { fontSize: 13, fontWeight: '700', color: CONTROL },
+  whenTextOn: { color: C.card },
 });

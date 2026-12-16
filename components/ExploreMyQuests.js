@@ -60,6 +60,7 @@ import { C, withAlpha } from '../lib/theme';
 import { useAuth } from '../contexts/AuthContext';
 import { useGoalCap, goalLimitMessage } from '../lib/goalCap';
 import { RNR_SLOT_LABELS } from '../lib/rnrs';
+import { shortDayLabel } from '../lib/explorePins';
 import { emptyPicks, picksFromItems } from '../lib/exploreHome';
 import ExploreTodayChips from './ExploreTodayChips';
 import HintCard, { HINT_SPACING } from './HintCard';
@@ -209,15 +210,17 @@ function ShelfRow({ name, subtitle, on, disabled, onToggle, onRemove, a11yLabel,
 // day, and what today holds.
 // A Sense row (2026-12-10) has no part of the day until it is switched
 // on: then the part picked for today's copy.
-function shelfSubtitle(item) {
+// day (2026-12-17): 'today' or 'tomorrow' (Quests' Today | Tomorrow).
+function shelfSubtitle(item, day = 'today') {
+  if (item.autoDaily) return `Every day · ${RNR_SLOT_LABELS[item.slot] || 'Any time'} · on tomorrow by itself`;
   if (item.pin?.kind === 'sense') {
     const todaySlot = RNR_SLOT_LABELS[item.copies?.[0]?.placement?.slot];
     if (!item.known) return 'Can no longer be used';
-    if (item.locked) return `${todaySlot ? `${todaySlot} · ` : ''}done today`;
-    return item.on ? `${todaySlot ? `${todaySlot} · ` : ''}on today` : 'Off today';
+    if (item.locked) return `${todaySlot ? `${todaySlot} · ` : ''}done ${day}`;
+    return item.on ? `${todaySlot ? `${todaySlot} · ` : ''}on ${day}` : `Off ${day}`;
   }
   const part = RNR_SLOT_LABELS[item.slot] || 'Any time';
-  const state = !item.known ? 'can no longer be used' : item.locked ? 'done today' : item.on ? 'on today' : 'off today';
+  const state = !item.known ? 'can no longer be used' : item.locked ? `done ${day}` : item.on ? `on ${day}` : `off ${day}`;
   // The permanent N&N's (2026-12-17): the daily ones say so.
   if (item.pin?.permanent) return `${item.pin.daily ? 'Every day · ' : ''}${part} · ${state}`;
   return `${item.pin?.kind === 'note' ? 'Note · ' : ''}${part} · ${state}`;
@@ -235,7 +238,9 @@ export default function ExploreMyQuests({
   trackers, trackersState, goals, goalsState, weekCounts,
   picks, defaultItems, onChangePicks,
   shelf, onToggleShelf, onUnpin, onOpenSense,
+  questsDay = 'today', onChangeQuestsDay, senseComingUp = [],
 }) {
+  const day = questsDay === 'tomorrow' ? 'tomorrow' : 'today';
   // The Goals screen's own cap (lib/goalCap.js), for the limit line under
   // "+ Add a Goal". goals are the active Goals ExploreHome loaded.
   const { profile } = useAuth();
@@ -264,7 +269,7 @@ export default function ExploreMyQuests({
   // One Pinned N&N's row: the switch row (today only; locked on once done,
   // none when its source is gone) with an Unpin pill beside it.
   function renderShelfRow(item) {
-    const subtitle = shelfSubtitle(item);
+    const subtitle = shelfSubtitle(item, day);
     return (
       <ShelfRow
         key={item.id}
@@ -274,7 +279,7 @@ export default function ExploreMyQuests({
         disabled={item.locked || !item.known}
         onToggle={() => onToggleShelf && onToggleShelf(item)}
         onRemove={item.pin?.permanent ? null : () => onUnpin && onUnpin(item.pin.id)}
-        a11yLabel={`${item.label}, on Today's today`}
+        a11yLabel={`${item.label}, on Today's ${day}`}
         removeLabel={`Take ${item.label} off Quests`}
       />
     );
@@ -300,6 +305,27 @@ export default function ExploreMyQuests({
           at N&N's (the first chip). */}
       <HintCard hintKey="quests-quick-start" userId={profile?.id} mode="explore" pointer="up" pointerAlign="left" style={styles.quickStart} />
 
+      {/* TEMP Explore (2026-12-17): which day the switches below are for. */}
+      {(shown === 'nudges' || shown === 'sense') && onChangeQuestsDay && (
+        <View style={styles.dayRow} accessibilityRole="radiogroup">
+          {['today', 'tomorrow'].map((d) => (
+            <TouchableOpacity
+              key={d}
+              onPress={() => onChangeQuestsDay(d)}
+              hitSlop={{ top: 7, bottom: 7 }}
+              style={[styles.dayPill, day === d && styles.dayPillOn]}
+              accessibilityRole="radio"
+              accessibilityState={{ checked: day === d }}
+              accessibilityLabel={d === 'today' ? 'Today: switches put things on today' : 'Tomorrow: switches put things on tomorrow'}
+            >
+              <Text style={[styles.dayText, day === d && styles.dayTextOn]} maxFontSizeMultiplier={1.3}>
+                {d === 'today' ? 'Today' : 'Tomorrow'}
+              </Text>
+            </TouchableOpacity>
+          ))}
+        </View>
+      )}
+
       {shown === 'nudges' && (<>
       <SectionHead title="Pinned N&N's">
         <Chip label="Nudges & Notes ›" a11yLabel="Opens Nudges & Notes" onPress={() => router.navigate('/rnrs')} />
@@ -312,7 +338,9 @@ export default function ExploreMyQuests({
       {nnShelf && nnShelf.map(renderShelfRow)}
       {nnShelf && nnShelf.length > 0 && (
         <Text style={styles.hint} maxFontSizeMultiplier={1.3}>
-          Switch one on to put it on today. Everything planned in Nudges & Notes shows on Today's by itself.
+          {day === 'tomorrow'
+            ? "Switch one on to put it on tomorrow. In the morning it is on Today's, ready."
+            : "Switch one on to put it on today. Everything planned in Nudges & Notes shows on Today's by itself."}
         </Text>
       )}
 
@@ -331,9 +359,33 @@ export default function ExploreMyQuests({
         </Text>
       )}
       {senseShelf && senseShelf.map(renderShelfRow)}
+      {/* TEMP Explore (2026-12-17): ideas Quested "On a date", until then. */}
+      {senseComingUp.length > 0 && (<>
+        <Text style={styles.soonHead} accessibilityRole="header" maxFontSizeMultiplier={1.3}>Coming up</Text>
+        {senseComingUp.map((row) => (
+          <View key={row.id} style={styles.soonRow}>
+            <Ionicons name="calendar-outline" size={14} color={CONTROL} />
+            <View style={styles.soonText}>
+              <Text style={styles.rowName} maxFontSizeMultiplier={1.3}>{row.label}</Text>
+              <Text style={styles.rowSub} maxFontSizeMultiplier={1.3}>{`On Quests on ${shortDayLabel(row.date)}`}</Text>
+            </View>
+            <TouchableOpacity
+              onPress={() => onUnpin && onUnpin(row.pin.id)}
+              hitSlop={{ top: 7, bottom: 7 }}
+              style={styles.soonRemove}
+              accessibilityRole="button"
+              accessibilityLabel={`Remove ${row.label}, planned for ${shortDayLabel(row.date)}`}
+            >
+              <Text style={styles.soonRemoveText} maxFontSizeMultiplier={1.3}>Remove</Text>
+            </TouchableOpacity>
+          </View>
+        ))}
+      </>)}
       {senseShelf && senseShelf.length > 0 && (
         <Text style={styles.hint} maxFontSizeMultiplier={1.3}>
-          Switch one on and pick a time of day to put it on Today's, under Nudges & Notes. For today only.
+          {day === 'tomorrow'
+            ? "Switch one on and pick a time of day to put it on tomorrow's Nudges & Notes."
+            : "Switch one on and pick a time of day to put it on Today's, under Nudges & Notes. For today only."}
         </Text>
       )}
       </>)}
@@ -406,6 +458,23 @@ const styles = StyleSheet.create({
   // between "Tickle your day" and its tabs (the row's own 14dp of touch
   // room sits above its chips).
   chipsRow: { marginTop: -10 },
+  // TEMP Explore (2026-12-17): Today | Tomorrow, and Sense's Coming up.
+  dayRow: { flexDirection: 'row', gap: 8, marginTop: 4, marginBottom: 10 },
+  dayPill: {
+    minHeight: 30, paddingHorizontal: 14, borderRadius: 15, borderWidth: 1, borderColor: CONTROL,
+    alignItems: 'center', justifyContent: 'center',
+  },
+  dayPillOn: { backgroundColor: CONTROL },
+  dayText: { fontSize: 13, fontWeight: '700', color: CONTROL },
+  dayTextOn: { color: C.card },
+  soonHead: { fontSize: 14, fontWeight: '700', color: TEXT, marginTop: 10, marginBottom: 6 },
+  soonRow: {
+    flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 8, paddingHorizontal: 10, marginBottom: 6,
+    borderRadius: 10, borderWidth: 1, borderStyle: 'dashed', borderColor: withAlpha(CONTROL, 0.6), backgroundColor: C.card,
+  },
+  soonText: { flex: 1 },
+  soonRemove: { minHeight: 30, paddingHorizontal: 10, justifyContent: 'center' },
+  soonRemoveText: { fontSize: 13, fontWeight: '700', color: CONTROL },
   sectionHead: {
     flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 8,
     marginTop: 18, marginBottom: 6,
