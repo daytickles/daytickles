@@ -187,16 +187,20 @@ function ShelfRow({ name, subtitle, on, disabled, onToggle, onRemove, a11yLabel,
           />
         </View>
       </TouchableOpacity>
-      <TouchableOpacity
-        style={styles.xButton}
-        hitSlop={X_SLOP}
-        onPress={onRemove}
-        activeOpacity={0.7}
-        accessibilityRole="button"
-        accessibilityLabel={removeLabel}
-      >
-        <Ionicons name="close" size={16} color={CONTROL} />
-      </TouchableOpacity>
+      {/* A permanent row (onRemove null) can't be taken off: the same
+          space stays empty, so every switch lines up. */}
+      {onRemove ? (
+        <TouchableOpacity
+          style={styles.xButton}
+          hitSlop={X_SLOP}
+          onPress={onRemove}
+          activeOpacity={0.7}
+          accessibilityRole="button"
+          accessibilityLabel={removeLabel}
+        >
+          <Ionicons name="close" size={16} color={CONTROL} />
+        </TouchableOpacity>
+      ) : <View style={[styles.xButton, styles.xSpace]} importantForAccessibility="no" />}
     </View>
   );
 }
@@ -214,6 +218,8 @@ function shelfSubtitle(item) {
   }
   const part = RNR_SLOT_LABELS[item.slot] || 'Any time';
   const state = !item.known ? 'can no longer be used' : item.locked ? 'done today' : item.on ? 'on today' : 'off today';
+  // The permanent N&N's (2026-12-17): the daily ones say so.
+  if (item.pin?.permanent) return `${item.pin.daily ? 'Every day · ' : ''}${part} · ${state}`;
   return `${item.pin?.kind === 'note' ? 'Note · ' : ''}${part} · ${state}`;
 }
 
@@ -267,7 +273,7 @@ export default function ExploreMyQuests({
         on={item.on}
         disabled={item.locked || !item.known}
         onToggle={() => onToggleShelf && onToggleShelf(item)}
-        onRemove={() => onUnpin && onUnpin(item.pin.id)}
+        onRemove={item.pin?.permanent ? null : () => onUnpin && onUnpin(item.pin.id)}
         a11yLabel={`${item.label}, on Today's today`}
         removeLabel={`Take ${item.label} off Quests`}
       />
@@ -431,6 +437,7 @@ const styles = StyleSheet.create({
     width: 24, height: 24, borderRadius: 12, alignItems: 'center', justifyContent: 'center',
     backgroundColor: PILL_BG, marginLeft: -4, flexShrink: 0,
   },
+  xSpace: { backgroundColor: 'transparent' },
   hint: { fontSize: 13, color: CONTROL, marginTop: 2, marginBottom: 4 },
   footer: { fontSize: 13, color: CONTROL, textAlign: 'center', marginTop: 16 },
 });

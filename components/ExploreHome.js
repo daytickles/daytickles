@@ -98,8 +98,12 @@ import {
 } from '../lib/explorePins';
 import {
   isSensePlacement, senseLabelFor, senseNameOfPlacement, senseIdeaParamFor,
-  loadSensePlan, rememberSensePlan,
+  loadSensePlan, rememberSensePlan, senseOfPlacement,
 } from '../lib/exploreSensePlan';
+// TEMP Explore (2026-12-17): the daily permanent N&N's, and each sense
+// card's border in its sense's donut colour (components/ExploreRing.js).
+import { ensurePermanentToday } from '../lib/explorePermanent';
+import { senseColour } from './ExploreDot';
 import { listTrackers, listRatings, setRating, clearRating, ratingLabel } from '../lib/trackers';
 import {
   VIBE_KEYS, EXPLORE_VIBE_LABELS, vibeCounts, vibeState, vibeFraction, hasNoTarget,
@@ -667,6 +671,9 @@ export default function ExploreHome() {
       loadMyTilesNow();
       // Own sense ideas, for pinned own ideas' words (same reasoning).
       loadOwnIdeasNow();
+      // The daily permanent N&N's, once a day (lib/explorePermanent.js);
+      // today's list is read again only when one was added.
+      ensurePermanentToday(userId, localDateString(0)).then((added) => { if (added) reloadDay(); });
       // Leaving Home: no pop-up or toast left open.
       return () => {
         dismissNote();
@@ -675,7 +682,7 @@ export default function ExploreHome() {
         setPlanToast(null);
         setRewardToast(null);
       };
-    }, [loadEntries, reloadDay, loadTrackers, loadPicksNow, loadGoals, loadGoalLogs, loadWeekMoments, dismissNote])
+    }, [userId, loadEntries, reloadDay, loadTrackers, loadPicksNow, loadGoals, loadGoalLogs, loadWeekMoments, dismissNote])
   );
 
   // A Quick Note toast replaces a goal-step toast. The last one seen is
@@ -1239,7 +1246,7 @@ export default function ExploreHome() {
   const noteItems = buildTodayNotes({ notes: todayNotes, picks: picks || null, today });
   // Quests' "Pinned N&N's" rows (lib/explorePins.js buildShelfItems).
   const shelfItems = pins
-    ? buildShelfItems(pins, { placements: day.placements, notes: todayNotes, myTiles, ownIdeas, planMap, today })
+    ? buildShelfItems(pins, { placements: day.placements, notes: todayNotes, myTiles, ownIdeas, planMap, today, permanent: true })
     : null;
   const chipCounts = {
     nudges: todayGroups.nudges.length,
@@ -1290,10 +1297,12 @@ export default function ExploreHome() {
     const title = senseLabelFor(p, planMap);
     const senseName = senseNameOfPlacement(p);
     const detail = senseName || undefined;
+    // The border in the sense's donut colour (none for an unknown sense).
+    const ring = senseColour(senseOfPlacement(p));
     return (
       <View
         key={item.id}
-        style={styles.card}
+        style={[styles.card, ring && { borderColor: ring, borderWidth: 2 }]}
         accessible={done}
         accessibilityLabel={done ? `${title}, done today` : undefined}
       >
@@ -1320,7 +1329,7 @@ export default function ExploreHome() {
     const done = p.status === 'done';
     const label = p.label || '';
     return (
-      <View key={item.id} style={styles.card}>
+      <View key={item.id} style={[styles.card, styles.nudgeCard]}>
         <CardTop
           icon="checkmark-circle-outline"
           kind="Your nudge"
@@ -1756,6 +1765,9 @@ const styles = StyleSheet.create({
     backgroundColor: C.card, borderRadius: 16, borderWidth: 1, borderColor: C.border,
     paddingVertical: 10, paddingLeft: 12, paddingRight: 4,
   },
+  // Today's nudge cards (2026-12-17): a clear yellow border, kept apart from
+  // Taste's orange #D98A3D and See's blue (sense cards use their donut colour).
+  nudgeCard: { borderColor: '#E0C020', borderWidth: 2 },
   // Today's Notes only (renderNote): square corners and a dotted border,
   // over the shared card (same fill and padding). 2dp in TICK_HINT (the
   // round tick's outline), 3.52:1 on the card, 3.20:1 on the page.
