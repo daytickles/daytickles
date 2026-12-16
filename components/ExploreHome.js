@@ -207,6 +207,9 @@ const PILL_HIT_SLOP = { top: 7, bottom: 7 };
 // edge and is read out with the tab's name.
 // The Home tour waits for Quick start (lib/hints.js waitFor).
 const QUICK_START_FIRST = ['quests-quick-start'];
+// How each tab's count is read out (2026-12-17: Today's and Quests got
+// counts like Rewards).
+const BADGE_WORDS = { today: 'still to do', quests: 'you can switch on', rewards: 'you can use' };
 
 function TabBar({ tab, onChange, tabs = TABS, badges = {} }) {
   return (
@@ -227,7 +230,7 @@ function TabBar({ tab, onChange, tabs = TABS, badges = {} }) {
             activeOpacity={0.7}
             accessibilityRole="tab"
             accessibilityState={{ selected }}
-            accessibilityLabel={badge ? `${t.label}, ${badge} you can use` : t.label}
+            accessibilityLabel={badge ? `${t.label}, ${badge} ${BADGE_WORDS[t.key] || 'you can use'}` : t.label}
           >
             <Text
               style={[styles.tabText, selected && styles.tabTextSelected]}
@@ -1331,13 +1334,23 @@ export default function ExploreHome() {
   // Tomorrow (2026-12-17): the same rows for tomorrow's date. The two daily
   // permanent ones are added each morning by themselves, so they show on
   // and can't be switched for tomorrow.
+  const todayShelfItems = pins
+    ? buildShelfItems(pins, { placements: day.placements, notes: todayNotes, myTiles, ownIdeas, planMap, today, permanent: true })
+    : null;
   const shelfItems = !pins ? null : questsDay === 'tomorrow'
     ? (tomorrowReady
       ? buildShelfItems(pins, {
         placements: tomorrowDay.placements, notes: tomorrowDay.notes, myTiles, ownIdeas, planMap, today: tomorrowStr, permanent: true,
       }).map((row) => (row.pin.daily ? { ...row, on: true, locked: true, autoDaily: true } : row))
       : null)
-    : buildShelfItems(pins, { placements: day.placements, notes: todayNotes, myTiles, ownIdeas, planMap, today, permanent: true });
+    : todayShelfItems;
+  // TEMP Explore (2026-12-17): the tab counts, like Rewards'. Today's: the
+  // cards on today not done yet (nudges, Notes, goal steps, trackers).
+  // Quests: the Pinned N&N's and Sense ideas that can still be switched on
+  // for today (off, still usable, not done).
+  const todayLeftCount = todayItems.filter((i) => !isTodayItemDone(i)).length
+    + noteItems.filter((i) => !todayItemDone(i)).length;
+  const questsOpenCount = (todayShelfItems || []).filter((r) => !r.on && r.known && !r.locked).length;
   // Quests > Sense: dated sense ideas not due yet.
   const senseComingUp = pins ? buildComingUp(pins, { myTiles, ownIdeas, today, kinds: ['sense'] }) : [];
   // "Plan tomorrow ›" on Today's (N&N's), from 6 pm.
@@ -1643,7 +1656,11 @@ export default function ExploreHome() {
                 tab={shownTab}
                 onChange={setTab}
                 tabs={tabsFor(tokensOn)}
-                badges={{ rewards: tokensOn ? usableRewardCount(rewardsData.items, rewardsData.balance) : 0 }}
+                badges={{
+                  today: todayLoading ? 0 : todayLeftCount,
+                  quests: questsOpenCount,
+                  rewards: tokensOn ? usableRewardCount(rewardsData.items, rewardsData.balance) : 0,
+                }}
               />
               {/* The dice: a Quick Quest. */}
               <TouchableOpacity
