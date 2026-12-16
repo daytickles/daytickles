@@ -14,7 +14,7 @@ import { localDateString, parseLocalDateString, toLocalDateString } from '../../
 import { RNR_SLOTS, RNR_SLOT_LABELS, fetchMyTiles } from '../../lib/rnrs';
 // TEMP Explore Pinned N&N's - remove before production.
 import {
-  loadPins, savePins, pinItem, addNudgeToQuests, unpinItem, buildShelfItems, isPlacementPinned, pinTargetForPlacement,
+  loadPins, savePins, pinItem, addNudgeToQuests, unpinItem, buildShelfItems, buildComingUp, isPlacementPinned, pinTargetForPlacement,
   pinForNote, notePinId,
 } from '../../lib/explorePins';
 import { loadOwnIdeas } from '../../lib/exploreSenses';
@@ -65,6 +65,10 @@ export default function RnrsPage() {
   // so the two can't interfere.
   const [datePickerOpen, setDatePickerOpen] = useState(false);
   const [addSlot, setAddSlot] = useState(null);
+  // TEMP Explore (2026-12-17): "When" for Add: null = Today (On Quests
+  // now), or a future 'YYYY-MM-DD' (listed under Coming up until then).
+  const [addDate, setAddDate] = useState(null);
+  const [whenPickerOpen, setWhenPickerOpen] = useState(false);
   // Same "!== false" idiom as Home: unknown counts as on.
   const tokensOn = profile?.tokens_enabled !== false;
 
@@ -176,11 +180,15 @@ export default function RnrsPage() {
     return pinForNote(pins, n) ? 'pinned' : 'pin';
   }
   // Sense ideas' pins live on Quests > Sense only (2026-12-10).
-  const pinnedRows = isExplore && pins
-    ? buildShelfItems(pins, { myTiles, ownIdeas }).filter((row) => row.pin.kind !== 'sense')
-    : [];
-
   const today = localDateString();
+  const pinnedRows = isExplore && pins
+    ? buildShelfItems(pins, { myTiles, ownIdeas, today }).filter((row) => row.pin.kind !== 'sense')
+    : [];
+  // TEMP Explore: dated ones whose day hasn't come (Coming up).
+  const comingUp = isExplore && pins ? buildComingUp(pins, { myTiles, ownIdeas, today }) : [];
+  const tomorrow = (() => { const d = parseLocalDateString(today); d.setDate(d.getDate() + 1); return toLocalDateString(d); })();
+  // A picked date that has become today or past counts as "Today".
+  const whenDate = addDate && addDate > today ? addDate : null;
   const isToday = planDate === today;
   const dayTitle = dayName(planDate, today);
   const dateLine = parseLocalDateString(planDate).toLocaleDateString('en-US', {
@@ -207,7 +215,7 @@ export default function RnrsPage() {
       if (!userId) return;
       const current = pinsRef.current !== null ? pinsRef.current : await loadPins(userId);
       const { pins: next, result } = addNudgeToQuests(current, choice, {
-        slot, earns: tokensOn && !!choice.earnsTokens,
+        slot, earns: tokensOn && !!choice.earnsTokens, date: whenDate,
       });
       if (result === 'added') {
         commitPins(next);
@@ -219,8 +227,8 @@ export default function RnrsPage() {
         }
       }
       showQuestToast(result === 'added'
-        ? "Added to Quests, under N&N's. Switch it on there to add it to today."
-        : result === 'duplicate' ? "Already on Quests, under N&N's." : "Couldn't add that. Please try again.");
+        ? (whenDate ? addedForLine(whenDate) : "Added to Quests, under N&N's. Switch it on there to add it to today.")
+        : result === 'duplicate' ? "Already on Quests or Coming up." : "Couldn't add that. Please try again.");
       return;
     }
     await day.add(slot, {
@@ -228,6 +236,15 @@ export default function RnrsPage() {
       tileId: choice.tileId,
       earnsTokens: tokensOn && !!choice.earnsTokens,
     });
+  }
+
+  // TEMP Explore: "Fri 20 Dec" for a 'YYYY-MM-DD', and the message after
+  // adding for a date.
+  function shortDate(dateStr) {
+    return parseLocalDateString(dateStr).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' });
+  }
+  function addedForLine(dateStr) {
+    return `Added for ${shortDate(dateStr)}. It shows on Quests on that day.`;
   }
 
   // TEMP Explore: a short message after Add (Quests > N&N's).
@@ -241,8 +258,27 @@ export default function RnrsPage() {
 
   // Add Note in the picker: on success close it and read the day again.
   // Returns addNote's result, so the picker can say when it failed.
+  // TEMP Explore (2026-12-17): the page shows only what is On Quests, so a
+  // new Note goes to Quests too (a pinned Note: its words, its part of the
+  // day, a local id; switched on for today on Quests like any pin).
   async function handleAddNote(text) {
     const slot = addSlot;
+    if (isExplore) {
+      if (!userId) return { ok: false };
+      const current = pinsRef.current !== null ? pinsRef.current : await loadPins(userId);
+      const copy = typeof text === 'string' ? text.trim() : '';
+      if (current.items.some((i) => i.kind === 'note' && i.text === copy)) {
+        setAddSlot(null);
+        showQuestToast("Already on Quests or Coming up.");
+        return { ok: true };
+      }
+      const next = pinItem(current, { kind: 'note', id: `note:local-${Date.now()}`, text, slot, date: whenDate });
+      if (next.items.length <= current.items.length) return { ok: false };
+      commitPins(next);
+      setAddSlot(null);
+      showQuestToast(whenDate ? addedForLine(whenDate) : "Added to Quests, under N&N's. Switch it on there to add it to today.");
+      return { ok: true };
+    }
     const res = await addNote({ userId, planDate, slot, text });
     if (res.ok) {
       setAddSlot(null);
@@ -324,6 +360,8 @@ export default function RnrsPage() {
           <Text style={styles.subtitle}>Plan a few small things for each part of your day.</Text>
           <HintCard hintKey="nudges-notes" userId={userId} mode={exploreMode} style={HINT_SPACING} />
 
+          {/* TEMP Explore (2026-12-17): only what is On Quests; no days. */}
+          {!isExplore && (<>
           <View style={styles.dayRow}>
             <TouchableOpacity
               onPress={() => shiftDay(-1)}
@@ -369,8 +407,63 @@ export default function RnrsPage() {
           {!day.loading && day.loadError && (
             <Text style={styles.errorText}>Couldn't load your tiles — please try again later.</Text>
           )}
+          </>)}
+
+          {/* TEMP Explore (2026-12-17): the three Add buttons in one row,
+              one per part of the day; what they add goes On Quests. */}
+          {isExplore && (
+            <View style={styles.whenRow} accessibilityRole="radiogroup">
+              <Text style={styles.whenLabel}>When</Text>
+              <TouchableOpacity
+                onPress={() => setAddDate(null)}
+                hitSlop={BUTTON_HIT_SLOP}
+                style={[styles.whenPill, { borderColor: accentDark }, !whenDate && { backgroundColor: accentDark }]}
+                accessibilityRole="radio"
+                accessibilityState={{ checked: !whenDate }}
+                accessibilityLabel="Today: on Quests now"
+              >
+                <Text style={[styles.whenText, { color: whenDate ? accentDark : C.card }]}>Today</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                onPress={() => setWhenPickerOpen(true)}
+                hitSlop={BUTTON_HIT_SLOP}
+                style={[styles.whenPill, { borderColor: accentDark }, !!whenDate && { backgroundColor: accentDark }]}
+                accessibilityRole="radio"
+                accessibilityState={{ checked: !!whenDate }}
+                accessibilityLabel={whenDate ? `On ${shortDate(whenDate)}. Tap to change the date` : 'On a date: pick a day'}
+              >
+                <Ionicons name="calendar-outline" size={14} color={whenDate ? C.card : accentDark} />
+                <Text style={[styles.whenText, { color: whenDate ? C.card : accentDark }]}>{whenDate ? shortDate(whenDate) : 'On a date…'}</Text>
+              </TouchableOpacity>
+            </View>
+          )}
+          {isExplore && (
+            <View style={styles.addRow}>
+              {RNR_SLOTS.map((s) => (
+                <TouchableOpacity
+                  key={s}
+                  onPress={() => setAddSlot(s)}
+                  hitSlop={BUTTON_HIT_SLOP}
+                  style={[styles.addPill, styles.addPillRow]}
+                  accessibilityRole="button"
+                  accessibilityLabel={whenDate
+                    ? `Add for ${shortDate(whenDate)}, ${RNR_SLOT_LABELS[s].toLowerCase()}`
+                    : `Add to Quests for the ${RNR_SLOT_LABELS[s].toLowerCase()}`}
+                >
+                  <Ionicons name="add" size={16} color={accentDark} />
+                  <Text style={[styles.addText, { color: accentDark }]} numberOfLines={1}>{RNR_SLOT_LABELS[s]}</Text>
+                </TouchableOpacity>
+              ))}
+            </View>
+          )}
 
           {/* TEMP Explore: the pins, on every day, with Unpin. */}
+          {isExplore && pinnedRows.length === 0 && pins !== null && (
+            <View style={styles.slot}>
+              <Text style={styles.slotLabel} accessibilityRole="header">On Quests</Text>
+              <Text style={styles.pinnedSub}>Nothing on Quests yet. Add a nudge or a Note above.</Text>
+            </View>
+          )}
           {pinnedRows.length > 0 && (
             <View style={styles.slot}>
               <Text style={styles.slotLabel} accessibilityRole="header">On Quests</Text>
@@ -396,7 +489,33 @@ export default function RnrsPage() {
             </View>
           )}
 
-          {!day.loadError && RNR_SLOTS.map((s) => {
+          {/* TEMP Explore (2026-12-17): dated ones, until their day. */}
+          {comingUp.length > 0 && (
+            <View style={styles.slot}>
+              <Text style={styles.slotLabel} accessibilityRole="header">Coming up</Text>
+              {comingUp.map((row) => (
+                <View key={row.id} style={[styles.pinnedRow, styles.soonRow, { borderColor: accentDark }]}>
+                  <Ionicons name="calendar-outline" size={14} color={accentDark} />
+                  <View style={styles.pinnedText}>
+                    <Text style={styles.pinnedLabel}>{row.label}</Text>
+                    <Text style={styles.pinnedSub}>
+                      {`${row.pin.kind === 'note' ? 'Note · ' : ''}${RNR_SLOT_LABELS[row.slot] || 'Any time'} · ${shortDate(row.date)}`}
+                    </Text>
+                  </View>
+                  <TouchableOpacity
+                    onPress={() => unpin(row.pin.id)}
+                    style={styles.unpinButton}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Remove ${row.label}, planned for ${shortDate(row.date)}`}
+                  >
+                    <Text style={[styles.unpinText, { color: accentDark }]}>Remove</Text>
+                  </TouchableOpacity>
+                </View>
+              ))}
+            </View>
+          )}
+
+          {!isExplore && !day.loadError && RNR_SLOTS.map((s) => {
             const tiles = day.placements.filter((p) => p.slot === s);
             return (
               <View key={s} style={styles.slot}>
@@ -530,7 +649,20 @@ export default function RnrsPage() {
         }}
         onClose={() => setDatePickerOpen(false)}
       />
-      <RnrAddPicker slot={addSlot} nudgeHeading={isExplore ? "Add to Quests" : undefined} onAdd={handleAdd} onAddNote={handleAddNote} onClose={() => setAddSlot(null)} />
+      {isExplore && (
+        <RnrDayPicker
+          visible={whenPickerOpen}
+          title="Add for which day?"
+          currentDate={whenDate}
+          minDate={tomorrow}
+          onPick={(dateStr) => {
+            setWhenPickerOpen(false);
+            setAddDate(dateStr);
+          }}
+          onClose={() => setWhenPickerOpen(false)}
+        />
+      )}
+      <RnrAddPicker slot={addSlot} nudgeHeading={isExplore ? (whenDate ? `Add for ${shortDate(whenDate)}` : "Add to Quests") : undefined} onAdd={handleAdd} onAddNote={handleAddNote} onClose={() => setAddSlot(null)} />
     </>
   );
 }
@@ -575,6 +707,18 @@ const styles = modeStyles((C) => StyleSheet.create({
     backgroundColor: withAlpha(C.card, 0.4),
   },
   addText: { fontSize: 13, fontWeight: '700' },
+  // TEMP Explore: the three Add pills share one row.
+  addRow: { flexDirection: 'row', gap: 8, marginTop: 12 },
+  // TEMP Explore "When": Today / On a date.
+  whenRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 16 },
+  whenLabel: { fontSize: 13, fontWeight: '700', color: C.rustDark, marginRight: 2 },
+  whenPill: {
+    flexDirection: 'row', alignItems: 'center', gap: 4, minHeight: BUTTON_HEIGHT, paddingHorizontal: 12,
+    borderRadius: BUTTON_RADIUS, borderWidth: 1,
+  },
+  whenText: { fontSize: 13, fontWeight: '700' },
+  soonRow: { borderStyle: 'dashed' },
+  addPillRow: { flex: 1, alignSelf: 'auto', justifyContent: 'center', paddingHorizontal: 6 },
   // TEMP Explore Pinned section: a tile's look (components/RnrTile.js).
   pinnedRow: {
     flexDirection: 'row', alignItems: 'center', gap: 8, borderRadius: 20, borderWidth: 1,

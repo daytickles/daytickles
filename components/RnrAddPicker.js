@@ -213,7 +213,8 @@ export default function RnrAddPicker({ slot, onAdd, onClose, onAddNote, nudgeHea
         <View style={styles.sheet}>
           <View style={styles.headerRow}>
             <Text style={styles.title} accessibilityRole="header">
-              {nudgeHeading && !showNote ? `${nudgeHeading} · ${slotLabel}` : `Add to ${slotLabel}`}
+              {/* E&E (2026-12-17): Notes go to Quests too, so the same title for both. */}
+              {nudgeHeading ? `${nudgeHeading} · ${slotLabel}` : `Add to ${slotLabel}`}
             </Text>
             <TouchableOpacity
               onPress={onClose}

@@ -15,7 +15,8 @@ const WEEKDAY_LABELS = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
 // dimmed area close it without moving anything. title: the heading;
 // Move to leaves the default, the full page's calendar button passes
 // "Pick a date".
-export default function RnrDayPicker({ visible, currentDate, onPick, onClose, title = 'Move to another day' }) {
+// minDate (optional, 'YYYY-MM-DD'): days before it can't be picked (faded).
+export default function RnrDayPicker({ visible, currentDate, onPick, onClose, title = 'Move to another day', minDate = null }) {
   const { profile } = useAuth();
   const accentDark = accentDarkFor(profile?.accent_theme);
   const weekStartDay = profile?.week_start_day ?? DEFAULT_WEEK_START_DAY;
@@ -83,6 +84,7 @@ export default function RnrDayPicker({ visible, currentDate, onPick, onClose, ti
               if (day === null) return <View key={`b${i}`} style={styles.cell} />;
               const dateStr = toLocalDateString(new Date(year, month, day));
               const isCurrent = dateStr === currentDate;
+              const tooEarly = !!minDate && dateStr < minDate;
               const isToday = dateStr === today;
               const fullLabel = new Date(year, month, day).toLocaleDateString('en-US', {
                 weekday: 'long', month: 'long', day: 'numeric',
@@ -91,17 +93,18 @@ export default function RnrDayPicker({ visible, currentDate, onPick, onClose, ti
                 <TouchableOpacity
                   key={dateStr}
                   style={styles.cell}
-                  disabled={isCurrent}
+                  disabled={isCurrent || tooEarly}
                   onPress={() => onPick(dateStr)}
                   accessibilityRole="button"
                   accessibilityLabel={`${fullLabel}${isToday ? ', today' : ''}${isCurrent ? ', already here' : ''}`}
-                  accessibilityState={{ disabled: isCurrent }}
+                  accessibilityState={{ disabled: isCurrent || tooEarly }}
                 >
                   <View
                     style={[
                       styles.dayCircle,
                       isToday && { borderColor: accentDark, borderWidth: 1.5 },
                       isCurrent && { backgroundColor: accentDark },
+                      tooEarly && { opacity: 0.35 },
                     ]}
                   >
                     <Text style={[styles.dayText, isCurrent && { color: textOn(accentDark) }]}>{day}</Text>
