@@ -68,7 +68,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   View, Text, StyleSheet, ScrollView, TouchableOpacity, RefreshControl, ActivityIndicator, AccessibilityInfo, AppState,
 } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
+import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { router, useFocusEffect } from 'expo-router';
 import { useBottomTabBarHeight } from '@react-navigation/bottom-tabs';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -274,13 +274,50 @@ function Tick({ done, onPress, a11yLabel }) {
   );
 }
 
-function CardTop({ icon, kind, title, detail, tick }) {
+// Today's N&N cards (2026-12-17, option E): the left box is the tick. Not
+// done: an empty dashed box in the card's colour with a faded thumbs-up;
+// done: filled with that colour and a white outline thumbs-up. Same 44dp
+// tap and checkbox role as Tick.
+const NUDGE_COLOUR = '#E0C020';
+const BOX_SLOP = { top: 2, bottom: 2, left: 2, right: 2 };
+function BoxTick({ done, onPress, a11yLabel, colour }) {
+  const c = colour || TICK_HINT;
+  const box = (
+    <View style={[styles.boxTick, done ? { backgroundColor: c, borderColor: c, borderStyle: 'solid' } : { borderColor: c }]}>
+      {/* Not done: a greyed-out thumbs-up, so the empty box reads as something to
+          tap; done: a white outline thumbs-up on the card's colour. */}
+      {done
+        ? <MaterialCommunityIcons name="thumb-up-outline" size={22} color="#FFFFFF" />
+        : <MaterialCommunityIcons name="thumb-up-outline" size={20} color={TICK_HINT} style={styles.boxTickHint} />}
+    </View>
+  );
+  if (!onPress) {
+    return <View accessible={false} importantForAccessibility="no-hide-descendants">{box}</View>;
+  }
+  return (
+    <TouchableOpacity
+      onPress={onPress}
+      hitSlop={BOX_SLOP}
+      activeOpacity={0.7}
+      accessibilityRole="checkbox"
+      accessibilityState={{ checked: done }}
+      accessibilityLabel={a11yLabel}
+    >
+      {box}
+    </TouchableOpacity>
+  );
+}
+
+// box (optional): a BoxTick in place of the icon tile (and then no tick).
+function CardTop({ icon, kind, title, detail, tick, box }) {
   return (
     <View style={styles.cardTop}>
-      <View style={styles.vibeTile} accessible={false}>
-        <Ionicons name={icon} size={22} color={CONTROL} />
-      </View>
-      <View style={styles.cardText}>
+      {box || (
+        <View style={styles.vibeTile} accessible={false}>
+          <Ionicons name={icon} size={22} color={CONTROL} />
+        </View>
+      )}
+      <View style={[styles.cardText, box && styles.cardTextBox]}>
         <Text style={styles.cardKind} maxFontSizeMultiplier={1.3}>{kind}</Text>
         <Text style={styles.cardTitle} maxFontSizeMultiplier={1.3}>{title}</Text>
         {!!detail && <Text style={styles.cardDetail} maxFontSizeMultiplier={1.3}>{detail}</Text>}
@@ -1311,8 +1348,9 @@ export default function ExploreHome() {
           kind="Tickle your senses"
           title={title}
           detail={detail}
-          tick={(
-            <Tick
+          box={(
+            <BoxTick
+              colour={ring}
               done={done}
               onPress={done ? undefined : () => nudgeTick(p, done)}
               a11yLabel={`Try it: ${title}`}
@@ -1334,8 +1372,9 @@ export default function ExploreHome() {
           icon="checkmark-circle-outline"
           kind="Your nudge"
           title={label}
-          tick={(
-            <Tick
+          box={(
+            <BoxTick
+              colour={NUDGE_COLOUR}
               done={done}
               onPress={() => nudgeTick(p, done)}
               a11yLabel={done ? `Done: ${label}. Tap to undo` : `Done: ${label}`}
@@ -1379,8 +1418,9 @@ export default function ExploreHome() {
           kind="Your Note"
           title={words}
           detail={item.underSlot ? null : RNR_SLOT_LABELS[n.slot]}
-          tick={(
-            <Tick
+          box={(
+            <BoxTick
+              colour={TICK_HINT}
               done={done}
               onPress={() => noteTick(n)}
               a11yLabel={done ? `Mark Note not done: ${words}` : `Mark Note done: ${words}`}
@@ -1767,7 +1807,15 @@ const styles = StyleSheet.create({
   },
   // Today's nudge cards (2026-12-17): a clear yellow border, kept apart from
   // Taste's orange #D98A3D and See's blue (sense cards use their donut colour).
-  nudgeCard: { borderColor: '#E0C020', borderWidth: 2 },
+  nudgeCard: { borderColor: NUDGE_COLOUR, borderWidth: 2 },
+  // BoxTick (option E): the vibeTile's size and place, dashed until done.
+  // With the tick on the left, the words keep a little room at the right.
+  cardTextBox: { paddingRight: 8 },
+  boxTickHint: { opacity: 0.55 },
+  boxTick: {
+    width: 40, height: 40, borderRadius: 12, borderWidth: 2, borderStyle: 'dashed',
+    backgroundColor: C.card, alignItems: 'center', justifyContent: 'center', marginRight: 10, flexShrink: 0,
+  },
   // Today's Notes only (renderNote): square corners and a dotted border,
   // over the shared card (same fill and padding). 2dp in TICK_HINT (the
   // round tick's outline), 3.52:1 on the card, 3.20:1 on the page.
