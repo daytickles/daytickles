@@ -36,7 +36,7 @@ const MODES = [
     spokenTitle: 'Proactive',
     sub: 'Go out and make good Vibes happen.',
     bullets: [
-      'Design your day in your Quest Planner',
+      'Plan your day in your Quest Planner',
       'Set daily nudges, and goals to achieve',
       'Quick sensory experiences',
       'Set & achieve awards',
