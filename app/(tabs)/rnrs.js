@@ -17,7 +17,8 @@ import {
   loadPins, savePins, pinItem, addNudgeToQuests, unpinItem, buildShelfItems, buildComingUp, isPlacementPinned, pinTargetForPlacement,
   pinForNote, notePinId,
 } from '../../lib/explorePins';
-import { loadOwnIdeas } from '../../lib/exploreSenses';
+// Own sense ideas live on the server (0095, 2026-12-18).
+import { loadOwnIdeas } from '../../lib/exploreSenseStore';
 import { useRnrDay } from '../../lib/useRnrDay';
 // TEMP Explore "Tickle your senses" planned ideas - remove before production.
 import { isSensePlacement, senseLabelFor, senseIdeaParamFor, loadSensePlan } from '../../lib/exploreSensePlan';

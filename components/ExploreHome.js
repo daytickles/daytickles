@@ -127,7 +127,8 @@ import ExploreMyQuests, { rewardCostText } from './ExploreMyQuests';
 import ExploreTodayChips, { DEFAULT_TODAY_CHIP, todayChipOrDefault } from './ExploreTodayChips';
 import ExploreSenses, { PlanChooser } from './ExploreSenses';
 import ExploreRewards, { usableRewardCount } from './ExploreRewards';
-import { sensesTriedOn, loadOwnIdeas } from '../lib/exploreSenses';
+import { sensesTriedOn } from '../lib/exploreSenses';
+import { loadOwnIdeas } from '../lib/exploreSenseStore';
 import { fetchDayNotes, setNoteDone, addNote, deleteNote } from '../lib/rnrNotes';
 import {
   EXPLORE_VIBE_COLOURS, EXPLORE_PSSST_STEP_COLOURS, EXPLORE_PSSST_STEP_TINTS, EXPLORE_TOAST_COLOUR,

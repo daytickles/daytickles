@@ -86,7 +86,8 @@ import { EXPLORE_VIBE_COLOURS } from '../lib/exploreVibeColours';
 import HintCard from '../components/HintCard';
 import ExplorePssstChip, { PSSST_LINE_REFLECT } from '../components/ExplorePssstChip';
 import { ideaByKey, senseLabel, SENSE_KEYS } from '../lib/exploreSenseIdeas';
-import { loadOwnIdeas, rememberSenseQuestText } from '../lib/exploreSenses';
+import { rememberSenseQuestText } from '../lib/exploreSenses';
+import { loadOwnIdeas } from '../lib/exploreSenseStore';
 import { loadSensePlan, SENSE_FALLBACK_TITLE } from '../lib/exploreSensePlan';
 import { setPlacementStatus } from '../lib/rnrs';
 import {
