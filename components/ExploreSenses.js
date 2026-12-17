@@ -56,15 +56,17 @@
 // loses focus, the form closes or the tab unmounts.
 
 import { Fragment, useCallback, useEffect, useRef, useState } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, TextInput, Keyboard, Dimensions, Modal } from 'react-native';
+import { View, Text, StyleSheet, TouchableOpacity, TextInput, Keyboard, Dimensions, Modal, Switch } from 'react-native';
 import { useFocusEffect, router } from 'expo-router';
 import { SENSE_KEYS, senseLabel } from '../lib/exploreSenseIdeas';
-import {
-  loadSensesOn, saveSensesOn, loadOwnIdeas, loadSeen, saveSeen, pickIdeas, refillIdeas,
-  addOwnIdea, removeOwnIdea, OWN_IDEA_MAX, OWN_TEXT_MAX,
-} from '../lib/exploreSenses';
+import { loadSeen, saveSeen, pickIdeas, refillIdeas, OWN_IDEA_MAX, OWN_TEXT_MAX } from '../lib/exploreSenses';
+// Senses on + own ideas live on the server (0095, 2026-12-18).
+import { loadSensesOn, saveSensesOn, loadOwnIdeas, addOwnIdea, removeOwnIdea } from '../lib/exploreSenseStore';
 import HintCard, { HINT_SPACING } from './HintCard';
-import { loadSuggested, confirmAndSuggest, suggestionId } from '../lib/ideaSuggestions';
+// "Suggest it" is a switch in the add form (2026-12-18), no longer a link
+// under each own idea.
+import { suggestIdea } from '../lib/ideaSuggestions';
+import { showAlert } from '../lib/themedAlert';
 import { useAuth } from '../contexts/AuthContext';
 import { takeLibraryIdea, canTakeLibraryIdea } from '../lib/libraryTaster';
 import TasterLine from './TasterLine';
@@ -228,28 +230,7 @@ function IdeaContent({ idea, label }) {
 // onNudge (optional): adds a "Later" pill under "Now", the pills then in
 // one column (Try it, Nudge, and Remove on own rows), 14dp apart so their
 // 7dp slops never overlap. Without it the row is exactly as before.
-// Under an own idea's words: "Suggest it" (send it to the team, after a
-// question), or "Suggested" once sent from this phone (2026-12-10).
-function SuggestLink({ idea, suggested, onSuggest }) {
-  if (!onSuggest) return null;
-  if (suggested) {
-    return <Text style={styles.suggested} maxFontSizeMultiplier={FONT_CAP}>Suggested ✓</Text>;
-  }
-  return (
-    <TouchableOpacity
-      onPress={onSuggest}
-      hitSlop={{ top: 10, bottom: 10, left: 6, right: 6 }}
-      style={styles.suggestLink}
-      activeOpacity={0.7}
-      accessibilityRole="button"
-      accessibilityLabel={`Suggest it: send ${idea.text} to the DayTickles team`}
-    >
-      <Text style={styles.suggestText} maxFontSizeMultiplier={FONT_CAP}>Suggest it</Text>
-    </TouchableOpacity>
-  );
-}
-
-function IdeaRow({ idea, confirming, onTry, onAskRemove, onRemove, onKeep, onNudge, suggested = false, onSuggest, rr = false }) {
+function IdeaRow({ idea, confirming, onTry, onAskRemove, onRemove, onKeep, onNudge, rr = false }) {
   const label = senseLabel(idea.sense);
   // "<Sense>. <text>", plus "Yours" for an own idea (no doubled full stop
   // when the person's text already ends with one).
@@ -293,7 +274,6 @@ function IdeaRow({ idea, confirming, onTry, onAskRemove, onRemove, onKeep, onNud
           <View accessible accessibilityLabel={a11y}>
             <IdeaContent idea={idea} label={label} />
           </View>
-          <SuggestLink idea={idea} suggested={suggested} onSuggest={onSuggest} />
         </View>
         <View style={styles.pillCol}>
           {tryPill}
@@ -309,7 +289,6 @@ function IdeaRow({ idea, confirming, onTry, onAskRemove, onRemove, onKeep, onNud
         <View accessible accessibilityLabel={a11y}>
           <IdeaContent idea={idea} label={label} />
         </View>
-        <SuggestLink idea={idea} suggested={suggested} onSuggest={onSuggest} />
       </View>
       <View style={styles.rowPills}>
         {tryPill}
@@ -456,7 +435,11 @@ export default function ExploreSenses({ userId, scrollRef, onPlanIdea, rr = fals
     setData(null);
     if (!userId) return undefined;
     (async () => {
-      const [on, own, seen] = await Promise.all([loadSensesOn(userId), loadOwnIdeas(userId), loadSeen(userId)]);
+      // E&E (2026-12-18): every sense starts off each time Sense opens, so
+      // there is less on the screen and the person picks; nothing about it
+      // is saved. R&R keeps the senses it was left with.
+      const [savedOn, own, seen] = await Promise.all([rr ? loadSensesOn(userId) : Promise.resolve([]), loadOwnIdeas(userId), loadSeen(userId)]);
+      const on = rr ? savedOn : [];
       if (loadId !== loadIdRef.current) return;
       const pick = pickIdeas({ on, own, seen });
       setData({ on, own, seen: pick.seen, ideas: pick.ideas });
@@ -466,7 +449,7 @@ export default function ExploreSenses({ userId, scrollRef, onPlanIdea, rr = fals
       // Unmounting or another user: ignore this load's answer.
       loadIdRef.current += 1;
     };
-  }, [userId]);
+  }, [userId, rr]);
 
   // A fresh five each time Home comes back into focus on this tab (not
   // the first focus, which the mount pick covers).
@@ -478,19 +461,19 @@ export default function ExploreSenses({ userId, scrollRef, onPlanIdea, rr = fals
       }
       const d = dataRef.current;
       if (!d || !userId) return;
-      const pick = pickIdeas({ on: d.on, own: d.own, seen: d.seen });
-      setData({ ...d, seen: pick.seen, ideas: pick.ideas });
+      // E&E: back to all senses off (see the load above).
+      const on = rr ? d.on : [];
+      const pick = pickIdeas({ on, own: d.own, seen: d.seen });
+      setData({ ...d, on, seen: pick.seen, ideas: pick.ideas });
       queueWrite(() => saveSeen(userId, pick.seen));
-    }, [userId])
+    }, [userId, rr])
   );
 
   // Own ideas (Block 3), after the hooks above so their order is unchanged.
-  // The add form: null (closed) or { sense, text, message, busy }.
+  // The add form: null (closed) or { sense, text, message, busy, suggest }.
   const [form, setForm] = useState(null);
   // The own idea asking "Remove this idea?", or null.
   const [confirmId, setConfirmId] = useState(null);
-  // Own ideas already sent with "Suggest it" (this phone): a Set of ids.
-  const [suggested, setSuggested] = useState(() => new Set());
   // The coffee taster (lib/libraryTaster.js): built-in ideas count once
   // each (Now or Quest); own ideas never do.
   const { profile } = useAuth();
@@ -507,11 +490,6 @@ export default function ExploreSenses({ userId, scrollRef, onPlanIdea, rr = fals
     setTasterKey((k) => k + 1);
     openIdea(idea);
   }
-  useEffect(() => {
-    let live = true;
-    loadSuggested(userId).then((s) => { if (live) setSuggested(s); });
-    return () => { live = false; };
-  }, [userId]);
   const inputRef = useRef(null);
   const inputFocusedRef = useRef(false);
 
@@ -602,14 +580,14 @@ export default function ExploreSenses({ userId, scrollRef, onPlanIdea, rr = fals
     const on = SENSE_KEYS.filter((k) => (k === sense ? !isOn : d.on.includes(k)));
     const next = refillIdeas({ current: makeRoomFor(sense, isOn, d.ideas), on, own: d.own, seen: d.seen });
     setData({ ...d, on, seen: next.seen, ideas: next.ideas });
-    queueWrite(() => saveSensesOn(userId, on));
+    if (rr) queueWrite(() => saveSensesOn(userId, on));
     queueWrite(() => saveSeen(userId, next.seen));
   }
 
   // --- The add form ---------------------------------------------------
   function openForm() {
     setConfirmId(null);
-    setForm({ sense: null, text: '', message: null, busy: false });
+    setForm({ sense: null, text: '', message: null, busy: false, suggest: false });
   }
 
   function closeForm() {
@@ -658,9 +636,16 @@ export default function ExploreSenses({ userId, scrollRef, onPlanIdea, rr = fals
     const ideas = [item, ...d.ideas.filter((i) => i.key !== item.key)].slice(0, IDEAS_SHOWN);
     const seen = [...d.seen, item.key];
     setData({ ...d, on, own: res.ideas, seen, ideas });
-    if (!wasOn) queueWrite(() => saveSensesOn(userId, on));
+    if (!wasOn && rr) queueWrite(() => saveSensesOn(userId, on));
     queueWrite(() => saveSeen(userId, seen));
     closeForm();
+    // "Suggest it anonymously" was on: send it now (the idea is saved
+    // either way).
+    if (f.suggest) {
+      const sent = await suggestIdea(userId, { kind: 'sense', sense: idea.sense, text: idea.text, id: idea.id });
+      if (sent.ok) showAlert('Thanks!', 'Your idea is saved, and on its way to the DayTickles team.');
+      else showAlert("Couldn't send it", 'Your idea is saved. Please check your connection; it was not sent to the team.');
+    }
   }
 
   // --- Removing an own idea -------------------------------------------
@@ -685,7 +670,6 @@ export default function ExploreSenses({ userId, scrollRef, onPlanIdea, rr = fals
   const body = (
     <View style={styles.wrap}>
       <Text style={styles.heading} accessibilityRole="header" maxFontSizeMultiplier={FONT_CAP}>Tickle your senses</Text>
-      <Text style={styles.intro} maxFontSizeMultiplier={FONT_CAP}>Switch on the senses you&apos;d like ideas for.</Text>
 
       {ready && (
         <>
@@ -714,8 +698,6 @@ export default function ExploreSenses({ userId, scrollRef, onPlanIdea, rr = fals
                       onKeep={() => setConfirmId(null)}
                       onNudge={onPlanIdea ? () => saveForLater(idea) : undefined}
                       rr={rr}
-                      suggested={idea.own && suggested.has(suggestionId('sense', idea.key))}
-                      onSuggest={idea.own ? () => confirmAndSuggest(userId, { kind: 'sense', sense: idea.sense, text: idea.text, id: idea.key }, setSuggested) : undefined}
                     />
                   </Fragment>
                 ))}
@@ -786,6 +768,31 @@ export default function ExploreSenses({ userId, scrollRef, onPlanIdea, rr = fals
               >
                 {`${length} / ${OWN_TEXT_MAX}`}
               </Text>
+              {/* 2026-12-18: same switch as Quick Quest's own quest. */}
+              <TouchableOpacity
+                style={styles.switchRow}
+                onPress={() => setForm({ ...form, suggest: !form.suggest })}
+                disabled={form.busy}
+                activeOpacity={0.8}
+                accessibilityRole="switch"
+                accessibilityLabel="Suggest it anonymously to the DayTickles team"
+                accessibilityHint="If it is awesome, we might add it to the ideas everyone sees."
+                accessibilityState={{ checked: !!form.suggest, disabled: !!form.busy }}
+              >
+                <View style={styles.switchText}>
+                  <Text style={styles.switchLabel} maxFontSizeMultiplier={FONT_CAP}>Suggest it anonymously to the DayTickles team</Text>
+                  <Text style={styles.switchSub} maxFontSizeMultiplier={FONT_CAP}>If it is awesome, we might add it to the ideas everyone sees.</Text>
+                </View>
+                <View accessible={false} importantForAccessibility="no-hide-descendants">
+                  <Switch
+                    value={!!form.suggest}
+                    onValueChange={(v) => setForm({ ...form, suggest: v })}
+                    disabled={form.busy}
+                    trackColor={{ false: LINE, true: CONTROL }}
+                    thumbColor="#FFFFFF"
+                  />
+                </View>
+              </TouchableOpacity>
               {ownCount >= OWN_NEAR_FULL && (
                 <Text style={styles.quietLine} maxFontSizeMultiplier={FONT_CAP}>{`${ownCount} of ${OWN_IDEA_MAX} ideas`}</Text>
               )}
@@ -821,7 +828,6 @@ const styles = StyleSheet.create({
   wrap: { marginTop: 12 },
   // Same as My quests' heading and intro (components/ExploreMyQuests.js).
   heading: { fontSize: 13, fontWeight: '700', color: CONTROL, textTransform: 'uppercase', letterSpacing: 0.6 },
-  intro: { fontSize: 15, fontWeight: '700', color: TEXT, marginTop: 4 },
 
   // Wraps onto as many lines as needed; never scrolls sideways. 6dp
   // between chips; 7dp above and below (their touch area; 12dp to the
@@ -855,10 +861,6 @@ const styles = StyleSheet.create({
   // wrap at narrow widths and large text sizes, 14dp apart.
   ownRow: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', columnGap: 10, rowGap: 14 },
   ownContent: { flex: 1, minWidth: 160 },
-  // "Suggest it" under an own idea's words (a 44dp-tall tap area with its slop).
-  suggestLink: { alignSelf: 'flex-start', minHeight: 24, justifyContent: 'center', marginTop: 4 },
-  suggestText: { fontSize: 13, fontWeight: '700', color: CONTROL, textDecorationLine: 'underline' },
-  suggested: { fontSize: 13, color: CONTROL, marginTop: 6 },
   rowPills: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 10, rowGap: 14 },
   rowHead: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 6 },
   rowSense: { fontSize: 12, fontWeight: '700', color: CONTROL },
@@ -924,6 +926,14 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12, paddingVertical: 10, fontSize: 15, color: TEXT, textAlignVertical: 'top',
   },
   counter: { alignSelf: 'flex-end', fontSize: 12, color: CONTROL, marginTop: 4 },
+  // "Suggest it anonymously" switch row (2026-12-18).
+  switchRow: {
+    flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 56, marginTop: 8,
+    paddingVertical: 10, paddingHorizontal: 12, borderRadius: 12, borderWidth: 1, borderColor: LINE,
+  },
+  switchText: { flex: 1 },
+  switchLabel: { fontSize: 14, fontWeight: '700', color: TEXT },
+  switchSub: { fontSize: 13, color: CONTROL, marginTop: 2 },
   quietLine: { fontSize: 13, color: CONTROL, marginTop: 6 },
   message: { fontSize: 14, color: TEXT, marginTop: 2 },
 });
