@@ -174,11 +174,15 @@ function ringCentre(box) {
 }
 const CIRCLE_COLUMN = 52;
 const CIRCLE_GAP = 6;
-function lastCircleCentre(box, count) {
+// The centre of circle `index` (0-based) in the row of `count`.
+function circleCentre(box, count, index) {
   if (!box || !count) return undefined;
   const col = Math.min(CIRCLE_COLUMN, (box.width - CIRCLE_GAP * (count - 1)) / count);
   const rowWidth = count * col + CIRCLE_GAP * (count - 1);
-  return Math.round(box.x + (box.width - rowWidth) / 2 + (count - 1) * (col + CIRCLE_GAP) + col / 2);
+  return Math.round(box.x + (box.width - rowWidth) / 2 + index * (col + CIRCLE_GAP) + col / 2);
+}
+function lastCircleCentre(box, count) {
+  return circleCentre(box, count, (count || 1) - 1);
 }
 
 const TABS = [
@@ -1605,8 +1609,9 @@ export default function ExploreHome() {
           <InviteThanksNotice profile={profile} style={styles.fullUseNotice} />
 
           {/* The E&E Home tour (components/HintCard.js, lib/hints.js
-              TOURS['home-explore']): its three steps above the ring and
-              circles. Only the current step shows. */}
+              TOURS['home-explore']): its four steps above the ring and
+              circles. Only the current step shows. The Vibe dots step
+              points at the middle Vibe circle (2026-12-18). */}
           {startReady && TOURS['home-explore'].steps.map((key) => (
             <HintCard
               waitFor={QUICK_START_FIRST}
@@ -1616,7 +1621,9 @@ export default function ExploreHome() {
               userId={userId}
               mode="explore"
               pointer="down"
-              pointerX={key === 'home-e-pssst' ? lastCircleCentre(circlesBox, circleItems.length) : ringCentre(ringBox)}
+              pointerX={key === 'home-e-pssst' ? lastCircleCentre(circlesBox, circleItems.length)
+                : key === 'home-e-vibe-dots' ? circleCentre(circlesBox, circleItems.length, Math.floor((VIBE_KEYS.length - 1) / 2))
+                : ringCentre(ringBox)}
               style={styles.homeHint}
             />
           ))}
