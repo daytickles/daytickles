@@ -99,7 +99,7 @@ import {
 } from '../lib/explorePins';
 import {
   isSensePlacement, senseLabelFor, senseNameOfPlacement, senseIdeaParamFor,
-  loadSensePlan, rememberSensePlan, senseOfPlacement,
+  loadSensePlan, senseOfPlacement, planMapWithServerWords,
 } from '../lib/exploreSensePlan';
 // TEMP Explore (2026-12-17): the daily permanent N&N's, and each sense
 // card's border in its sense's donut colour (components/ExploreRing.js).
@@ -784,7 +784,8 @@ export default function ExploreHome() {
   // ideas' id and words by placement id, from this phone ({} until read).
   // planBusyRef: a Later save on its way (no double save). planToast:
   // { id } for "Saved to Quests, under Sense.", or null.
-  const [planMap, setPlanMap] = useState({});
+  // phonePlanMap: this phone's map; planMap (below) adds the server's words.
+  const [phonePlanMap, setPlanMap] = useState({});
   const planBusyRef = useRef(false);
   const [planToast, setPlanToast] = useState(null);
 
@@ -917,6 +918,8 @@ export default function ExploreHome() {
     loadRewardsNow();
   }
 
+  // The phone's map (older placements); the server's words are added at
+  // render (planMap below).
   async function loadSensePlanNow() {
     if (!userId) return;
     setPlanMap(await loadSensePlan(userId));
@@ -1121,7 +1124,8 @@ export default function ExploreHome() {
         target = placementTargetFor(pin);
       }
       const earnsTokens = pin.kind === 'nudge' && tokensOn && pin.earns === true;
-      const { data, error } = await addPlacement(userId, { planDate: todayNow, slot, ...target, earnsTokens });
+      // An own idea's words go on the row itself (0095), so any phone shows them.
+      const { data, error } = await addPlacement(userId, { planDate: todayNow, slot, ...target, earnsTokens, ownText: entry?.text || null });
       if (error || !data) {
         console.warn('ExploreHome: switching a pin on failed', error?.code || error?.message);
         showSaveFailed();
@@ -1129,10 +1133,7 @@ export default function ExploreHome() {
       }
       if (isTomorrow) loadTomorrow();
       else day.setPlacements((prev) => [...prev, data]);
-      if (entry && data.id) {
-        setPlanMap((m) => ({ ...m, [data.id]: entry }));
-        rememberSensePlan(userId, { placementId: data.id, ...entry }).catch(() => {});
-      }
+      if (entry && data.id) setPlanMap((m) => ({ ...m, [data.id]: entry }));
     } finally {
       pinBusyRef.current.delete(pin.id);
     }
@@ -1308,6 +1309,13 @@ export default function ExploreHome() {
   // Own sense ideas are picked per idea through the plan map; an entry whose
   // own idea has been removed (once the own ideas are read) is left out, so
   // that idea has no My quests row and never shows on Today's.
+  // Own ideas' words kept on the server (0095) added to this phone's map,
+  // for today's and tomorrow's placements.
+  const planMap = planMapWithServerWords(
+    phonePlanMap,
+    [...(day.placements || []), ...((tomorrowDay && tomorrowDay.placements) || [])],
+    ownIdeas,
+  );
   const livePlanMap = Array.isArray(ownIdeas)
     ? Object.fromEntries(Object.entries(planMap).filter(([, e]) => ownIdeas.some((o) => o && o.id === e?.ownId)))
     : planMap;

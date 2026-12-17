@@ -86,10 +86,9 @@ import { EXPLORE_VIBE_COLOURS } from '../lib/exploreVibeColours';
 import HintCard from '../components/HintCard';
 import ExplorePssstChip, { PSSST_LINE_REFLECT } from '../components/ExplorePssstChip';
 import { ideaByKey, senseLabel, SENSE_KEYS } from '../lib/exploreSenseIdeas';
-import { rememberSenseQuestText } from '../lib/exploreSenses';
 import { loadOwnIdeas } from '../lib/exploreSenseStore';
 import { loadSensePlan, SENSE_FALLBACK_TITLE } from '../lib/exploreSensePlan';
-import { setPlacementStatus } from '../lib/rnrs';
+import { setPlacementStatus, fetchPlacementOwnText } from '../lib/rnrs';
 import {
   QUEST_KINDS, QUEST_TIMES, QUEST_TIME_ANY,
   pickQuest, pickNoticeThree, defaultVibeFor, kindLabel,
@@ -188,6 +187,9 @@ async function resolvePlannedOwnIdea(userId, ideaKey, placementId) {
   }
   const sense = typeof ideaKey === 'string' && ideaKey.startsWith('sense-own-') ? ideaKey.slice('sense-own-'.length) : null;
   if (!SENSE_KEYS.includes(sense)) return null;
+  // 0095: the words kept on the placement itself (any phone).
+  const serverText = await fetchPlacementOwnText(placementId);
+  if (serverText) return { key: `sense-own-${sense}`, text: serverText, minutes: null, sense };
   return { key: `sense-own-${sense}`, text: SENSE_FALLBACK_TITLE, minutes: null, sense, fallback: true };
 }
 
@@ -578,6 +580,8 @@ export default function QuickQuest() {
       kind: questKind,
       minutes: prompt?.minutes ?? null,
       promptKey: questKind === NOTICE_THREE_KIND ? null : prompt?.key ?? null,
+      // An own sense idea's words go on the row (0095), for the Calendar.
+      ownText: typeof prompt?.key === 'string' && prompt.key.startsWith('sense-own-') && !prompt.fallback ? prompt.text : null,
       // Pssst! in Explore and (2026-12-05) R&R; never while 'unknown'.
       ...((exploreMode === 'explore' || exploreMode === 'reflect') && pssst === true ? { pssst: true } : {}),
     });
@@ -607,10 +611,8 @@ export default function QuickQuest() {
   // then the confirmation and back. exploreDoneRef stops a fast double
   // tap; after a failed save it is let go so the button can be tried again.
   // The same steps as handleSave (unchanged), written out here so the new
-  // row's id is at hand: for an own idea its words are kept on this phone
-  // by that id (lib/exploreSenses.js rememberSenseQuestText) for the
-  // Explore calendar's title. That write is fire-and-forget after the
-  // save, never blocks or undoes it, and nothing of it goes to the server.
+  // row's id is at hand. An own idea's words are saved on the quest row
+  // itself (own_text, 0095) for the Explore calendar's title.
   async function handleSenseDone() {
     if (exploreDoneRef.current || busy || !userId || !prompt) return;
     exploreDoneRef.current = true;
@@ -622,9 +624,6 @@ export default function QuickQuest() {
       showError("Couldn't save. Please try again.");
       exploreDoneRef.current = false;
       return;
-    }
-    if (typeof prompt.key === 'string' && prompt.key.startsWith('sense-own-') && !prompt.fallback) {
-      rememberSenseQuestText(userId, id, prompt.text).catch(() => {});
     }
     // TEMP Explore planned idea: now that the quest is saved, the planned
     // item shows done. Fire-and-forget: a failure leaves it planned.

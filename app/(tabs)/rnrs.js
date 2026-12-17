@@ -23,7 +23,7 @@ import { loadOwnIdeas } from '../../lib/exploreSenseStore';
 import { loadPins, savePins } from '../../lib/explorePinsStore';
 import { useRnrDay } from '../../lib/useRnrDay';
 // TEMP Explore "Tickle your senses" planned ideas - remove before production.
-import { isSensePlacement, senseLabelFor, senseIdeaParamFor, loadSensePlan } from '../../lib/exploreSensePlan';
+import { isSensePlacement, senseLabelFor, senseIdeaParamFor, loadSensePlan, planMapWithServerWords } from '../../lib/exploreSensePlan';
 // TEMP Explore: E&E's toast grey (instead of the brown) - remove before production.
 import { EXPLORE_TOAST_COLOUR } from '../../lib/exploreVibeColours';
 import { fetchDayNotes, addNote, setNoteDone, deleteNote } from '../../lib/rnrNotes';
@@ -109,7 +109,7 @@ export default function RnrsPage() {
   // TEMP Explore: own ideas' words for planned sense ideas, from this
   // phone (lib/exploreSensePlan.js), read on every visit in Explore only.
   // After every other hook, so their order is unchanged.
-  const [sensePlan, setSensePlan] = useState({});
+  const [phoneSensePlan, setSensePlan] = useState({});
   useFocusEffect(
     useCallback(() => {
       if (!isExplore || !userId) return undefined;
@@ -127,6 +127,8 @@ export default function RnrsPage() {
   const [pins, setPins] = useState(null);
   const [myTiles, setMyTiles] = useState(null);
   const [ownIdeas, setOwnIdeas] = useState(null);
+  // + the words kept on the server (0095) for this day's own ideas.
+  const sensePlan = planMapWithServerWords(phoneSensePlan, day.placements, ownIdeas);
   const pinsRef = useRef(null);
   pinsRef.current = pins;
   useFocusEffect(
