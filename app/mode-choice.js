@@ -12,31 +12,34 @@ import { setModeChoice, markModeChoiceHandled } from '../lib/modeChoice';
 // line in Settings (lib/modeChoice.js). Both choices lead to the same Home
 // for now; the stored value isn't read anywhere else yet.
 
+// 2026-12-18: shown as Pensive (was Reflect & Record) and Proactive (was
+// Explore & Experience); the stored values stay 'reflect' / 'explore'.
 const MODES = [
   {
     value: 'reflect',
     icon: 'create-outline',
-    title: 'Reflect & Record',
-    spokenTitle: 'Reflect and Record',
-    sub: 'A more reflective, expression-led experience.',
+    title: 'Pensive',
+    spokenTitle: 'Pensive',
+    sub: 'Reflect on your Vibes as your day unfolds.',
     bullets: [
-      'Capture moments that made you smile',
+      'Capture moments that made you smile, paying forward, and things you do for yourself',
       'Record thoughts, feelings and experiences',
       'Add photos and personal observations',
       'Look back on your days',
+      'Share Polaroids and give High Fives',
     ],
   },
   {
     value: 'explore',
     icon: 'sparkles-outline',
-    title: 'Explore & Experience',
-    spokenTitle: 'Explore and Experience',
-    sub: 'A more active, discovery-led experience.',
+    title: 'Proactive',
+    spokenTitle: 'Proactive',
+    sub: 'Go out and make good Vibes happen.',
     bullets: [
-      'Explore your senses',
-      'Try small daily quests and rituals',
-      'Do small kind things for others',
-      'Track what you try and discover',
+      'Design your day in your Quest Planner',
+      'Set daily nudges, and goals to achieve',
+      'Quick sensory experiences',
+      'Set & achieve awards',
     ],
   },
 ];
@@ -80,7 +83,9 @@ function ModeCard({ mode, selected, primary, onPress }) {
         {mode.bullets.map((bullet) => (
           <View key={bullet} style={styles.bulletRow}>
             <Text style={styles.bulletMark}>{'•'}</Text>
-            <Text style={styles.bulletText}>{bullet}</Text>
+            {/* simple: Android's default (highQuality) can measure a line that fits
+                as two and leave an empty line under it (seen on an Oppo). */}
+            <Text style={styles.bulletText} textBreakStrategy="simple">{bullet}</Text>
           </View>
         ))}
       </View>
