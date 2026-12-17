@@ -20,7 +20,7 @@ const MODES = [
     icon: 'create-outline',
     title: 'Pensive',
     spokenTitle: 'Pensive',
-    sub: 'Reflect on your Vibes as your day unfolds.',
+    sub: 'A slower, more reflective pace - Reflect, Record & Share.',
     bullets: [
       'Capture moments that made you smile, paying forward, and things you do for yourself',
       'Record thoughts, feelings and experiences',
@@ -34,7 +34,7 @@ const MODES = [
     icon: 'sparkles-outline',
     title: 'Proactive',
     spokenTitle: 'Proactive',
-    sub: 'Go out and make good Vibes happen.',
+    sub: 'A more purposeful, action-driven pace - Set, Seek & Achieve.',
     bullets: [
       'Plan your day in your Quest Planner',
       'Set daily nudges, and goals to achieve',
