@@ -14,11 +14,13 @@ import { localDateString, parseLocalDateString, toLocalDateString } from '../../
 import { RNR_SLOTS, RNR_SLOT_LABELS, fetchMyTiles } from '../../lib/rnrs';
 // TEMP Explore Pinned N&N's - remove before production.
 import {
-  loadPins, savePins, pinItem, addNudgeToQuests, unpinItem, buildShelfItems, buildComingUp, isPlacementPinned, pinTargetForPlacement,
+  pinItem, addNudgeToQuests, unpinItem, buildShelfItems, buildComingUp, isPlacementPinned, pinTargetForPlacement,
   pinForNote, notePinId,
 } from '../../lib/explorePins';
 // Own sense ideas live on the server (0095, 2026-12-18).
 import { loadOwnIdeas } from '../../lib/exploreSenseStore';
+// Quests pins live on the server (0095, slice 3, 2026-12-18).
+import { loadPins, savePins } from '../../lib/explorePinsStore';
 import { useRnrDay } from '../../lib/useRnrDay';
 // TEMP Explore "Tickle your senses" planned ideas - remove before production.
 import { isSensePlacement, senseLabelFor, senseIdeaParamFor, loadSensePlan } from '../../lib/exploreSensePlan';

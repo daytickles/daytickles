@@ -93,7 +93,7 @@ import { useRnrDay } from '../lib/useRnrDay';
 import { RNR_SLOTS, RNR_SLOT_LABELS, addPlacement, removePlacement, fetchMyTiles, fetchDayPlacements } from '../lib/rnrs';
 import RnrDayPicker from './RnrDayPicker';
 import {
-  loadPins, savePins, unpinItem, placementTargetFor, addSenseLater, isSensePin,
+  unpinItem, placementTargetFor, addSenseLater, isSensePin,
   slotForNow, buildShelfItems, buildComingUp, shortDayLabel,
   ownIdOfPin,
 } from '../lib/explorePins';
@@ -129,6 +129,8 @@ import ExploreSenses, { PlanChooser } from './ExploreSenses';
 import ExploreRewards, { usableRewardCount } from './ExploreRewards';
 import { sensesTriedOn } from '../lib/exploreSenses';
 import { loadOwnIdeas } from '../lib/exploreSenseStore';
+// Quests pins live on the server (0095, slice 3, 2026-12-18).
+import { loadPins, savePins } from '../lib/explorePinsStore';
 import { fetchDayNotes, setNoteDone, addNote, deleteNote } from '../lib/rnrNotes';
 import {
   EXPLORE_VIBE_COLOURS, EXPLORE_PSSST_STEP_COLOURS, EXPLORE_PSSST_STEP_TINTS, EXPLORE_TOAST_COLOUR,
@@ -1046,7 +1048,7 @@ export default function ExploreHome() {
     }
   }
 
-  // "Unpin": only this phone's list changes; nothing on the server.
+  // "Unpin": the pin goes (lib/explorePinsStore.js); today's copies stay.
   function handleUnpin(pinId) {
     if (!userId || pinsRef.current === null) return;
     const next = unpinItem(pinsRef.current, pinId);
