@@ -781,7 +781,8 @@ export default function ExploreHome() {
 
   // --- Planned "Tickle your senses" ideas (lib/exploreSensePlan.js) -----
   // After every other hook, so their order is unchanged. planMap: own
-  // ideas' id and words by placement id, from this phone ({} until read).
+  // ideas' id and words by placement id, from this phone ({} until read;
+  // the server's words are merged in below).
   // planBusyRef: a Later save on its way (no double save). planToast:
   // { id } for "Saved to Quests, under Sense.", or null.
   // phonePlanMap: this phone's map; planMap (below) adds the server's words.

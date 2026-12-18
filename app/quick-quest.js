@@ -26,13 +26,12 @@
 // the route param senseIdea = an idea's key (a built-in key such as
 // 'sense-see-3', or an own idea's id). The screen then skips the pick
 // step and the "every time" choice and shows that idea (an own idea's
-// words are read from this phone by its id, never taken from the route)
+// words are read from the own ideas by its id, never taken from the route)
 // with I've done it / Not now. I've done it saves one quick_quests row,
 // kind 'notice', no minutes, prompt_key = the built-in key, or
-// 'sense-own-<sense>' for an own idea (its id and words stay on the
-// phone), then closes. No keep step. Not now saves nothing. Without
-// senseIdea nothing here changes. For an own idea, its words are then kept
-// on this phone by the new row's id (Explore calendar titles only).
+// 'sense-own-<sense>' for an own idea, with its words as own_text (0095,
+// for the Calendar title), then closes. No keep step. Not now saves
+// nothing. Without senseIdea nothing here changes.
 //
 // TEMP Explore planned ideas (lib/exploreSensePlan.js): opened from a
 // planned "Tickle your senses" idea, the route also has sensePlacement =
